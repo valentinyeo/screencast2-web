@@ -1,13 +1,46 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 use tauri::{
     menu::{Menu, MenuItem},
-    tray::{TrayIcon, TrayIconBuilder},
+    tray::TrayIconBuilder,
     AppHandle, Emitter, Manager,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
 
 static RECORDING: AtomicBool = AtomicBool::new(false);
+
+#[cfg(target_os = "windows")]
+fn check_single_instance() -> bool {
+    use std::ptr;
+    use std::ffi::CString;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateMutexA(
+            lpMutexAttributes: *mut std::ffi::c_void,
+            bInitialOwner: i32,
+            lpName: *const i8,
+        ) -> *mut std::ffi::c_void;
+        fn GetLastError() -> u32;
+    }
+
+    const ERROR_ALREADY_EXISTS: u32 = 183;
+
+    let mutex_name = CString::new("Screencast2SingleInstance").unwrap();
+    unsafe {
+        let handle = CreateMutexA(ptr::null_mut(), 1, mutex_name.as_ptr());
+        if handle.is_null() || GetLastError() == ERROR_ALREADY_EXISTS {
+            return false; // Another instance exists
+        }
+        // Don't close the handle - keep it alive for app lifetime
+        std::mem::forget(handle);
+        true
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn check_single_instance() -> bool {
+    true // Let the plugin handle it on other platforms
+}
 
 fn build_tray_menu(app: &AppHandle, recording: bool) -> tauri::Result<Menu<tauri::Wry>> {
     let version = env!("CARGO_PKG_VERSION");
@@ -70,6 +103,11 @@ fn get_version() -> String {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Exit immediately if another instance is already running
+    if !check_single_instance() {
+        return;
+    }
+
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
