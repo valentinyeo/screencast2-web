@@ -9,7 +9,6 @@ export default function App() {
   const [state, setState] = useState<RecordingState>('idle')
   const [seconds, setSeconds] = useState(0)
   const [version, setVersion] = useState('')
-  const [savePath, setSavePath] = useState('')
 
   const recorder = useRef<MediaRecorder | null>(null)
   const chunks = useRef<Blob[] | null>(null)
@@ -78,7 +77,6 @@ export default function App() {
         // Open folder with file selected
         if (dir) {
           const fullPath = `${dir}\\${filename}`
-          setSavePath(fullPath)
           setTimeout(() => {
             invoke('open_folder', { path: fullPath }).catch(() => {})
           }, 500)
