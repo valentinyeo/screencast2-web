@@ -2,6 +2,22 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.1] - 2026-01-20
+
+### Fixed
+- **Double tray icon** - Removed duplicate tray icon from config (was defined in both config and code)
+- **Single instance lock** - Improved with file-based locking
+
+### Changed
+- **Bigger window** - Increased from 400x350 to 700x500 for better screen picker display
+- **Bigger record button** - Increased from 70px to 140px diameter
+- **Window is now resizable** - Min size 500x400
+- **X button minimizes to tray** - App stays running in background
+
+### Added
+- **AV1 encoding** - Uses AV1 codec for ~30% smaller files (falls back to VP9)
+- **Version management** - CLAUDE.md now tracks version requirements
+
 ## [0.1.0] - 2026-01-20
 
 ### Added
@@ -9,8 +25,6 @@ All notable changes to Screencast 2 will be documented in this file.
 - Screen recording with VP9/AV1 encoding
 - System tray integration with menu
 - Global hotkey (Ctrl+Shift+R) to toggle recording
-- Minimize to tray on window close
-- Single instance lock to prevent duplicates
 - Auto-open folder after recording saves
 - 1 Mbps bitrate for small file sizes
 

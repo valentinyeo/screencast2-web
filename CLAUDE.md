@@ -1,31 +1,35 @@
 # Screencast 2 - Development Instructions
 
-## ⚠️ CRITICAL - MUST DO AFTER EVERY BUILD ⚠️
+## ⚠️ CRITICAL - VERSION BUMPING REQUIRED FOR EVERY BUILD ⚠️
 
-**ALWAYS download the build and replace the exe directly (faster than NSIS installer)!**
+**ALWAYS bump the version number before pushing ANY change!**
+
+Files to update (ALL must be in sync):
+1. `src-tauri/Cargo.toml` - `version = "x.y.z"`
+2. `src-tauri/tauri.conf.json` - `"version": "x.y.z"`
+3. `package.json` - `"version": "x.y.z"`
+4. `CHANGELOG.md` - Add new version entry at the top with today's date and changes
+5. `CLAUDE.md` - Update "Current Version" below
+
+Use semantic versioning: `0.1.X` where X increments for each change.
+
+**Current Version:** 0.1.1
+
+---
+
+## ⚠️ AFTER EVERY BUILD - SWAP EXE DIRECTLY ⚠️
+
+**DO NOT use the NSIS installer - direct exe replacement is faster!**
 
 ```bash
 # 1. Download the artifact
 gh run download <run-id> --dir build-output
 
 # 2. Kill the running app, replace exe, and restart
-cmd /c "taskkill /IM screencast2.exe /F 2>nul & copy /Y \"C:\Users\valen\Documents\GitHub\screencast2-tauri\build-output\windows-build\screencast2.exe\" \"C:\Users\valen\AppData\Local\Programs\Screencast 2\Screencast 2.exe\" & start \"\" \"C:\Users\valen\AppData\Local\Programs\Screencast 2\Screencast 2.exe\""
+cmd /c "taskkill /IM screencast2.exe /F 2>nul & taskkill /IM \"Screencast 2.exe\" /F 2>nul & copy /Y \"C:\Users\valen\Documents\GitHub\screencast2-tauri\build-output\windows-build\screencast2.exe\" \"C:\Users\valen\AppData\Local\Programs\Screencast 2\Screencast 2.exe\" & start \"\" \"C:\Users\valen\AppData\Local\Programs\Screencast 2\Screencast 2.exe\""
 ```
 
-**DO NOT use the NSIS installer - direct exe replacement is faster and saves user clicks!**
-
 ---
-
-## Version Management
-
-**Current Version:** 0.1.0
-
-When making releases, update version in these files:
-1. `src-tauri/Cargo.toml` - `version = "x.y.z"`
-2. `src-tauri/tauri.conf.json` - `"version": "x.y.z"`
-3. `package.json` - `"version": "x.y.z"`
-4. `CHANGELOG.md` - Add new version entry with date
-5. `CLAUDE.md` - Update "Current Version" above
 
 ## Build Process
 

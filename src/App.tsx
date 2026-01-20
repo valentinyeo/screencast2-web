@@ -4,11 +4,43 @@ import { listen } from '@tauri-apps/api/event'
 import { downloadDir } from '@tauri-apps/api/path'
 
 type RecordingState = 'idle' | 'recording'
+type View = 'main' | 'settings'
+type SettingsTab = 'general' | 'whatsnew'
+
+// Changelog data
+const CHANGELOG = [
+  {
+    version: '0.1.1',
+    date: '2026-01-20',
+    changes: [
+      { type: 'fixed', text: 'Double tray icon - removed duplicate from config' },
+      { type: 'fixed', text: 'Single instance lock - improved with file-based locking' },
+      { type: 'changed', text: 'Bigger window (700x500) for better screen picker' },
+      { type: 'changed', text: 'Bigger record button (140px diameter)' },
+      { type: 'changed', text: 'Window is now resizable (min 500x400)' },
+      { type: 'changed', text: 'X button minimizes to tray' },
+      { type: 'added', text: 'AV1 encoding for ~30% smaller files' },
+    ]
+  },
+  {
+    version: '0.1.0',
+    date: '2026-01-20',
+    changes: [
+      { type: 'added', text: 'Initial release' },
+      { type: 'added', text: 'Screen recording with VP9/AV1 encoding' },
+      { type: 'added', text: 'System tray integration' },
+      { type: 'added', text: 'Global hotkey (Ctrl+Shift+R)' },
+      { type: 'added', text: 'Auto-open folder after save' },
+    ]
+  }
+]
 
 export default function App() {
   const [state, setState] = useState<RecordingState>('idle')
   const [seconds, setSeconds] = useState(0)
   const [version, setVersion] = useState('')
+  const [view, setView] = useState<View>('main')
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
 
   const recorder = useRef<MediaRecorder | null>(null)
   const chunks = useRef<Blob[] | null>(null)
@@ -32,6 +64,14 @@ export default function App() {
     return () => { unlisten.then(fn => fn()) }
   }, [state])
 
+  // Listen for open-settings event from tray
+  useEffect(() => {
+    const unlisten = listen('open-settings', () => {
+      setView('settings')
+    })
+    return () => { unlisten.then(fn => fn()) }
+  }, [])
+
   const start = useCallback(async () => {
     try {
       stream.current = await navigator.mediaDevices.getDisplayMedia({
@@ -54,7 +94,7 @@ export default function App() {
 
       recorder.current = new MediaRecorder(stream.current, {
         mimeType,
-        videoBitsPerSecond: 1000000  // 1 Mbps - excellent for screen content with AV1
+        videoBitsPerSecond: 1000000
       })
 
       recorder.current.ondataavailable = e => {
@@ -66,7 +106,6 @@ export default function App() {
         const url = URL.createObjectURL(blob)
         const filename = `screencast-${Date.now()}.webm`
 
-        // Get downloads directory
         let dir = ''
         try {
           dir = await downloadDir()
@@ -79,7 +118,6 @@ export default function App() {
         a.download = filename
         a.click()
 
-        // Open folder with file selected
         if (dir) {
           const fullPath = `${dir}\\${filename}`
           setTimeout(() => {
@@ -87,7 +125,6 @@ export default function App() {
           }, 500)
         }
 
-        // Cleanup
         setTimeout(() => {
           URL.revokeObjectURL(url)
           chunks.current = null
@@ -96,17 +133,13 @@ export default function App() {
           recorder.current = null
         }, 100)
 
-        // Update tray state
         invoke('set_recording_state', { recording: false }).catch(() => {})
       }
 
       recorder.current.start(1000)
       setState('recording')
       setSeconds(0)
-
-      // Update tray state
       invoke('set_recording_state', { recording: true }).catch(() => {})
-
       timer.current = window.setInterval(() => setSeconds(s => s + 1), 1000)
     } catch (e) {
       console.error(e)
@@ -125,60 +158,323 @@ export default function App() {
   const m = Math.floor(seconds / 60)
   const s = seconds % 60
 
+  if (view === 'settings') {
+    return (
+      <div style={styles.settingsLayout}>
+        {/* Sidebar */}
+        <nav style={styles.sidebar}>
+          <div style={styles.sidebarHeader}>
+            <h2 style={styles.sidebarTitle}>Settings</h2>
+          </div>
+          <div style={styles.sidebarMenu}>
+            <button
+              style={{...styles.sidebarItem, ...(settingsTab === 'general' ? styles.sidebarItemActive : {})}}
+              onClick={() => setSettingsTab('general')}
+            >
+              <span style={styles.sidebarIcon}>⚙️</span> General
+            </button>
+            <button
+              style={{...styles.sidebarItem, ...(settingsTab === 'whatsnew' ? styles.sidebarItemActive : {})}}
+              onClick={() => setSettingsTab('whatsnew')}
+            >
+              <span style={styles.sidebarIcon}>✨</span> What's New
+            </button>
+          </div>
+          <div style={styles.sidebarFooter}>
+            <span style={styles.versionText}>v{version}</span>
+          </div>
+        </nav>
+
+        {/* Content */}
+        <main style={styles.content}>
+          <div style={styles.contentHeader}>
+            <button style={styles.backButton} onClick={() => setView('main')}>
+              ← Back
+            </button>
+            <h1 style={styles.pageTitle}>
+              {settingsTab === 'general' ? 'General' : "What's New"}
+            </h1>
+          </div>
+
+          {settingsTab === 'general' && (
+            <div style={styles.settingsContainer}>
+              <div style={styles.settingGroup}>
+                <h3 style={styles.groupTitle}>Recording</h3>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>Video Codec</div>
+                    <div style={styles.settingDesc}>AV1 (smaller files) with VP9 fallback</div>
+                  </div>
+                  <div style={styles.settingValue}>AV1</div>
+                </div>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>Bitrate</div>
+                    <div style={styles.settingDesc}>Video quality vs file size</div>
+                  </div>
+                  <div style={styles.settingValue}>1 Mbps</div>
+                </div>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>Hotkey</div>
+                    <div style={styles.settingDesc}>Toggle recording</div>
+                  </div>
+                  <div style={styles.settingValue}>Ctrl+Shift+R</div>
+                </div>
+              </div>
+
+              <div style={styles.settingGroup}>
+                <h3 style={styles.groupTitle}>Behavior</h3>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>Close Button</div>
+                    <div style={styles.settingDesc}>X button behavior</div>
+                  </div>
+                  <div style={styles.settingValue}>Minimize to Tray</div>
+                </div>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>Save Location</div>
+                    <div style={styles.settingDesc}>Where recordings are saved</div>
+                  </div>
+                  <div style={styles.settingValue}>Downloads</div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {settingsTab === 'whatsnew' && (
+            <div style={styles.changelogContainer}>
+              {CHANGELOG.map((release) => (
+                <div key={release.version} style={styles.releaseSection}>
+                  <div style={styles.releaseHeader}>
+                    <span style={styles.releaseVersion}>v{release.version}</span>
+                    <span style={styles.releaseDate}>{release.date}</span>
+                  </div>
+                  <div style={styles.changesList}>
+                    {release.changes.map((change, i) => (
+                      <div key={i} style={styles.changeItem}>
+                        <span style={{
+                          ...styles.changeType,
+                          background: change.type === 'added' ? '#2d5a27' :
+                                     change.type === 'fixed' ? '#5a4327' : '#27455a'
+                        }}>
+                          {change.type}
+                        </span>
+                        <span style={styles.changeText}>{change.text}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </main>
+      </div>
+    )
+  }
+
+  // Main recording view
   return (
-    <div style={{
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-      height: '100vh',
-      background: '#1a1a2e',
-      color: '#eee',
-      fontFamily: 'system-ui',
-      position: 'relative'
-    }}>
-      <h1 style={{ fontSize: 20, margin: 0, marginBottom: 24 }}>Screencast 2</h1>
+    <div style={styles.mainView}>
+      <h1 style={styles.title}>Screencast 2</h1>
 
       {state === 'recording' ? (
         <>
-          <div style={{ fontSize: 40, fontFamily: 'monospace', color: '#e94560', marginBottom: 16 }}>
+          <div style={styles.timer}>
             {String(m).padStart(2,'0')}:{String(s).padStart(2,'0')}
           </div>
-          <button onClick={stop} style={btnStyle('#333', '#e94560')}>Stop</button>
+          <button onClick={stop} style={styles.stopButton}>Stop</button>
         </>
       ) : (
         <>
-          <button onClick={start} style={btnStyle('#e94560', 'transparent')}>Record</button>
-          <p style={{ color: '#666', fontSize: 11, marginTop: 12 }}>
-            Press Ctrl+Shift+R or click to start
-          </p>
+          <button onClick={start} style={styles.recordButton}>Record</button>
+          <p style={styles.hint}>Press Ctrl+Shift+R or click to start</p>
         </>
       )}
 
-      {/* Version footer */}
-      <div style={{
-        position: 'absolute',
-        bottom: 8,
-        right: 12,
-        fontSize: 10,
-        color: '#444'
-      }}>
-        v{version}
-      </div>
+      <button style={styles.settingsButton} onClick={() => setView('settings')}>
+        ⚙️ Settings
+      </button>
+
+      <div style={styles.versionFooter}>v{version}</div>
     </div>
   )
 }
 
-const btnStyle = (bg: string, border: string): React.CSSProperties => ({
-  background: bg,
-  color: '#fff',
-  border: border ? `2px solid ${border}` : 'none',
-  borderRadius: '50%',
-  width: 140,
-  height: 140,
-  fontSize: 18,
-  fontWeight: 600,
-  cursor: 'pointer',
-  transition: 'transform 0.1s, box-shadow 0.1s',
-  boxShadow: '0 4px 20px rgba(233, 69, 96, 0.3)'
-})
+const styles: { [key: string]: React.CSSProperties } = {
+  // Main view
+  mainView: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: '100vh',
+    background: '#1a1a2e',
+    color: '#eee',
+    fontFamily: '"Segoe UI Variable", "Segoe UI", system-ui, sans-serif',
+    position: 'relative'
+  },
+  title: { fontSize: 24, margin: 0, marginBottom: 32, fontWeight: 600 },
+  timer: { fontSize: 48, fontFamily: 'monospace', color: '#e94560', marginBottom: 24 },
+  recordButton: {
+    background: '#e94560',
+    color: '#fff',
+    border: 'none',
+    borderRadius: '50%',
+    width: 140,
+    height: 140,
+    fontSize: 18,
+    fontWeight: 600,
+    cursor: 'pointer',
+    boxShadow: '0 4px 20px rgba(233, 69, 96, 0.3)'
+  },
+  stopButton: {
+    background: '#333',
+    color: '#fff',
+    border: '2px solid #e94560',
+    borderRadius: '50%',
+    width: 140,
+    height: 140,
+    fontSize: 18,
+    fontWeight: 600,
+    cursor: 'pointer'
+  },
+  hint: { color: '#666', fontSize: 12, marginTop: 16 },
+  settingsButton: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    background: 'transparent',
+    border: '1px solid #444',
+    color: '#888',
+    padding: '8px 16px',
+    borderRadius: 6,
+    cursor: 'pointer',
+    fontSize: 13
+  },
+  versionFooter: {
+    position: 'absolute',
+    bottom: 12,
+    right: 16,
+    fontSize: 11,
+    color: '#444'
+  },
+
+  // Settings view
+  settingsLayout: {
+    display: 'flex',
+    height: '100vh',
+    background: '#202020',
+    fontFamily: '"Segoe UI Variable", "Segoe UI", system-ui, sans-serif',
+    color: '#fff'
+  },
+  sidebar: {
+    width: 220,
+    minWidth: 220,
+    background: '#2c2c2c',
+    display: 'flex',
+    flexDirection: 'column',
+    padding: 8
+  },
+  sidebarHeader: { padding: '16px 12px 8px' },
+  sidebarTitle: { fontSize: 14, fontWeight: 600, color: '#fff' },
+  sidebarMenu: { flex: 1 },
+  sidebarItem: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 12,
+    width: '100%',
+    padding: '10px 12px',
+    background: 'transparent',
+    border: 'none',
+    borderRadius: 6,
+    color: '#ccc',
+    fontSize: 14,
+    cursor: 'pointer',
+    textAlign: 'left' as const
+  },
+  sidebarItemActive: {
+    background: '#383838',
+    color: '#fff'
+  },
+  sidebarIcon: { fontSize: 16 },
+  sidebarFooter: {
+    padding: '12px',
+    borderTop: '1px solid #3d3d3d'
+  },
+  versionText: { fontSize: 12, color: '#666' },
+
+  content: {
+    flex: 1,
+    padding: 24,
+    overflowY: 'auto' as const
+  },
+  contentHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 16,
+    marginBottom: 24
+  },
+  backButton: {
+    background: '#383838',
+    border: 'none',
+    color: '#ccc',
+    padding: '8px 16px',
+    borderRadius: 6,
+    cursor: 'pointer',
+    fontSize: 13
+  },
+  pageTitle: { fontSize: 24, fontWeight: 600, margin: 0 },
+
+  // Settings content
+  settingsContainer: {},
+  settingGroup: { marginBottom: 32 },
+  groupTitle: { fontSize: 14, fontWeight: 600, color: '#888', marginBottom: 12 },
+  settingCard: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: '16px',
+    background: '#2c2c2c',
+    borderRadius: 8,
+    marginBottom: 8
+  },
+  settingInfo: {},
+  settingTitle: { fontSize: 14, fontWeight: 500, marginBottom: 4 },
+  settingDesc: { fontSize: 12, color: '#888' },
+  settingValue: { fontSize: 13, color: '#60cdff', fontWeight: 500 },
+
+  // Changelog
+  changelogContainer: {},
+  releaseSection: { marginBottom: 32 },
+  releaseHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 16
+  },
+  releaseVersion: {
+    fontSize: 18,
+    fontWeight: 600,
+    color: '#60cdff'
+  },
+  releaseDate: { fontSize: 13, color: '#666' },
+  changesList: {},
+  changeItem: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 12,
+    padding: '10px 0',
+    borderBottom: '1px solid #333'
+  },
+  changeType: {
+    padding: '2px 8px',
+    borderRadius: 4,
+    fontSize: 11,
+    fontWeight: 600,
+    textTransform: 'uppercase' as const,
+    color: '#fff'
+  },
+  changeText: { fontSize: 14, color: '#ccc' }
+}
