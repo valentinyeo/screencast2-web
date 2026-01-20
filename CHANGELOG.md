@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.8] - 2026-01-20
+
+### Added
+- **Video transcription** - Transcribe videos using OpenAI Whisper API
+- **Video summary** - Generate AI summaries from transcripts
+- **Video detail view** - Click videos to see transcript and summary
+- **API key setting** - Configure OpenAI API key in Settings
+
 ## [0.1.7] - 2026-01-20
 
 ### Changed

@@ -135,6 +135,11 @@ fn get_version() -> String {
 }
 
 #[tauri::command]
+fn read_file_bytes(path: String) -> Result<Vec<u8>, String> {
+    std::fs::read(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn fix_video_seeking(path: String) -> Result<bool, String> {
     // Run FFmpeg to remux the video and add proper seeking metadata (Cues)
     // This makes the video seekable in VLC and other players
@@ -201,6 +206,7 @@ pub fn run() {
             open_folder,
             open_file,
             get_version,
+            read_file_bytes,
             fix_video_seeking
         ])
         .setup(|app| {

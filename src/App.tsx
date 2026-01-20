@@ -15,10 +15,23 @@ interface VideoInfo {
   date: string
   duration: number
   size: number
+  transcript?: string
+  summary?: string
+  transcribing?: boolean
 }
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.8',
+    date: '2026-01-20',
+    changes: [
+      { type: 'added', text: 'Video transcription using OpenAI Whisper API' },
+      { type: 'added', text: 'Video summary generation from transcripts' },
+      { type: 'added', text: 'Video detail view with transcript display' },
+      { type: 'added', text: 'OpenAI API key setting in Settings' },
+    ]
+  },
   {
     version: '0.1.7',
     date: '2026-01-20',
@@ -98,6 +111,8 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const [videos, setVideos] = useState<VideoInfo[]>([])
   const [codec, setCodec] = useState<Codec>('av1')
+  const [apiKey, setApiKey] = useState('')
+  const [selectedVideo, setSelectedVideo] = useState<VideoInfo | null>(null)
 
   const recorder = useRef<MediaRecorder | null>(null)
   const chunks = useRef<Blob[] | null>(null)
@@ -125,6 +140,12 @@ export default function App() {
     if (stored === 'av1' || stored === 'vp9') {
       setCodec(stored)
     }
+  }, [])
+
+  // Load API key
+  useEffect(() => {
+    const stored = localStorage.getItem('sc2-apikey')
+    if (stored) setApiKey(stored)
   }, [])
 
   // Listen for toggle-recording event from tray/hotkey
@@ -289,6 +310,195 @@ export default function App() {
     localStorage.setItem('sc2-videos', JSON.stringify(updated))
   }
 
+  const transcribeVideo = async (video: VideoInfo) => {
+    if (!apiKey) {
+      alert('Please set your OpenAI API key in Settings first')
+      setView('settings')
+      return
+    }
+
+    // Update video to show transcribing state
+    const updatedVideos = videos.map(v =>
+      v.id === video.id ? { ...v, transcribing: true } : v
+    )
+    setVideos(updatedVideos)
+    localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
+
+    try {
+      // Read video file as blob
+      const response = await invoke<number[]>('read_file_bytes', { path: video.path })
+      const uint8Array = new Uint8Array(response)
+      const blob = new Blob([uint8Array], { type: 'video/webm' })
+
+      // Create form data for Whisper API
+      const formData = new FormData()
+      formData.append('file', blob, video.filename)
+      formData.append('model', 'whisper-1')
+      formData.append('response_format', 'text')
+
+      // Call OpenAI Whisper API
+      const transcriptResponse = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${apiKey}`
+        },
+        body: formData
+      })
+
+      if (!transcriptResponse.ok) {
+        throw new Error(`API error: ${transcriptResponse.status}`)
+      }
+
+      const transcript = await transcriptResponse.text()
+
+      // Update video with transcript
+      const finalVideos = videos.map(v =>
+        v.id === video.id ? { ...v, transcript, transcribing: false } : v
+      )
+      setVideos(finalVideos)
+      localStorage.setItem('sc2-videos', JSON.stringify(finalVideos))
+
+      // Show the video detail with transcript
+      setSelectedVideo({ ...video, transcript, transcribing: false })
+
+    } catch (error) {
+      console.error('Transcription failed:', error)
+      alert('Transcription failed. Check your API key and try again.')
+
+      // Reset transcribing state
+      const resetVideos = videos.map(v =>
+        v.id === video.id ? { ...v, transcribing: false } : v
+      )
+      setVideos(resetVideos)
+      localStorage.setItem('sc2-videos', JSON.stringify(resetVideos))
+    }
+  }
+
+  const summarizeVideo = async (video: VideoInfo) => {
+    if (!apiKey) {
+      alert('Please set your OpenAI API key in Settings first')
+      setView('settings')
+      return
+    }
+
+    if (!video.transcript) {
+      alert('Please transcribe the video first')
+      return
+    }
+
+    try {
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${apiKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          messages: [
+            {
+              role: 'system',
+              content: 'Summarize this video transcript in 2-3 concise sentences. Focus on the main points.'
+            },
+            {
+              role: 'user',
+              content: video.transcript
+            }
+          ],
+          max_tokens: 200
+        })
+      })
+
+      if (!response.ok) {
+        throw new Error(`API error: ${response.status}`)
+      }
+
+      const data = await response.json()
+      const summary = data.choices[0].message.content
+
+      // Update video with summary
+      const updatedVideos = videos.map(v =>
+        v.id === video.id ? { ...v, summary } : v
+      )
+      setVideos(updatedVideos)
+      localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
+
+      // Update selected video
+      if (selectedVideo?.id === video.id) {
+        setSelectedVideo({ ...selectedVideo, summary })
+      }
+
+    } catch (error) {
+      console.error('Summary failed:', error)
+      alert('Summary failed. Check your API key and try again.')
+    }
+  }
+
+  // Video detail view (shows transcript/summary)
+  if (selectedVideo) {
+    return (
+      <div style={styles.settingsLayout}>
+        <main style={{...styles.content, padding: 24, width: '100%'}}>
+          <div style={styles.contentHeader}>
+            <button style={styles.backButton} onClick={() => setSelectedVideo(null)}>
+              ← Back
+            </button>
+            <h1 style={styles.pageTitle}>{selectedVideo.filename}</h1>
+          </div>
+
+          <div style={styles.videoDetailMeta}>
+            {formatDate(selectedVideo.date)} • {formatSize(selectedVideo.size)} • {formatDuration(selectedVideo.duration)}
+          </div>
+
+          <div style={styles.videoDetailActions}>
+            <button
+              style={styles.actionButton}
+              onClick={() => openVideo(selectedVideo)}
+            >
+              Play Video
+            </button>
+            <button
+              style={{...styles.actionButton, ...(selectedVideo.transcribing ? styles.actionButtonDisabled : {})}}
+              onClick={() => transcribeVideo(selectedVideo)}
+              disabled={selectedVideo.transcribing}
+            >
+              {selectedVideo.transcribing ? 'Transcribing...' : selectedVideo.transcript ? 'Re-transcribe' : 'Transcribe'}
+            </button>
+            {selectedVideo.transcript && (
+              <button
+                style={styles.actionButton}
+                onClick={() => summarizeVideo(selectedVideo)}
+              >
+                {selectedVideo.summary ? 'Re-summarize' : 'Summarize'}
+              </button>
+            )}
+          </div>
+
+          {selectedVideo.summary && (
+            <div style={styles.transcriptSection}>
+              <h3 style={styles.transcriptTitle}>Summary</h3>
+              <div style={styles.transcriptContent}>{selectedVideo.summary}</div>
+            </div>
+          )}
+
+          {selectedVideo.transcript && (
+            <div style={styles.transcriptSection}>
+              <h3 style={styles.transcriptTitle}>Transcript</h3>
+              <div style={styles.transcriptContent}>{selectedVideo.transcript}</div>
+            </div>
+          )}
+
+          {!selectedVideo.transcript && !selectedVideo.transcribing && (
+            <div style={styles.emptyState}>
+              <div style={styles.emptyText}>No transcript yet</div>
+              <div style={styles.emptyHint}>Click "Transcribe" to generate a transcript</div>
+            </div>
+          )}
+        </main>
+      </div>
+    )
+  }
+
   // Videos view
   if (view === 'videos') {
     return (
@@ -313,7 +523,7 @@ export default function App() {
                 <div
                   key={video.id}
                   style={styles.videoCard}
-                  onDoubleClick={() => openVideo(video)}
+                  onClick={() => setSelectedVideo(video)}
                 >
                   <div style={styles.videoThumbnail}>
                     <span style={styles.videoPlayIcon}>▶</span>
@@ -323,15 +533,23 @@ export default function App() {
                     <div style={styles.videoName}>{video.filename}</div>
                     <div style={styles.videoMeta}>
                       {formatDate(video.date)} • {formatSize(video.size)}
+                      {video.transcript && ' • Transcribed'}
                     </div>
                   </div>
-                  <button
-                    style={styles.videoDelete}
-                    onClick={(e) => { e.stopPropagation(); deleteVideo(video); }}
-                    title="Remove from list"
-                  >
-                    ×
-                  </button>
+                  <div style={styles.videoActions}>
+                    {video.transcribing ? (
+                      <span style={styles.transcribingIndicator}>...</span>
+                    ) : video.transcript ? (
+                      <span style={styles.transcribedBadge} title="Transcribed">T</span>
+                    ) : null}
+                    <button
+                      style={styles.videoDelete}
+                      onClick={(e) => { e.stopPropagation(); deleteVideo(video); }}
+                      title="Remove from list"
+                    >
+                      ×
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -432,6 +650,26 @@ export default function App() {
                     <div style={styles.settingDesc}>Where recordings are saved</div>
                   </div>
                   <div style={styles.settingValue}>Downloads</div>
+                </div>
+              </div>
+
+              <div style={styles.settingGroup}>
+                <h3 style={styles.groupTitle}>AI Features</h3>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>OpenAI API Key</div>
+                    <div style={styles.settingDesc}>Required for transcription and summary</div>
+                  </div>
+                  <input
+                    type="password"
+                    style={styles.settingInput}
+                    value={apiKey}
+                    onChange={(e) => {
+                      setApiKey(e.target.value)
+                      localStorage.setItem('sc2-apikey', e.target.value)
+                    }}
+                    placeholder="sk-..."
+                  />
                 </div>
               </div>
             </div>
@@ -677,6 +915,15 @@ const styles: { [key: string]: React.CSSProperties } = {
     cursor: 'pointer',
     minWidth: 140
   },
+  settingInput: {
+    background: '#383838',
+    border: '1px solid #555',
+    borderRadius: 6,
+    color: '#fff',
+    padding: '8px 12px',
+    fontSize: 13,
+    minWidth: 200
+  },
 
   // Changelog
   changelogContainer: {},
@@ -794,5 +1041,71 @@ const styles: { [key: string]: React.CSSProperties } = {
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0
+  },
+  videoActions: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8
+  },
+  transcribingIndicator: {
+    color: '#60cdff',
+    fontSize: 14,
+    fontWeight: 600
+  },
+  transcribedBadge: {
+    background: '#2d5a27',
+    color: '#fff',
+    width: 20,
+    height: 20,
+    borderRadius: 4,
+    fontSize: 11,
+    fontWeight: 600,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+
+  // Video detail view
+  videoDetailMeta: {
+    fontSize: 13,
+    color: '#888',
+    marginBottom: 20
+  },
+  videoDetailActions: {
+    display: 'flex',
+    gap: 10,
+    marginBottom: 24
+  },
+  actionButton: {
+    background: '#383838',
+    border: 'none',
+    borderRadius: 6,
+    color: '#fff',
+    padding: '10px 16px',
+    fontSize: 13,
+    cursor: 'pointer',
+    fontWeight: 500
+  },
+  actionButtonDisabled: {
+    opacity: 0.5,
+    cursor: 'not-allowed'
+  },
+  transcriptSection: {
+    marginBottom: 24
+  },
+  transcriptTitle: {
+    fontSize: 14,
+    fontWeight: 600,
+    color: '#888',
+    marginBottom: 12
+  },
+  transcriptContent: {
+    background: '#2c2c2c',
+    borderRadius: 8,
+    padding: 16,
+    fontSize: 14,
+    lineHeight: 1.6,
+    color: '#ccc',
+    whiteSpace: 'pre-wrap' as const
   }
 }
