@@ -6,6 +6,7 @@ import { downloadDir } from '@tauri-apps/api/path'
 type RecordingState = 'idle' | 'recording'
 type View = 'main' | 'settings' | 'videos'
 type SettingsTab = 'general' | 'whatsnew'
+type Codec = 'av1' | 'vp9'
 
 interface VideoInfo {
   id: string
@@ -18,6 +19,13 @@ interface VideoInfo {
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.5',
+    date: '2026-01-20',
+    changes: [
+      { type: 'added', text: 'Codec selector in Settings (AV1/VP9)' },
+    ]
+  },
   {
     version: '0.1.4',
     date: '2026-01-20',
@@ -75,6 +83,7 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const [videos, setVideos] = useState<VideoInfo[]>([])
   const [recordingDuration, setRecordingDuration] = useState(0)
+  const [codec, setCodec] = useState<Codec>('av1')
 
   const recorder = useRef<MediaRecorder | null>(null)
   const chunks = useRef<Blob[] | null>(null)
@@ -93,6 +102,14 @@ export default function App() {
       try {
         setVideos(JSON.parse(stored))
       } catch {}
+    }
+  }, [])
+
+  // Load codec preference
+  useEffect(() => {
+    const stored = localStorage.getItem('sc2-codec') as Codec | null
+    if (stored === 'av1' || stored === 'vp9') {
+      setCodec(stored)
     }
   }, [])
 
@@ -131,10 +148,13 @@ export default function App() {
 
       chunks.current = []
 
-      // Try AV1 first (best compression), fall back to VP9
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=av01')
-        ? 'video/webm;codecs=av01'
-        : 'video/webm;codecs=vp9'
+      // Use selected codec (with fallback)
+      let mimeType: string
+      if (codec === 'av1' && MediaRecorder.isTypeSupported('video/webm;codecs=av01')) {
+        mimeType = 'video/webm;codecs=av01'
+      } else {
+        mimeType = 'video/webm;codecs=vp9'
+      }
 
       recorder.current = new MediaRecorder(stream.current, {
         mimeType,
@@ -205,7 +225,7 @@ export default function App() {
     } catch (e) {
       console.error(e)
     }
-  }, [])
+  }, [codec, videos, seconds])
 
   const stop = useCallback(() => {
     recorder.current?.stop()
@@ -345,9 +365,20 @@ export default function App() {
                 <div style={styles.settingCard}>
                   <div style={styles.settingInfo}>
                     <div style={styles.settingTitle}>Video Codec</div>
-                    <div style={styles.settingDesc}>AV1 (smaller files) with VP9 fallback</div>
+                    <div style={styles.settingDesc}>AV1 = smaller files, VP9 = wider compatibility</div>
                   </div>
-                  <div style={styles.settingValue}>AV1</div>
+                  <select
+                    style={styles.settingSelect}
+                    value={codec}
+                    onChange={(e) => {
+                      const val = e.target.value as Codec
+                      setCodec(val)
+                      localStorage.setItem('sc2-codec', val)
+                    }}
+                  >
+                    <option value="av1">AV1 (Recommended)</option>
+                    <option value="vp9">VP9</option>
+                  </select>
                 </div>
                 <div style={styles.settingCard}>
                   <div style={styles.settingInfo}>
@@ -615,6 +646,16 @@ const styles: { [key: string]: React.CSSProperties } = {
   settingTitle: { fontSize: 14, fontWeight: 500, marginBottom: 4 },
   settingDesc: { fontSize: 12, color: '#888' },
   settingValue: { fontSize: 13, color: '#60cdff', fontWeight: 500 },
+  settingSelect: {
+    background: '#383838',
+    border: '1px solid #555',
+    borderRadius: 6,
+    color: '#fff',
+    padding: '8px 12px',
+    fontSize: 13,
+    cursor: 'pointer',
+    minWidth: 140
+  },
 
   // Changelog
   changelogContainer: {},

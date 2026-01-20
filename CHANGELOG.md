@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.5] - 2026-01-20
+
+### Added
+- **Codec selector** - Choose between AV1 and VP9 in Settings
+
 ## [0.1.4] - 2026-01-20
 
 ### Added
