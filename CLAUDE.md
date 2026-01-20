@@ -17,17 +17,16 @@ Use semantic versioning: `0.1.X` where X increments for each change.
 
 ---
 
-## ⚠️ AFTER EVERY BUILD - SWAP EXE DIRECTLY ⚠️
+## ⚠️ AFTER EVERY BUILD - AUTO-SWAP EXE ⚠️
 
-**DO NOT use the NSIS installer - direct exe replacement is faster!**
+**ALWAYS run `/swap` after pushing changes and build completes!**
 
-```bash
-# 1. Download the artifact
-gh run download <run-id> --dir build-output
+Claude should automatically:
+1. Push changes to GitHub
+2. Wait for build to complete (`gh run watch` or check status)
+3. Run `/swap` to install the new version
 
-# 2. Kill the running app, replace exe, and restart
-cmd /c "taskkill /IM screencast2.exe /F 2>nul & taskkill /IM \"Screencast 2.exe\" /F 2>nul & copy /Y \"C:\Users\valen\Documents\GitHub\screencast2-tauri\build-output\windows-build\screencast2.exe\" \"C:\Users\valen\AppData\Local\Programs\Screencast 2\Screencast 2.exe\" & start \"\" \"C:\Users\valen\AppData\Local\Programs\Screencast 2\Screencast 2.exe\""
-```
+Do NOT wait for user to ask - just swap it automatically after each successful build.
 
 ---
 
