@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    AppHandle, Emitter, Manager,
+    AppHandle, Emitter, Manager, RunEvent, WindowEvent,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
 
@@ -25,7 +25,8 @@ fn check_single_instance() -> bool {
 
     const ERROR_ALREADY_EXISTS: u32 = 183;
 
-    let mutex_name = CString::new("Screencast2SingleInstance").unwrap();
+    // Use Global\ prefix for system-wide mutex
+    let mutex_name = CString::new("Global\\Screencast2SingleInstance").unwrap();
     unsafe {
         let handle = CreateMutexA(ptr::null_mut(), 1, mutex_name.as_ptr());
         if handle.is_null() || GetLastError() == ERROR_ALREADY_EXISTS {
@@ -171,6 +172,17 @@ pub fn run() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error running app");
+        .build(tauri::generate_context!())
+        .expect("error building app")
+        .run(|app, event| {
+            if let RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { api, .. }, .. } = event {
+                if label == "main" {
+                    // Hide window instead of closing
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.hide();
+                    }
+                    api.prevent_close();
+                }
+            }
+        });
 }
