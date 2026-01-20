@@ -82,7 +82,6 @@ export default function App() {
   const [view, setView] = useState<View>('main')
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const [videos, setVideos] = useState<VideoInfo[]>([])
-  const [recordingDuration, setRecordingDuration] = useState(0)
   const [codec, setCodec] = useState<Codec>('av1')
 
   const recorder = useRef<MediaRecorder | null>(null)
