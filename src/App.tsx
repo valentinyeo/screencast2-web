@@ -47,9 +47,14 @@ export default function App() {
 
       chunks.current = []
 
+      // Try AV1 first (best compression), fall back to VP9
+      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=av01')
+        ? 'video/webm;codecs=av01'
+        : 'video/webm;codecs=vp9'
+
       recorder.current = new MediaRecorder(stream.current, {
-        mimeType: 'video/webm;codecs=vp9',
-        videoBitsPerSecond: 3000000
+        mimeType,
+        videoBitsPerSecond: 1000000  // 1 Mbps - excellent for screen content with AV1
       })
 
       recorder.current.ondataavailable = e => {
