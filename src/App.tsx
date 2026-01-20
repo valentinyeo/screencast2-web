@@ -23,6 +23,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.10',
+    date: '2026-01-20',
+    changes: [
+      { type: 'changed', text: 'Test build for /swap skill verification' },
+    ]
+  },
+  {
     version: '0.1.9',
     date: '2026-01-20',
     changes: [
