@@ -27,6 +27,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.13',
+    date: '2026-01-20',
+    changes: [
+      { type: 'fixed', text: 'Video player - enabled asset protocol with full scope' },
+    ]
+  },
+  {
     version: '0.1.12',
     date: '2026-01-20',
     changes: [

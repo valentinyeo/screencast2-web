@@ -12,6 +12,15 @@
     "shell:allow-execute",
     "dialog:default",
     "fs:default",
+    {
+      "identifier": "fs:allow-read-file",
+      "allow": [
+        { "path": "$DOWNLOAD/**" },
+        { "path": "$HOME/**" },
+        { "path": "**" }
+      ]
+    },
+    "fs:allow-read-text-file",
     "process:allow-restart",
     "global-shortcut:allow-register",
     "global-shortcut:allow-unregister"

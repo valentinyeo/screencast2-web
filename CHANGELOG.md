@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.13] - 2026-01-20
+
+### Fixed
+- **Video player** - Enabled asset protocol with full scope for local file playback
+
 ## [0.1.12] - 2026-01-20
 
 ### Fixed
