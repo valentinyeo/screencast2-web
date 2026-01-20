@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.9] - 2026-01-20
+
+### Added
+- **OpenRouter support** - Use OpenRouter API for cheaper summaries with Claude
+- Summaries now prefer OpenRouter when key is set, fallback to OpenAI
+
 ## [0.1.8] - 2026-01-20
 
 ### Added

@@ -23,6 +23,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.9',
+    date: '2026-01-20',
+    changes: [
+      { type: 'added', text: 'OpenRouter support for cheaper summaries (Claude)' },
+    ]
+  },
+  {
     version: '0.1.8',
     date: '2026-01-20',
     changes: [
@@ -112,6 +119,7 @@ export default function App() {
   const [videos, setVideos] = useState<VideoInfo[]>([])
   const [codec, setCodec] = useState<Codec>('av1')
   const [apiKey, setApiKey] = useState('')
+  const [openRouterKey, setOpenRouterKey] = useState('')
   const [selectedVideo, setSelectedVideo] = useState<VideoInfo | null>(null)
 
   const recorder = useRef<MediaRecorder | null>(null)
@@ -142,10 +150,12 @@ export default function App() {
     }
   }, [])
 
-  // Load API key
+  // Load API keys
   useEffect(() => {
     const stored = localStorage.getItem('sc2-apikey')
     if (stored) setApiKey(stored)
+    const openRouter = localStorage.getItem('sc2-openrouter')
+    if (openRouter) setOpenRouterKey(openRouter)
   }, [])
 
   // Listen for toggle-recording event from tray/hotkey
@@ -375,8 +385,12 @@ export default function App() {
   }
 
   const summarizeVideo = async (video: VideoInfo) => {
-    if (!apiKey) {
-      alert('Please set your OpenAI API key in Settings first')
+    // Prefer OpenRouter, fall back to OpenAI
+    const useOpenRouter = !!openRouterKey
+    const key = useOpenRouter ? openRouterKey : apiKey
+
+    if (!key) {
+      alert('Please set an API key (OpenRouter or OpenAI) in Settings first')
       setView('settings')
       return
     }
@@ -387,14 +401,25 @@ export default function App() {
     }
 
     try {
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+      const apiUrl = useOpenRouter
+        ? 'https://openrouter.ai/api/v1/chat/completions'
+        : 'https://api.openai.com/v1/chat/completions'
+
+      const headers: Record<string, string> = {
+        'Authorization': `Bearer ${key}`,
+        'Content-Type': 'application/json'
+      }
+
+      // OpenRouter requires HTTP-Referer header
+      if (useOpenRouter) {
+        headers['HTTP-Referer'] = 'https://screencast2.app'
+      }
+
+      const response = await fetch(apiUrl, {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${apiKey}`,
-          'Content-Type': 'application/json'
-        },
+        headers,
         body: JSON.stringify({
-          model: 'gpt-4o-mini',
+          model: useOpenRouter ? 'anthropic/claude-3.5-haiku' : 'gpt-4o-mini',
           messages: [
             {
               role: 'system',
@@ -658,7 +683,7 @@ export default function App() {
                 <div style={styles.settingCard}>
                   <div style={styles.settingInfo}>
                     <div style={styles.settingTitle}>OpenAI API Key</div>
-                    <div style={styles.settingDesc}>Required for transcription and summary</div>
+                    <div style={styles.settingDesc}>Required for transcription (Whisper)</div>
                   </div>
                   <input
                     type="password"
@@ -669,6 +694,22 @@ export default function App() {
                       localStorage.setItem('sc2-apikey', e.target.value)
                     }}
                     placeholder="sk-..."
+                  />
+                </div>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>OpenRouter API Key</div>
+                    <div style={styles.settingDesc}>For summaries (uses Claude, cheaper than OpenAI)</div>
+                  </div>
+                  <input
+                    type="password"
+                    style={styles.settingInput}
+                    value={openRouterKey}
+                    onChange={(e) => {
+                      setOpenRouterKey(e.target.value)
+                      localStorage.setItem('sc2-openrouter', e.target.value)
+                    }}
+                    placeholder="sk-or-..."
                   />
                 </div>
               </div>
