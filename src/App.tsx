@@ -20,6 +20,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.6',
+    date: '2026-01-20',
+    changes: [
+      { type: 'changed', text: 'Video list format - compact list layout' },
+      { type: 'changed', text: 'Visible delete button - always visible' },
+    ]
+  },
+  {
     version: '0.1.5',
     date: '2026-01-20',
     changes: [
@@ -286,7 +294,7 @@ export default function App() {
               <div style={styles.emptyHint}>Press Record or Ctrl+Shift+R to start</div>
             </div>
           ) : (
-            <div style={styles.videoGrid}>
+            <div style={styles.videoList}>
               {videos.map(video => (
                 <div
                   key={video.id}
@@ -702,50 +710,55 @@ const styles: { [key: string]: React.CSSProperties } = {
   emptyText: { fontSize: 18, fontWeight: 500, marginBottom: 8 },
   emptyHint: { fontSize: 13 },
 
-  videoGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-    gap: 16
+  videoList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 8
   },
   videoCard: {
     background: '#2c2c2c',
     borderRadius: 8,
-    overflow: 'hidden',
     cursor: 'pointer',
-    position: 'relative',
-    transition: 'transform 0.15s, box-shadow 0.15s'
+    display: 'flex',
+    alignItems: 'center',
+    padding: '10px 12px',
+    gap: 14,
+    transition: 'background 0.15s'
   },
   videoThumbnail: {
-    width: '100%',
-    height: 140,
+    width: 80,
+    height: 50,
+    minWidth: 80,
     background: 'linear-gradient(135deg, #1a1a2e 0%, #2d2d44 100%)',
+    borderRadius: 6,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative'
   },
   videoPlayIcon: {
-    fontSize: 32,
+    fontSize: 18,
     color: 'rgba(255,255,255,0.7)'
   },
   videoDuration: {
     position: 'absolute',
-    bottom: 8,
-    right: 8,
+    bottom: 4,
+    right: 4,
     background: 'rgba(0,0,0,0.7)',
-    padding: '2px 6px',
-    borderRadius: 4,
-    fontSize: 12,
+    padding: '1px 4px',
+    borderRadius: 3,
+    fontSize: 10,
     color: '#fff'
   },
   videoInfo: {
-    padding: '12px 14px'
+    flex: 1,
+    minWidth: 0
   },
   videoName: {
     fontSize: 13,
     fontWeight: 500,
     color: '#fff',
-    marginBottom: 4,
+    marginBottom: 2,
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap'
@@ -755,21 +768,17 @@ const styles: { [key: string]: React.CSSProperties } = {
     color: '#888'
   },
   videoDelete: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 24,
-    height: 24,
-    background: 'rgba(0,0,0,0.6)',
+    width: 28,
+    height: 28,
+    background: '#383838',
     border: 'none',
-    borderRadius: 4,
+    borderRadius: 6,
     color: '#888',
     fontSize: 16,
     cursor: 'pointer',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    opacity: 0,
-    transition: 'opacity 0.15s'
+    flexShrink: 0
   }
 }

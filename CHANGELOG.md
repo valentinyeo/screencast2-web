@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.6] - 2026-01-20
+
+### Changed
+- **Video list format** - Replaced grid with compact list layout
+- **Visible delete button** - Always visible (no hover needed)
+
 ## [0.1.5] - 2026-01-20
 
 ### Added
