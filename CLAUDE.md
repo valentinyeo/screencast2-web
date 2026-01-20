@@ -13,7 +13,7 @@ Files to update (ALL must be in sync):
 
 Use semantic versioning: `0.1.X` where X increments for each change.
 
-**Current Version:** 0.1.10
+**Current Version:** 0.1.11
 
 ---
 

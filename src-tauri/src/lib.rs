@@ -140,6 +140,14 @@ fn read_file_bytes(path: String) -> Result<Vec<u8>, String> {
 }
 
 #[tauri::command]
+fn delete_file(path: String) -> Result<bool, String> {
+    match std::fs::remove_file(&path) {
+        Ok(_) => Ok(true),
+        Err(e) => Err(e.to_string())
+    }
+}
+
+#[tauri::command]
 async fn fix_video_seeking(path: String) -> Result<bool, String> {
     // Run FFmpeg to remux the video and add proper seeking metadata (Cues)
     // This makes the video seekable in VLC and other players
@@ -207,6 +215,7 @@ pub fn run() {
             open_file,
             get_version,
             read_file_bytes,
+            delete_file,
             fix_video_seeking
         ])
         .setup(|app| {

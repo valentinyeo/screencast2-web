@@ -2,11 +2,13 @@ import { useState, useRef, useCallback, useEffect } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { downloadDir } from '@tauri-apps/api/path'
+import { open } from '@tauri-apps/plugin-dialog'
 
 type RecordingState = 'idle' | 'recording'
 type View = 'main' | 'settings' | 'videos'
 type SettingsTab = 'general' | 'whatsnew'
-type Codec = 'av1' | 'vp9'
+type Codec = 'av1' | 'vp9' | 'mp4'
+type Bitrate = '500000' | '1000000' | '2000000' | '4000000' | '8000000'
 
 interface VideoInfo {
   id: string
@@ -18,10 +20,27 @@ interface VideoInfo {
   transcript?: string
   summary?: string
   transcribing?: boolean
+  cloudflareUrl?: string
+  customName?: string
 }
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.11',
+    date: '2026-01-20',
+    changes: [
+      { type: 'added', text: 'MP4 (H.264) codec option for universal compatibility' },
+      { type: 'added', text: 'Bitrate selector (0.5 - 8 Mbps)' },
+      { type: 'added', text: 'Custom save location picker' },
+      { type: 'added', text: 'Embedded video player in detail view' },
+      { type: 'added', text: 'Copy buttons for transcript and summary' },
+      { type: 'added', text: 'Click-to-rename video titles' },
+      { type: 'added', text: 'Cloudflare Stream integration for sharing' },
+      { type: 'added', text: 'Delete button that removes file from disk' },
+      { type: 'changed', text: 'Play Video renamed to Open File' },
+    ]
+  },
   {
     version: '0.1.10',
     date: '2026-01-20',
@@ -125,9 +144,16 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const [videos, setVideos] = useState<VideoInfo[]>([])
   const [codec, setCodec] = useState<Codec>('av1')
+  const [bitrate, setBitrate] = useState<Bitrate>('1000000')
+  const [saveLocation, setSaveLocation] = useState<string>('')
   const [apiKey, setApiKey] = useState('')
   const [openRouterKey, setOpenRouterKey] = useState('')
+  const [cfAccountId, setCfAccountId] = useState('')
+  const [cfApiToken, setCfApiToken] = useState('')
   const [selectedVideo, setSelectedVideo] = useState<VideoInfo | null>(null)
+  const [editingFilename, setEditingFilename] = useState(false)
+  const [tempFilename, setTempFilename] = useState('')
+  const [uploading, setUploading] = useState(false)
 
   const recorder = useRef<MediaRecorder | null>(null)
   const chunks = useRef<Blob[] | null>(null)
@@ -152,8 +178,27 @@ export default function App() {
   // Load codec preference
   useEffect(() => {
     const stored = localStorage.getItem('sc2-codec') as Codec | null
-    if (stored === 'av1' || stored === 'vp9') {
+    if (stored === 'av1' || stored === 'vp9' || stored === 'mp4') {
       setCodec(stored)
+    }
+  }, [])
+
+  // Load bitrate preference
+  useEffect(() => {
+    const stored = localStorage.getItem('sc2-bitrate') as Bitrate | null
+    if (stored) {
+      setBitrate(stored)
+    }
+  }, [])
+
+  // Load save location
+  useEffect(() => {
+    const stored = localStorage.getItem('sc2-savelocation')
+    if (stored) {
+      setSaveLocation(stored)
+    } else {
+      // Default to Downloads folder
+      downloadDir().then(dir => setSaveLocation(dir)).catch(() => {})
     }
   }, [])
 
@@ -163,6 +208,10 @@ export default function App() {
     if (stored) setApiKey(stored)
     const openRouter = localStorage.getItem('sc2-openrouter')
     if (openRouter) setOpenRouterKey(openRouter)
+    const cfAccount = localStorage.getItem('sc2-cf-account')
+    if (cfAccount) setCfAccountId(cfAccount)
+    const cfToken = localStorage.getItem('sc2-cf-token')
+    if (cfToken) setCfApiToken(cfToken)
   }, [])
 
   // Listen for toggle-recording event from tray/hotkey
@@ -209,7 +258,11 @@ export default function App() {
 
       // Use selected codec (with fallback)
       let mimeType: string
-      if (codec === 'av1' && MediaRecorder.isTypeSupported('video/webm;codecs=av01')) {
+      let fileExtension = 'webm'
+      if (codec === 'mp4' && MediaRecorder.isTypeSupported('video/mp4;codecs=avc1')) {
+        mimeType = 'video/mp4;codecs=avc1'
+        fileExtension = 'mp4'
+      } else if (codec === 'av1' && MediaRecorder.isTypeSupported('video/webm;codecs=av01')) {
         mimeType = 'video/webm;codecs=av01'
       } else {
         mimeType = 'video/webm;codecs=vp9'
@@ -217,7 +270,7 @@ export default function App() {
 
       recorder.current = new MediaRecorder(stream.current, {
         mimeType,
-        videoBitsPerSecond: 1000000
+        videoBitsPerSecond: parseInt(bitrate)
       })
 
       recorder.current.ondataavailable = e => {
@@ -225,16 +278,20 @@ export default function App() {
       }
 
       recorder.current.onstop = async () => {
-        const blob = new Blob(chunks.current!, { type: 'video/webm' })
+        const blobType = fileExtension === 'mp4' ? 'video/mp4' : 'video/webm'
+        const blob = new Blob(chunks.current!, { type: blobType })
         const url = URL.createObjectURL(blob)
         const timestamp = Date.now()
-        const filename = `SC2-${timestamp}.webm`
+        const filename = `SC2-${timestamp}.${fileExtension}`
 
-        let dir = ''
-        try {
-          dir = await downloadDir()
-        } catch {
-          dir = ''
+        // Use custom save location or fall back to downloads
+        let dir = saveLocation
+        if (!dir) {
+          try {
+            dir = await downloadDir()
+          } catch {
+            dir = ''
+          }
         }
 
         const a = document.createElement('a')
@@ -258,9 +315,11 @@ export default function App() {
 
         if (dir) {
           const fullPath = `${dir}\\${filename}`
-          // Fix video seeking (FFmpeg remux) - runs in background
+          // Fix video seeking (FFmpeg remux) - runs in background (only for webm)
           setTimeout(async () => {
-            await invoke('fix_video_seeking', { path: fullPath }).catch(() => {})
+            if (fileExtension === 'webm') {
+              await invoke('fix_video_seeking', { path: fullPath }).catch(() => {})
+            }
             invoke('open_folder', { path: fullPath }).catch(() => {})
           }, 500)
         }
@@ -284,7 +343,7 @@ export default function App() {
     } catch (e) {
       console.error(e)
     }
-  }, [codec, videos, seconds])
+  }, [codec, bitrate, saveLocation, videos, seconds])
 
   const stop = useCallback(() => {
     recorder.current?.stop()
@@ -321,10 +380,114 @@ export default function App() {
     })
   }
 
-  const deleteVideo = (video: VideoInfo) => {
+  const deleteVideo = async (video: VideoInfo, deleteFile = false) => {
+    if (deleteFile && video.path) {
+      try {
+        await invoke('delete_file', { path: video.path })
+      } catch (e) {
+        console.error('Failed to delete file:', e)
+      }
+    }
     const updated = videos.filter(v => v.id !== video.id)
     setVideos(updated)
     localStorage.setItem('sc2-videos', JSON.stringify(updated))
+    if (selectedVideo?.id === video.id) {
+      setSelectedVideo(null)
+    }
+  }
+
+  const renameVideo = (video: VideoInfo, newName: string) => {
+    const updated = videos.map(v =>
+      v.id === video.id ? { ...v, customName: newName } : v
+    )
+    setVideos(updated)
+    localStorage.setItem('sc2-videos', JSON.stringify(updated))
+    if (selectedVideo?.id === video.id) {
+      setSelectedVideo({ ...selectedVideo, customName: newName })
+    }
+  }
+
+  const copyToClipboard = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch (e) {
+      console.error('Failed to copy:', e)
+    }
+  }
+
+  const uploadToCloudflare = async (video: VideoInfo) => {
+    if (!cfAccountId || !cfApiToken) {
+      alert('Please set your Cloudflare Account ID and API Token in Settings first')
+      setView('settings')
+      return
+    }
+
+    setUploading(true)
+
+    try {
+      // Read video file as blob
+      const response = await invoke<number[]>('read_file_bytes', { path: video.path })
+      const uint8Array = new Uint8Array(response)
+      const blob = new Blob([uint8Array], { type: video.filename.endsWith('.mp4') ? 'video/mp4' : 'video/webm' })
+
+      // Create form data for Cloudflare Stream
+      const formData = new FormData()
+      formData.append('file', blob, video.customName || video.filename)
+
+      // Upload to Cloudflare Stream
+      const uploadResponse = await fetch(
+        `https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/stream`,
+        {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${cfApiToken}`
+          },
+          body: formData
+        }
+      )
+
+      if (!uploadResponse.ok) {
+        const errorData = await uploadResponse.json()
+        throw new Error(errorData.errors?.[0]?.message || `Upload failed: ${uploadResponse.status}`)
+      }
+
+      const data = await uploadResponse.json()
+      const videoId = data.result.uid
+      const cloudflareUrl = `https://customer-${cfAccountId.slice(0,8)}.cloudflarestream.com/${videoId}/watch`
+
+      // Update video with Cloudflare URL
+      const updated = videos.map(v =>
+        v.id === video.id ? { ...v, cloudflareUrl } : v
+      )
+      setVideos(updated)
+      localStorage.setItem('sc2-videos', JSON.stringify(updated))
+
+      if (selectedVideo?.id === video.id) {
+        setSelectedVideo({ ...selectedVideo, cloudflareUrl })
+      }
+
+    } catch (error) {
+      console.error('Upload failed:', error)
+      alert(`Upload failed: ${error instanceof Error ? error.message : 'Unknown error'}`)
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const pickSaveLocation = async () => {
+    try {
+      const selected = await open({
+        directory: true,
+        multiple: false,
+        title: 'Select Save Location'
+      })
+      if (selected && typeof selected === 'string') {
+        setSaveLocation(selected)
+        localStorage.setItem('sc2-savelocation', selected)
+      }
+    } catch (e) {
+      console.error('Failed to pick folder:', e)
+    }
   }
 
   const transcribeVideo = async (video: VideoInfo) => {
@@ -472,22 +635,87 @@ export default function App() {
       <div style={styles.settingsLayout}>
         <main style={{...styles.content, padding: 24, width: '100%'}}>
           <div style={styles.contentHeader}>
-            <button style={styles.backButton} onClick={() => setSelectedVideo(null)}>
+            <button style={styles.backButton} onClick={() => { setSelectedVideo(null); setEditingFilename(false) }}>
               ← Back
             </button>
-            <h1 style={styles.pageTitle}>{selectedVideo.filename}</h1>
+            {editingFilename ? (
+              <input
+                type="text"
+                style={styles.filenameInput}
+                value={tempFilename}
+                onChange={(e) => setTempFilename(e.target.value)}
+                onBlur={() => {
+                  if (tempFilename.trim()) {
+                    renameVideo(selectedVideo, tempFilename.trim())
+                  }
+                  setEditingFilename(false)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    if (tempFilename.trim()) {
+                      renameVideo(selectedVideo, tempFilename.trim())
+                    }
+                    setEditingFilename(false)
+                  } else if (e.key === 'Escape') {
+                    setEditingFilename(false)
+                  }
+                }}
+                autoFocus
+              />
+            ) : (
+              <h1
+                style={{...styles.pageTitle, cursor: 'pointer'}}
+                onClick={() => {
+                  setTempFilename(selectedVideo.customName || selectedVideo.filename)
+                  setEditingFilename(true)
+                }}
+                title="Click to rename"
+              >
+                {selectedVideo.customName || selectedVideo.filename}
+              </h1>
+            )}
+          </div>
+
+          {/* Video Player */}
+          <div style={styles.videoPlayerContainer}>
+            <video
+              src={`file://${selectedVideo.path}`}
+              controls
+              style={styles.videoPlayer}
+            />
           </div>
 
           <div style={styles.videoDetailMeta}>
             {formatDate(selectedVideo.date)} • {formatSize(selectedVideo.size)} • {formatDuration(selectedVideo.duration)}
           </div>
 
+          {/* Cloudflare URL */}
+          {selectedVideo.cloudflareUrl && (
+            <div style={styles.cloudflareUrlBox}>
+              <span style={styles.cloudflareLabel}>Shared URL:</span>
+              <a
+                href={selectedVideo.cloudflareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={styles.cloudflareLink}
+              >
+                {selectedVideo.cloudflareUrl}
+              </a>
+              <button
+                style={styles.copyUrlButton}
+                onClick={() => copyToClipboard(selectedVideo.cloudflareUrl!)}
+              >
+                Copy
+              </button>
+            </div>
+          )}
+
           <div style={styles.videoDetailActions}>
             <button
               style={styles.actionButton}
               onClick={() => openVideo(selectedVideo)}
             >
-              Play Video
+              Open File
             </button>
             <button
               style={{...styles.actionButton, ...(selectedVideo.transcribing ? styles.actionButtonDisabled : {})}}
@@ -504,18 +732,51 @@ export default function App() {
                 {selectedVideo.summary ? 'Re-summarize' : 'Summarize'}
               </button>
             )}
+            <button
+              style={{...styles.actionButton, ...styles.shareButton, ...(uploading ? styles.actionButtonDisabled : {})}}
+              onClick={() => uploadToCloudflare(selectedVideo)}
+              disabled={uploading}
+            >
+              {uploading ? 'Uploading...' : selectedVideo.cloudflareUrl ? 'Re-share' : 'Share to Cloudflare'}
+            </button>
+            <button
+              style={{...styles.actionButton, ...styles.deleteButton}}
+              onClick={() => {
+                if (confirm('Delete this video? This will remove the file from disk.')) {
+                  deleteVideo(selectedVideo, true)
+                }
+              }}
+            >
+              Delete
+            </button>
           </div>
 
           {selectedVideo.summary && (
             <div style={styles.transcriptSection}>
-              <h3 style={styles.transcriptTitle}>Summary</h3>
+              <div style={styles.transcriptHeader}>
+                <h3 style={styles.transcriptTitle}>Summary</h3>
+                <button
+                  style={styles.copyButton}
+                  onClick={() => copyToClipboard(selectedVideo.summary!)}
+                >
+                  Copy
+                </button>
+              </div>
               <div style={styles.transcriptContent}>{selectedVideo.summary}</div>
             </div>
           )}
 
           {selectedVideo.transcript && (
             <div style={styles.transcriptSection}>
-              <h3 style={styles.transcriptTitle}>Transcript</h3>
+              <div style={styles.transcriptHeader}>
+                <h3 style={styles.transcriptTitle}>Transcript</h3>
+                <button
+                  style={styles.copyButton}
+                  onClick={() => copyToClipboard(selectedVideo.transcript!)}
+                >
+                  Copy
+                </button>
+              </div>
               <div style={styles.transcriptContent}>{selectedVideo.transcript}</div>
             </div>
           )}
@@ -569,6 +830,9 @@ export default function App() {
                     </div>
                   </div>
                   <div style={styles.videoActions}>
+                    {video.cloudflareUrl && (
+                      <span style={styles.cloudflaredBadge} title="Shared to Cloudflare">☁</span>
+                    )}
                     {video.transcribing ? (
                       <span style={styles.transcribingIndicator}>...</span>
                     ) : video.transcript ? (
@@ -576,7 +840,7 @@ export default function App() {
                     ) : null}
                     <button
                       style={styles.videoDelete}
-                      onClick={(e) => { e.stopPropagation(); deleteVideo(video); }}
+                      onClick={(e) => { e.stopPropagation(); deleteVideo(video, false); }}
                       title="Remove from list"
                     >
                       ×
@@ -636,7 +900,7 @@ export default function App() {
                 <div style={styles.settingCard}>
                   <div style={styles.settingInfo}>
                     <div style={styles.settingTitle}>Video Codec</div>
-                    <div style={styles.settingDesc}>AV1 = smaller files, VP9 = wider compatibility</div>
+                    <div style={styles.settingDesc}>AV1 = smaller files, VP9 = wider compatibility, MP4 = universal</div>
                   </div>
                   <select
                     style={styles.settingSelect}
@@ -649,6 +913,7 @@ export default function App() {
                   >
                     <option value="av1">AV1 (Recommended)</option>
                     <option value="vp9">VP9</option>
+                    <option value="mp4">MP4 (H.264)</option>
                   </select>
                 </div>
                 <div style={styles.settingCard}>
@@ -656,7 +921,21 @@ export default function App() {
                     <div style={styles.settingTitle}>Bitrate</div>
                     <div style={styles.settingDesc}>Video quality vs file size</div>
                   </div>
-                  <div style={styles.settingValue}>1 Mbps</div>
+                  <select
+                    style={styles.settingSelect}
+                    value={bitrate}
+                    onChange={(e) => {
+                      const val = e.target.value as Bitrate
+                      setBitrate(val)
+                      localStorage.setItem('sc2-bitrate', val)
+                    }}
+                  >
+                    <option value="500000">0.5 Mbps (Smallest)</option>
+                    <option value="1000000">1 Mbps (Recommended)</option>
+                    <option value="2000000">2 Mbps</option>
+                    <option value="4000000">4 Mbps</option>
+                    <option value="8000000">8 Mbps (Highest)</option>
+                  </select>
                 </div>
                 <div style={styles.settingCard}>
                   <div style={styles.settingInfo}>
@@ -681,7 +960,15 @@ export default function App() {
                     <div style={styles.settingTitle}>Save Location</div>
                     <div style={styles.settingDesc}>Where recordings are saved</div>
                   </div>
-                  <div style={styles.settingValue}>Downloads</div>
+                  <div style={styles.settingWithButton}>
+                    <span style={styles.settingPath}>{saveLocation || 'Downloads'}</span>
+                    <button
+                      style={styles.browseButton}
+                      onClick={pickSaveLocation}
+                    >
+                      Browse
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -717,6 +1004,42 @@ export default function App() {
                       localStorage.setItem('sc2-openrouter', e.target.value)
                     }}
                     placeholder="sk-or-..."
+                  />
+                </div>
+              </div>
+
+              <div style={styles.settingGroup}>
+                <h3 style={styles.groupTitle}>Cloudflare Stream</h3>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>Account ID</div>
+                    <div style={styles.settingDesc}>Found in Cloudflare dashboard URL</div>
+                  </div>
+                  <input
+                    type="text"
+                    style={styles.settingInput}
+                    value={cfAccountId}
+                    onChange={(e) => {
+                      setCfAccountId(e.target.value)
+                      localStorage.setItem('sc2-cf-account', e.target.value)
+                    }}
+                    placeholder="Account ID"
+                  />
+                </div>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>API Token</div>
+                    <div style={styles.settingDesc}>Create token with Stream permissions</div>
+                  </div>
+                  <input
+                    type="password"
+                    style={styles.settingInput}
+                    value={cfApiToken}
+                    onChange={(e) => {
+                      setCfApiToken(e.target.value)
+                      localStorage.setItem('sc2-cf-token', e.target.value)
+                    }}
+                    placeholder="API Token"
                   />
                 </div>
               </div>
@@ -1112,8 +1435,33 @@ const styles: { [key: string]: React.CSSProperties } = {
     alignItems: 'center',
     justifyContent: 'center'
   },
+  cloudflaredBadge: {
+    background: '#f48120',
+    color: '#fff',
+    width: 20,
+    height: 20,
+    borderRadius: 4,
+    fontSize: 11,
+    fontWeight: 600,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
 
   // Video detail view
+  videoPlayerContainer: {
+    width: '100%',
+    maxWidth: 640,
+    marginBottom: 20,
+    borderRadius: 8,
+    overflow: 'hidden',
+    background: '#000'
+  },
+  videoPlayer: {
+    width: '100%',
+    maxHeight: 360,
+    display: 'block'
+  },
   videoDetailMeta: {
     fontSize: 13,
     color: '#888',
@@ -1141,11 +1489,17 @@ const styles: { [key: string]: React.CSSProperties } = {
   transcriptSection: {
     marginBottom: 24
   },
+  transcriptHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12
+  },
   transcriptTitle: {
     fontSize: 14,
     fontWeight: 600,
     color: '#888',
-    marginBottom: 12
+    margin: 0
   },
   transcriptContent: {
     background: '#2c2c2c',
@@ -1155,5 +1509,83 @@ const styles: { [key: string]: React.CSSProperties } = {
     lineHeight: 1.6,
     color: '#ccc',
     whiteSpace: 'pre-wrap' as const
+  },
+  copyButton: {
+    background: '#383838',
+    border: 'none',
+    borderRadius: 4,
+    color: '#888',
+    padding: '4px 10px',
+    fontSize: 12,
+    cursor: 'pointer'
+  },
+  filenameInput: {
+    background: '#383838',
+    border: '1px solid #60cdff',
+    borderRadius: 6,
+    color: '#fff',
+    padding: '8px 12px',
+    fontSize: 20,
+    fontWeight: 600,
+    flex: 1,
+    minWidth: 200
+  },
+  cloudflareUrlBox: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 10,
+    background: '#2c2c2c',
+    borderRadius: 8,
+    padding: '12px 16px',
+    marginBottom: 20
+  },
+  cloudflareLabel: {
+    color: '#888',
+    fontSize: 13
+  },
+  cloudflareLink: {
+    color: '#60cdff',
+    fontSize: 13,
+    flex: 1,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap' as const
+  },
+  copyUrlButton: {
+    background: '#383838',
+    border: 'none',
+    borderRadius: 4,
+    color: '#fff',
+    padding: '6px 12px',
+    fontSize: 12,
+    cursor: 'pointer'
+  },
+  shareButton: {
+    background: '#f48120'
+  },
+  deleteButton: {
+    background: '#dc3545'
+  },
+  settingWithButton: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 10
+  },
+  settingPath: {
+    fontSize: 13,
+    color: '#60cdff',
+    maxWidth: 200,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap' as const
+  },
+  browseButton: {
+    background: '#383838',
+    border: 'none',
+    borderRadius: 6,
+    color: '#fff',
+    padding: '8px 16px',
+    fontSize: 13,
+    cursor: 'pointer'
   }
 }

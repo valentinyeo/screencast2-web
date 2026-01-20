@@ -2,6 +2,27 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.11] - 2026-01-20
+
+### Added
+- **MP4 codec** - H.264 codec option for universal compatibility
+- **Bitrate selector** - Choose from 0.5, 1, 2, 4, or 8 Mbps
+- **Custom save location** - Pick any folder for recordings
+- **Video player** - Embedded player in video detail view
+- **Copy buttons** - One-click copy for transcript and summary
+- **Rename videos** - Click title to rename (persisted)
+- **Cloudflare Stream** - Share videos to Cloudflare with one click
+- **Delete button** - Removes video file from disk
+
+### Changed
+- "Play Video" renamed to "Open File"
+- Video list shows cloud indicator for shared videos
+
+## [0.1.10] - 2026-01-20
+
+### Changed
+- Test build for /swap skill verification
+
 ## [0.1.9] - 2026-01-20
 
 ### Added
