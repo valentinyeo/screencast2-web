@@ -2,6 +2,16 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.3] - 2026-01-20
+
+### Added
+- **Recent Videos** - View and manage recorded videos with thumbnails
+- **SC2 naming** - Videos now named SC2-{timestamp}.webm for easy identification
+- **Double-click to play** - Open videos directly from the app
+
+### Changed
+- **Videos button** - Added to main screen with badge showing count
+
 ## [0.1.2] - 2026-01-20
 
 ### Changed

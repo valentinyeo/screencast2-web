@@ -4,11 +4,29 @@ import { listen } from '@tauri-apps/api/event'
 import { downloadDir } from '@tauri-apps/api/path'
 
 type RecordingState = 'idle' | 'recording'
-type View = 'main' | 'settings'
+type View = 'main' | 'settings' | 'videos'
 type SettingsTab = 'general' | 'whatsnew'
+
+interface VideoInfo {
+  id: string
+  filename: string
+  path: string
+  date: string
+  duration: number
+  size: number
+}
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.3',
+    date: '2026-01-20',
+    changes: [
+      { type: 'added', text: 'Recent Videos view with thumbnails' },
+      { type: 'added', text: 'SC2-{timestamp}.webm naming for easy identification' },
+      { type: 'added', text: 'Double-click to play videos' },
+    ]
+  },
   {
     version: '0.1.2',
     date: '2026-01-20',
@@ -48,6 +66,8 @@ export default function App() {
   const [version, setVersion] = useState('')
   const [view, setView] = useState<View>('main')
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
+  const [videos, setVideos] = useState<VideoInfo[]>([])
+  const [recordingDuration, setRecordingDuration] = useState(0)
 
   const recorder = useRef<MediaRecorder | null>(null)
   const chunks = useRef<Blob[] | null>(null)
@@ -57,6 +77,16 @@ export default function App() {
   // Get version on mount
   useEffect(() => {
     invoke<string>('get_version').then(setVersion).catch(() => {})
+  }, [])
+
+  // Load videos from localStorage
+  useEffect(() => {
+    const stored = localStorage.getItem('sc2-videos')
+    if (stored) {
+      try {
+        setVideos(JSON.parse(stored))
+      } catch {}
+    }
   }, [])
 
   // Listen for toggle-recording event from tray/hotkey
@@ -111,7 +141,8 @@ export default function App() {
       recorder.current.onstop = async () => {
         const blob = new Blob(chunks.current!, { type: 'video/webm' })
         const url = URL.createObjectURL(blob)
-        const filename = `screencast-${Date.now()}.webm`
+        const timestamp = Date.now()
+        const filename = `SC2-${timestamp}.webm`
 
         let dir = ''
         try {
@@ -124,6 +155,20 @@ export default function App() {
         a.href = url
         a.download = filename
         a.click()
+
+        // Save video info
+        const videoInfo: VideoInfo = {
+          id: timestamp.toString(),
+          filename,
+          path: dir ? `${dir}\\${filename}` : filename,
+          date: new Date().toISOString(),
+          duration: seconds,
+          size: blob.size
+        }
+
+        const updatedVideos = [videoInfo, ...videos].slice(0, 50) // Keep last 50
+        setVideos(updatedVideos)
+        localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
 
         if (dir) {
           const fullPath = `${dir}\\${filename}`
@@ -164,6 +209,87 @@ export default function App() {
 
   const m = Math.floor(seconds / 60)
   const s = seconds % 60
+
+  const formatDuration = (secs: number) => {
+    const mins = Math.floor(secs / 60)
+    const s = secs % 60
+    return `${mins}:${String(s).padStart(2, '0')}`
+  }
+
+  const formatSize = (bytes: number) => {
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  }
+
+  const formatDate = (iso: string) => {
+    const d = new Date(iso)
+    return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  }
+
+  const openVideo = (video: VideoInfo) => {
+    invoke('open_file', { path: video.path }).catch(() => {
+      // Fallback: try opening folder
+      invoke('open_folder', { path: video.path }).catch(() => {})
+    })
+  }
+
+  const deleteVideo = (video: VideoInfo) => {
+    const updated = videos.filter(v => v.id !== video.id)
+    setVideos(updated)
+    localStorage.setItem('sc2-videos', JSON.stringify(updated))
+  }
+
+  // Videos view
+  if (view === 'videos') {
+    return (
+      <div style={styles.settingsLayout}>
+        <main style={{...styles.content, padding: 24, width: '100%'}}>
+          <div style={styles.contentHeader}>
+            <button style={styles.backButton} onClick={() => setView('main')}>
+              ← Back
+            </button>
+            <h1 style={styles.pageTitle}>Recent Videos</h1>
+          </div>
+
+          {videos.length === 0 ? (
+            <div style={styles.emptyState}>
+              <div style={styles.emptyIcon}>🎬</div>
+              <div style={styles.emptyText}>No recordings yet</div>
+              <div style={styles.emptyHint}>Press Record or Ctrl+Shift+R to start</div>
+            </div>
+          ) : (
+            <div style={styles.videoGrid}>
+              {videos.map(video => (
+                <div
+                  key={video.id}
+                  style={styles.videoCard}
+                  onDoubleClick={() => openVideo(video)}
+                >
+                  <div style={styles.videoThumbnail}>
+                    <span style={styles.videoPlayIcon}>▶</span>
+                    <span style={styles.videoDuration}>{formatDuration(video.duration)}</span>
+                  </div>
+                  <div style={styles.videoInfo}>
+                    <div style={styles.videoName}>{video.filename}</div>
+                    <div style={styles.videoMeta}>
+                      {formatDate(video.date)} • {formatSize(video.size)}
+                    </div>
+                  </div>
+                  <button
+                    style={styles.videoDelete}
+                    onClick={(e) => { e.stopPropagation(); deleteVideo(video); }}
+                    title="Remove from list"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </main>
+      </div>
+    )
+  }
 
   if (view === 'settings') {
     return (
@@ -300,9 +426,14 @@ export default function App() {
         </>
       )}
 
-      <button style={styles.settingsButton} onClick={() => setView('settings')}>
-        ⚙️ Settings
-      </button>
+      <div style={styles.topButtons}>
+        <button style={styles.videosButton} onClick={() => setView('videos')}>
+          🎬 Videos {videos.length > 0 && <span style={styles.badge}>{videos.length}</span>}
+        </button>
+        <button style={styles.settingsButton} onClick={() => setView('settings')}>
+          ⚙️ Settings
+        </button>
+      </div>
 
       <div style={styles.versionFooter}>v{version}</div>
     </div>
@@ -348,10 +479,26 @@ const styles: { [key: string]: React.CSSProperties } = {
     cursor: 'pointer'
   },
   hint: { color: '#666', fontSize: 12, marginTop: 16 },
-  settingsButton: {
+  topButtons: {
     position: 'absolute',
     top: 16,
     right: 16,
+    display: 'flex',
+    gap: 8
+  },
+  videosButton: {
+    background: 'transparent',
+    border: '1px solid #444',
+    color: '#888',
+    padding: '8px 16px',
+    borderRadius: 6,
+    cursor: 'pointer',
+    fontSize: 13,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6
+  },
+  settingsButton: {
     background: 'transparent',
     border: '1px solid #444',
     color: '#888',
@@ -359,6 +506,14 @@ const styles: { [key: string]: React.CSSProperties } = {
     borderRadius: 6,
     cursor: 'pointer',
     fontSize: 13
+  },
+  badge: {
+    background: '#e94560',
+    color: '#fff',
+    borderRadius: 10,
+    padding: '2px 6px',
+    fontSize: 11,
+    fontWeight: 600
   },
   versionFooter: {
     position: 'absolute',
@@ -483,5 +638,89 @@ const styles: { [key: string]: React.CSSProperties } = {
     textTransform: 'uppercase' as const,
     color: '#fff'
   },
-  changeText: { fontSize: 14, color: '#ccc' }
+  changeText: { fontSize: 14, color: '#ccc' },
+
+  // Videos view
+  emptyState: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 60,
+    color: '#666'
+  },
+  emptyIcon: { fontSize: 48, marginBottom: 16 },
+  emptyText: { fontSize: 18, fontWeight: 500, marginBottom: 8 },
+  emptyHint: { fontSize: 13 },
+
+  videoGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+    gap: 16
+  },
+  videoCard: {
+    background: '#2c2c2c',
+    borderRadius: 8,
+    overflow: 'hidden',
+    cursor: 'pointer',
+    position: 'relative',
+    transition: 'transform 0.15s, box-shadow 0.15s'
+  },
+  videoThumbnail: {
+    width: '100%',
+    height: 140,
+    background: 'linear-gradient(135deg, #1a1a2e 0%, #2d2d44 100%)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative'
+  },
+  videoPlayIcon: {
+    fontSize: 32,
+    color: 'rgba(255,255,255,0.7)'
+  },
+  videoDuration: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    background: 'rgba(0,0,0,0.7)',
+    padding: '2px 6px',
+    borderRadius: 4,
+    fontSize: 12,
+    color: '#fff'
+  },
+  videoInfo: {
+    padding: '12px 14px'
+  },
+  videoName: {
+    fontSize: 13,
+    fontWeight: 500,
+    color: '#fff',
+    marginBottom: 4,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap'
+  },
+  videoMeta: {
+    fontSize: 12,
+    color: '#888'
+  },
+  videoDelete: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 24,
+    height: 24,
+    background: 'rgba(0,0,0,0.6)',
+    border: 'none',
+    borderRadius: 4,
+    color: '#888',
+    fontSize: 16,
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    opacity: 0,
+    transition: 'opacity 0.15s'
+  }
 }

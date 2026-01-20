@@ -120,6 +120,16 @@ fn open_folder(path: String) {
 }
 
 #[tauri::command]
+fn open_file(path: String) {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", "", &path])
+            .spawn();
+    }
+}
+
+#[tauri::command]
 fn get_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
@@ -147,6 +157,7 @@ pub fn run() {
             set_recording_state,
             get_recording_state,
             open_folder,
+            open_file,
             get_version
         ])
         .setup(|app| {
