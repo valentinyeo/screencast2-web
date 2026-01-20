@@ -2,6 +2,15 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.12] - 2026-01-20
+
+### Fixed
+- **Video player** - Now works using Tauri asset protocol instead of file://
+
+### Added
+- **Debug log** - New tab in Settings for troubleshooting uploads
+- **Detailed logging** - Cloudflare upload now logs each step
+
 ## [0.1.11] - 2026-01-20
 
 ### Added

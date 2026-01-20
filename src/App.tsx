@@ -1,12 +1,12 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { downloadDir } from '@tauri-apps/api/path'
 import { open } from '@tauri-apps/plugin-dialog'
 
 type RecordingState = 'idle' | 'recording'
 type View = 'main' | 'settings' | 'videos'
-type SettingsTab = 'general' | 'whatsnew'
+type SettingsTab = 'general' | 'whatsnew' | 'debug'
 type Codec = 'av1' | 'vp9' | 'mp4'
 type Bitrate = '500000' | '1000000' | '2000000' | '4000000' | '8000000'
 
@@ -26,6 +26,15 @@ interface VideoInfo {
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.12',
+    date: '2026-01-20',
+    changes: [
+      { type: 'fixed', text: 'Video player now works (uses Tauri asset protocol)' },
+      { type: 'added', text: 'Debug log tab in Settings for troubleshooting' },
+      { type: 'added', text: 'Detailed Cloudflare upload logging' },
+    ]
+  },
   {
     version: '0.1.11',
     date: '2026-01-20',
@@ -154,6 +163,13 @@ export default function App() {
   const [editingFilename, setEditingFilename] = useState(false)
   const [tempFilename, setTempFilename] = useState('')
   const [uploading, setUploading] = useState(false)
+  const [debugLogs, setDebugLogs] = useState<string[]>([])
+
+  const addLog = (message: string) => {
+    const timestamp = new Date().toLocaleTimeString()
+    setDebugLogs(prev => [`[${timestamp}] ${message}`, ...prev].slice(0, 50))
+    console.log(`[SC2] ${message}`)
+  }
 
   const recorder = useRef<MediaRecorder | null>(null)
   const chunks = useRef<Blob[] | null>(null)
@@ -417,43 +433,61 @@ export default function App() {
 
   const uploadToCloudflare = async (video: VideoInfo) => {
     if (!cfAccountId || !cfApiToken) {
+      addLog('ERROR: Missing Cloudflare credentials')
       alert('Please set your Cloudflare Account ID and API Token in Settings first')
       setView('settings')
       return
     }
 
     setUploading(true)
+    addLog(`Starting upload: ${video.filename}`)
+    addLog(`Account ID: ${cfAccountId.slice(0,8)}...`)
+    addLog(`Token: ${cfApiToken.slice(0,8)}...`)
 
     try {
       // Read video file as blob
+      addLog('Reading video file...')
       const response = await invoke<number[]>('read_file_bytes', { path: video.path })
       const uint8Array = new Uint8Array(response)
-      const blob = new Blob([uint8Array], { type: video.filename.endsWith('.mp4') ? 'video/mp4' : 'video/webm' })
+      const mimeType = video.filename.endsWith('.mp4') ? 'video/mp4' : 'video/webm'
+      const blob = new Blob([uint8Array], { type: mimeType })
+      addLog(`File read: ${(blob.size / 1024 / 1024).toFixed(2)} MB, type: ${mimeType}`)
 
       // Create form data for Cloudflare Stream
       const formData = new FormData()
       formData.append('file', blob, video.customName || video.filename)
 
       // Upload to Cloudflare Stream
-      const uploadResponse = await fetch(
-        `https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/stream`,
-        {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${cfApiToken}`
-          },
-          body: formData
-        }
-      )
+      const apiUrl = `https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/stream`
+      addLog(`Uploading to: ${apiUrl}`)
+
+      const uploadResponse = await fetch(apiUrl, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${cfApiToken}`
+        },
+        body: formData
+      })
+
+      addLog(`Response status: ${uploadResponse.status}`)
+      const responseText = await uploadResponse.text()
+      addLog(`Response body: ${responseText.slice(0, 200)}...`)
 
       if (!uploadResponse.ok) {
-        const errorData = await uploadResponse.json()
-        throw new Error(errorData.errors?.[0]?.message || `Upload failed: ${uploadResponse.status}`)
+        let errorMessage = `HTTP ${uploadResponse.status}`
+        try {
+          const errorData = JSON.parse(responseText)
+          errorMessage = errorData.errors?.[0]?.message || errorMessage
+          addLog(`ERROR: ${JSON.stringify(errorData.errors)}`)
+        } catch {}
+        throw new Error(errorMessage)
       }
 
-      const data = await uploadResponse.json()
+      const data = JSON.parse(responseText)
       const videoId = data.result.uid
       const cloudflareUrl = `https://customer-${cfAccountId.slice(0,8)}.cloudflarestream.com/${videoId}/watch`
+      addLog(`SUCCESS! Video ID: ${videoId}`)
+      addLog(`URL: ${cloudflareUrl}`)
 
       // Update video with Cloudflare URL
       const updated = videos.map(v =>
@@ -467,8 +501,10 @@ export default function App() {
       }
 
     } catch (error) {
+      const errMsg = error instanceof Error ? error.message : 'Unknown error'
+      addLog(`FAILED: ${errMsg}`)
       console.error('Upload failed:', error)
-      alert(`Upload failed: ${error instanceof Error ? error.message : 'Unknown error'}`)
+      alert(`Upload failed: ${errMsg}`)
     } finally {
       setUploading(false)
     }
@@ -679,7 +715,7 @@ export default function App() {
           {/* Video Player */}
           <div style={styles.videoPlayerContainer}>
             <video
-              src={`file://${selectedVideo.path}`}
+              src={convertFileSrc(selectedVideo.path)}
               controls
               style={styles.videoPlayer}
             />
@@ -876,6 +912,12 @@ export default function App() {
             >
               <span style={styles.sidebarIcon}>✨</span> What's New
             </button>
+            <button
+              style={{...styles.sidebarItem, ...(settingsTab === 'debug' ? styles.sidebarItemActive : {})}}
+              onClick={() => setSettingsTab('debug')}
+            >
+              <span style={styles.sidebarIcon}>🐛</span> Debug Log
+            </button>
           </div>
           <div style={styles.sidebarFooter}>
             <span style={styles.versionText}>v{version}</span>
@@ -889,7 +931,7 @@ export default function App() {
               ← Back
             </button>
             <h1 style={styles.pageTitle}>
-              {settingsTab === 'general' ? 'General' : "What's New"}
+              {settingsTab === 'general' ? 'General' : settingsTab === 'whatsnew' ? "What's New" : 'Debug Log'}
             </h1>
           </div>
 
@@ -1070,6 +1112,29 @@ export default function App() {
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+
+          {settingsTab === 'debug' && (
+            <div style={styles.debugContainer}>
+              <div style={styles.debugHeader}>
+                <span>Recent logs (newest first)</span>
+                <button
+                  style={styles.clearLogsButton}
+                  onClick={() => setDebugLogs([])}
+                >
+                  Clear
+                </button>
+              </div>
+              <div style={styles.debugLogs}>
+                {debugLogs.length === 0 ? (
+                  <div style={styles.debugEmpty}>No logs yet. Try uploading to Cloudflare.</div>
+                ) : (
+                  debugLogs.map((log, i) => (
+                    <div key={i} style={styles.debugLogLine}>{log}</div>
+                  ))
+                )}
+              </div>
             </div>
           )}
         </main>
@@ -1587,5 +1652,49 @@ const styles: { [key: string]: React.CSSProperties } = {
     padding: '8px 16px',
     fontSize: 13,
     cursor: 'pointer'
+  },
+
+  // Debug log styles
+  debugContainer: {
+    background: '#1a1a1a',
+    borderRadius: 8,
+    padding: 16,
+    height: 'calc(100vh - 200px)',
+    display: 'flex',
+    flexDirection: 'column'
+  },
+  debugHeader: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+    color: '#888',
+    fontSize: 13
+  },
+  clearLogsButton: {
+    background: '#383838',
+    border: 'none',
+    borderRadius: 4,
+    color: '#888',
+    padding: '4px 12px',
+    fontSize: 12,
+    cursor: 'pointer'
+  },
+  debugLogs: {
+    flex: 1,
+    overflowY: 'auto' as const,
+    fontFamily: 'monospace',
+    fontSize: 12,
+    lineHeight: 1.6
+  },
+  debugEmpty: {
+    color: '#666',
+    textAlign: 'center' as const,
+    padding: 40
+  },
+  debugLogLine: {
+    color: '#aaa',
+    padding: '2px 0',
+    borderBottom: '1px solid #2a2a2a'
   }
 }
