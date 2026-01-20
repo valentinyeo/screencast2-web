@@ -19,6 +19,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.4',
+    date: '2026-01-20',
+    changes: [
+      { type: 'added', text: 'FFmpeg post-processing for VLC seeking (if FFmpeg installed)' },
+    ]
+  },
+  {
     version: '0.1.3',
     date: '2026-01-20',
     changes: [
@@ -172,7 +179,9 @@ export default function App() {
 
         if (dir) {
           const fullPath = `${dir}\\${filename}`
-          setTimeout(() => {
+          // Fix video seeking (FFmpeg remux) - runs in background
+          setTimeout(async () => {
+            await invoke('fix_video_seeking', { path: fullPath }).catch(() => {})
             invoke('open_folder', { path: fullPath }).catch(() => {})
           }, 500)
         }

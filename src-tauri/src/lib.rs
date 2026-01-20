@@ -134,6 +134,48 @@ fn get_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+#[tauri::command]
+async fn fix_video_seeking(path: String) -> Result<bool, String> {
+    // Run FFmpeg to remux the video and add proper seeking metadata (Cues)
+    // This makes the video seekable in VLC and other players
+
+    let temp_path = format!("{}.tmp.webm", &path);
+
+    // Try to run FFmpeg
+    let result = std::process::Command::new("ffmpeg")
+        .args([
+            "-y",           // Overwrite output
+            "-i", &path,    // Input file
+            "-c", "copy",   // Copy streams without re-encoding
+            &temp_path      // Output to temp file
+        ])
+        .output();
+
+    match result {
+        Ok(output) => {
+            if output.status.success() {
+                // Replace original with fixed file
+                if std::fs::remove_file(&path).is_ok() {
+                    if std::fs::rename(&temp_path, &path).is_ok() {
+                        return Ok(true);
+                    }
+                }
+                // Cleanup temp if rename failed
+                let _ = std::fs::remove_file(&temp_path);
+                Ok(false)
+            } else {
+                // FFmpeg failed, cleanup temp
+                let _ = std::fs::remove_file(&temp_path);
+                Ok(false)
+            }
+        }
+        Err(_) => {
+            // FFmpeg not installed
+            Ok(false)
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Exit immediately if another instance is already running
@@ -158,7 +200,8 @@ pub fn run() {
             get_recording_state,
             open_folder,
             open_file,
-            get_version
+            get_version,
+            fix_video_seeking
         ])
         .setup(|app| {
             let handle = app.handle().clone();

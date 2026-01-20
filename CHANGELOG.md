@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.4] - 2026-01-20
+
+### Added
+- **FFmpeg post-processing** - Videos now seekable in VLC (if FFmpeg installed)
+
 ## [0.1.3] - 2026-01-20
 
 ### Added
