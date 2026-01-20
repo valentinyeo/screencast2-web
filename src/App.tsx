@@ -1,31 +1,51 @@
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
+import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+import { downloadDir } from '@tauri-apps/api/path'
 
-// Minimal state - no objects allocated until needed
+type RecordingState = 'idle' | 'recording'
+
 export default function App() {
-  const [recording, setRecording] = useState(false)
+  const [state, setState] = useState<RecordingState>('idle')
   const [seconds, setSeconds] = useState(0)
+  const [version, setVersion] = useState('')
+  const [savePath, setSavePath] = useState('')
 
-  // Refs are null until recording starts - no memory allocated
   const recorder = useRef<MediaRecorder | null>(null)
   const chunks = useRef<Blob[] | null>(null)
   const timer = useRef<number | null>(null)
   const stream = useRef<MediaStream | null>(null)
 
+  // Get version on mount
+  useEffect(() => {
+    invoke<string>('get_version').then(setVersion).catch(() => {})
+  }, [])
+
+  // Listen for toggle-recording event from tray/hotkey
+  useEffect(() => {
+    const unlisten = listen('toggle-recording', () => {
+      if (state === 'idle') {
+        start()
+      } else {
+        stop()
+      }
+    })
+    return () => { unlisten.then(fn => fn()) }
+  }, [state])
+
   const start = useCallback(async () => {
     try {
-      // Only allocate stream when recording starts
       stream.current = await navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: 30 },
         audio: true
       })
 
-      // Try mic - fail silently
+      // Try mic
       try {
         const mic = await navigator.mediaDevices.getUserMedia({ audio: true })
         mic.getAudioTracks().forEach(t => stream.current!.addTrack(t))
       } catch {}
 
-      // Allocate chunks array only when needed
       chunks.current = []
 
       recorder.current = new MediaRecorder(stream.current, {
@@ -37,17 +57,34 @@ export default function App() {
         if (e.data.size > 0) chunks.current!.push(e.data)
       }
 
-      recorder.current.onstop = () => {
-        // Process and immediately free memory
+      recorder.current.onstop = async () => {
         const blob = new Blob(chunks.current!, { type: 'video/webm' })
         const url = URL.createObjectURL(blob)
+        const filename = `screencast-${Date.now()}.webm`
+
+        // Get downloads directory
+        let dir = ''
+        try {
+          dir = await downloadDir()
+        } catch {
+          dir = ''
+        }
 
         const a = document.createElement('a')
         a.href = url
-        a.download = `screencast-${Date.now()}.webm`
+        a.download = filename
         a.click()
 
-        // Free all resources immediately
+        // Open folder with file selected
+        if (dir) {
+          const fullPath = `${dir}\\${filename}`
+          setSavePath(fullPath)
+          setTimeout(() => {
+            invoke('open_folder', { path: fullPath }).catch(() => {})
+          }, 500)
+        }
+
+        // Cleanup
         setTimeout(() => {
           URL.revokeObjectURL(url)
           chunks.current = null
@@ -55,11 +92,17 @@ export default function App() {
           stream.current = null
           recorder.current = null
         }, 100)
+
+        // Update tray state
+        invoke('set_recording_state', { recording: false }).catch(() => {})
       }
 
       recorder.current.start(1000)
-      setRecording(true)
+      setState('recording')
       setSeconds(0)
+
+      // Update tray state
+      invoke('set_recording_state', { recording: true }).catch(() => {})
 
       timer.current = window.setInterval(() => setSeconds(s => s + 1), 1000)
     } catch (e) {
@@ -73,7 +116,7 @@ export default function App() {
       clearInterval(timer.current)
       timer.current = null
     }
-    setRecording(false)
+    setState('idle')
   }, [])
 
   const m = Math.floor(seconds / 60)
@@ -88,11 +131,12 @@ export default function App() {
       height: '100vh',
       background: '#1a1a2e',
       color: '#eee',
-      fontFamily: 'system-ui'
+      fontFamily: 'system-ui',
+      position: 'relative'
     }}>
       <h1 style={{ fontSize: 20, margin: 0, marginBottom: 24 }}>Screencast 2</h1>
 
-      {recording ? (
+      {state === 'recording' ? (
         <>
           <div style={{ fontSize: 40, fontFamily: 'monospace', color: '#e94560', marginBottom: 16 }}>
             {String(m).padStart(2,'0')}:{String(s).padStart(2,'0')}
@@ -102,9 +146,22 @@ export default function App() {
       ) : (
         <>
           <button onClick={start} style={btnStyle('#e94560', 'transparent')}>Record</button>
-          <p style={{ color: '#666', fontSize: 11, marginTop: 12 }}>Click to start</p>
+          <p style={{ color: '#666', fontSize: 11, marginTop: 12 }}>
+            Press Ctrl+Shift+R or click to start
+          </p>
         </>
       )}
+
+      {/* Version footer */}
+      <div style={{
+        position: 'absolute',
+        bottom: 8,
+        right: 12,
+        fontSize: 10,
+        color: '#444'
+      }}>
+        v{version}
+      </div>
     </div>
   )
 }

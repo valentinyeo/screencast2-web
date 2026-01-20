@@ -6,6 +6,14 @@
     "main"
   ],
   "permissions": [
-    "core:default"
+    "core:default",
+    "core:event:default",
+    "shell:allow-open",
+    "shell:allow-execute",
+    "dialog:default",
+    "fs:default",
+    "process:allow-restart",
+    "global-shortcut:allow-register",
+    "global-shortcut:allow-unregister"
   ]
 }
