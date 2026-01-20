@@ -173,9 +173,12 @@ const btnStyle = (bg: string, border: string): React.CSSProperties => ({
   background: bg,
   color: '#fff',
   border: border ? `2px solid ${border}` : 'none',
-  borderRadius: 40,
-  width: 70,
-  height: 70,
-  fontSize: 13,
-  cursor: 'pointer'
+  borderRadius: '50%',
+  width: 140,
+  height: 140,
+  fontSize: 18,
+  fontWeight: 600,
+  cursor: 'pointer',
+  transition: 'transform 0.1s, box-shadow 0.1s',
+  boxShadow: '0 4px 20px rgba(233, 69, 96, 0.3)'
 })
