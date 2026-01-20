@@ -8,39 +8,61 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut}
 
 static RECORDING: AtomicBool = AtomicBool::new(false);
 
-#[cfg(target_os = "windows")]
+// Store lock file handle globally to keep it open for app lifetime
+static LOCK_FILE: std::sync::OnceLock<std::fs::File> = std::sync::OnceLock::new();
+
 fn check_single_instance() -> bool {
-    use std::ptr;
-    use std::ffi::CString;
+    use std::fs::OpenOptions;
+    use std::io::ErrorKind;
 
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn CreateMutexA(
-            lpMutexAttributes: *mut std::ffi::c_void,
-            bInitialOwner: i32,
-            lpName: *const i8,
-        ) -> *mut std::ffi::c_void;
-        fn GetLastError() -> u32;
-    }
+    // Use temp directory for lock file
+    let lock_path = std::env::temp_dir().join("screencast2.lock");
 
-    const ERROR_ALREADY_EXISTS: u32 = 183;
+    // Try to create/open the file with exclusive access
+    match OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&lock_path)
+    {
+        Ok(file) => {
+            // Try to get exclusive lock
+            #[cfg(target_os = "windows")]
+            {
+                use std::os::windows::io::AsRawHandle;
 
-    // Use Global\ prefix for system-wide mutex
-    let mutex_name = CString::new("Global\\Screencast2SingleInstance").unwrap();
-    unsafe {
-        let handle = CreateMutexA(ptr::null_mut(), 1, mutex_name.as_ptr());
-        if handle.is_null() || GetLastError() == ERROR_ALREADY_EXISTS {
-            return false; // Another instance exists
+                #[link(name = "kernel32")]
+                extern "system" {
+                    fn LockFile(
+                        hFile: *mut std::ffi::c_void,
+                        dwFileOffsetLow: u32,
+                        dwFileOffsetHigh: u32,
+                        nNumberOfBytesToLockLow: u32,
+                        nNumberOfBytesToLockHigh: u32,
+                    ) -> i32;
+                }
+
+                let handle = file.as_raw_handle();
+                let result = unsafe {
+                    LockFile(handle as *mut std::ffi::c_void, 0, 0, 1, 0)
+                };
+
+                if result == 0 {
+                    return false; // Couldn't get lock - another instance exists
+                }
+            }
+
+            // Store the file handle to keep lock alive
+            let _ = LOCK_FILE.set(file);
+            true
         }
-        // Don't close the handle - keep it alive for app lifetime
-        std::mem::forget(handle);
-        true
+        Err(e) if e.kind() == ErrorKind::PermissionDenied => {
+            false // Another instance has the file locked
+        }
+        Err(_) => {
+            true // Some other error, let app continue
+        }
     }
-}
-
-#[cfg(not(target_os = "windows"))]
-fn check_single_instance() -> bool {
-    true // Let the plugin handle it on other platforms
 }
 
 fn build_tray_menu(app: &AppHandle, recording: bool) -> tauri::Result<Menu<tauri::Wry>> {
