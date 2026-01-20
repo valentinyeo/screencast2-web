@@ -20,6 +20,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.7',
+    date: '2026-01-20',
+    changes: [
+      { type: 'changed', text: 'Prefer full screen - screen picker defaults to monitor' },
+    ]
+  },
+  {
     version: '0.1.6',
     date: '2026-01-20',
     changes: [
@@ -143,8 +150,15 @@ export default function App() {
   const start = useCallback(async () => {
     try {
       stream.current = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: 30 },
-        audio: true
+        video: {
+          frameRate: 30,
+          displaySurface: 'monitor'  // Prefer full screen capture
+        },
+        audio: true,
+        // @ts-ignore - experimental API
+        preferCurrentTab: false,
+        // @ts-ignore - experimental API
+        monitorTypeSurfaces: 'include'
       })
 
       // Try mic

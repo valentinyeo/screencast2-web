@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.7] - 2026-01-20
+
+### Changed
+- **Prefer full screen** - Screen picker now defaults to monitor/full screen capture
+
 ## [0.1.6] - 2026-01-20
 
 ### Changed
