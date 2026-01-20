@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.2] - 2026-01-20
+
+### Changed
+- **Larger window** - Increased from 700x500 to 950x650 for better screen picker display
+
 ## [0.1.1] - 2026-01-20
 
 ### Fixed

@@ -10,6 +10,13 @@ type SettingsTab = 'general' | 'whatsnew'
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.2',
+    date: '2026-01-20',
+    changes: [
+      { type: 'changed', text: 'Larger window (950x650) for better screen picker display' },
+    ]
+  },
+  {
     version: '0.1.1',
     date: '2026-01-20',
     changes: [
