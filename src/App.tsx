@@ -27,9 +27,10 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
-    version: '0.1.15',
+    version: '0.1.16',
     date: '2026-01-21',
     changes: [
+      { type: 'added', text: 'Double-click tray icon to toggle recording' },
       { type: 'fixed', text: 'Restart function now works (releases file lock before restart)' },
     ]
   },

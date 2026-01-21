@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
     menu::{Menu, MenuItem},
-    tray::TrayIconBuilder,
+    tray::{TrayIconBuilder, TrayIconEvent, MouseButton},
     AppHandle, Emitter, Manager, RunEvent, WindowEvent,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
@@ -234,10 +234,17 @@ pub fn run() {
             let menu = build_tray_menu(&handle, false)?;
 
             // Create tray
+            let handle_for_tray = app.handle().clone();
             let _tray = TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().unwrap().clone())
                 .menu(&menu)
                 .tooltip("Screencast 2")
+                .on_tray_icon_event(move |_tray, event| {
+                    // Double-click on tray icon toggles recording
+                    if let TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } = event {
+                        let _ = handle_for_tray.emit("toggle-recording", ());
+                    }
+                })
                 .on_menu_event(move |app, event| {
                     match event.id.as_ref() {
                         "quit" => app.exit(0),

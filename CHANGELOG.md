@@ -2,7 +2,10 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
-## [0.1.15] - 2026-01-21
+## [0.1.16] - 2026-01-21
+
+### Added
+- **Tray double-click** - Double-click tray icon to toggle recording
 
 ### Fixed
 - **Restart function** - Now properly releases file lock before restarting (was killing app without restart)
