@@ -1,4 +1,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::io::Write;
+use std::path::PathBuf;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{TrayIconBuilder, TrayIconEvent, MouseButton},
@@ -10,6 +12,55 @@ static RECORDING: AtomicBool = AtomicBool::new(false);
 
 // Store lock file handle globally to keep it open for app lifetime
 static LOCK_FILE: std::sync::OnceLock<std::sync::Mutex<Option<std::fs::File>>> = std::sync::OnceLock::new();
+
+fn get_log_path() -> PathBuf {
+    // Use local app data folder for logs
+    #[cfg(target_os = "windows")]
+    {
+        let app_data = std::env::var("APPDATA").unwrap_or_else(|_| {
+            std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap_or_else(|_| ".".to_string()))
+                .join("AppData/Local")
+                .to_string_lossy()
+                .to_string()
+        });
+        PathBuf::from(app_data).join("Screencast 2").join("logs.txt")
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".to_string()))
+            .join(".screencast2/logs.txt")
+    }
+}
+
+#[tauri::command]
+fn write_log(message: String) -> Result<(), String> {
+    let log_path = get_log_path();
+
+    // Create parent directory if it doesn't exist
+    if let Some(parent) = log_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+
+    // Append to log file with timestamp
+    let timestamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f").to_string();
+    let log_entry = format!("[{}] {}\n", timestamp, message);
+
+    match std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+    {
+        Ok(mut file) => {
+            file.write_all(log_entry.as_bytes()).map_err(|e| e.to_string())
+        }
+        Err(e) => Err(e.to_string())
+    }
+}
+
+#[tauri::command]
+fn get_log_path_cmd() -> String {
+    get_log_path().to_string_lossy().to_string()
+}
 
 fn check_single_instance() -> bool {
     use std::fs::OpenOptions;
@@ -226,7 +277,9 @@ pub fn run() {
             get_version,
             read_file_bytes,
             delete_file,
-            fix_video_seeking
+            fix_video_seeking,
+            write_log,
+            get_log_path_cmd
         ])
         .setup(|app| {
             let handle = app.handle().clone();

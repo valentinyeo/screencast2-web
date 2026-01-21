@@ -2,6 +2,13 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.19] - 2026-01-21
+
+### Added
+- **Persistent log file** - All logs now written to `C:\Users\{user}\AppData\Local\Screencast 2\logs.txt`
+- **Open log file button** - Click "📁 Open File" in Debug tab to view/edit logs
+- **Timestamped entries** - Each log entry includes millisecond precision timestamp
+
 ## [0.1.18] - 2026-01-21
 
 ### Fixed

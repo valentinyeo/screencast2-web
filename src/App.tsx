@@ -28,6 +28,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.19',
+    date: '2026-01-21',
+    changes: [
+      { type: 'added', text: 'Persistent log file written to AppData\Local\Screencast 2\logs.txt' },
+      { type: 'added', text: 'Open File button in Debug tab to view logs' },
+    ]
+  },
+  {
     version: '0.1.18',
     date: '2026-01-21',
     changes: [
@@ -207,6 +215,17 @@ export default function App() {
     const timestamp = new Date().toLocaleTimeString()
     setDebugLogs(prev => [`[${timestamp}] ${message}`, ...prev].slice(0, 50))
     console.log(`[SC2] ${message}`)
+    // Write to log file
+    invoke('write_log', { message }).catch(err => console.error('Log write failed:', err))
+  }
+
+  const openLogFile = async () => {
+    try {
+      const logPath = await invoke<string>('get_log_path_cmd')
+      await invoke('open_folder', { path: logPath })
+    } catch (err) {
+      addLog(`Error opening log file: ${err}`)
+    }
   }
 
   const recorder = useRef<MediaRecorder | null>(null)
@@ -1147,12 +1166,20 @@ export default function App() {
             <div style={styles.debugContainer}>
               <div style={styles.debugHeader}>
                 <span>Recent logs (newest first)</span>
-                <button
-                  style={styles.clearLogsButton}
-                  onClick={() => setDebugLogs([])}
-                >
-                  Clear
-                </button>
+                <div style={{display: 'flex', gap: '10px'}}>
+                  <button
+                    style={styles.clearLogsButton}
+                    onClick={openLogFile}
+                  >
+                    📁 Open File
+                  </button>
+                  <button
+                    style={styles.clearLogsButton}
+                    onClick={() => setDebugLogs([])}
+                  >
+                    Clear
+                  </button>
+                </div>
               </div>
               <div style={styles.debugLogs}>
                 {debugLogs.length === 0 ? (
