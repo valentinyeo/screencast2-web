@@ -2,6 +2,16 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.18] - 2026-01-21
+
+### Fixed
+- **Cloudflare upload** - Deploy upload secret environment variable fix from wrangler.toml
+
+## [0.1.17] - 2026-01-21
+
+### Fixed
+- **Cloudflare upload** - Now uses Tauri HTTP client (fixes "Failed to fetch" errors)
+
 ## [0.1.16] - 2026-01-21
 
 ### Added

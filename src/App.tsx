@@ -28,6 +28,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.18',
+    date: '2026-01-21',
+    changes: [
+      { type: 'fixed', text: 'Cloudflare upload secret now deployed correctly to Cloudflare Pages' },
+    ]
+  },
+  {
     version: '0.1.17',
     date: '2026-01-21',
     changes: [
