@@ -23,6 +23,14 @@
     "fs:allow-read-text-file",
     "process:allow-restart",
     "global-shortcut:allow-register",
-    "global-shortcut:allow-unregister"
+    "global-shortcut:allow-unregister",
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://screencast2.pages.dev/*" },
+        { "url": "https://api.openai.com/*" },
+        { "url": "https://openrouter.ai/*" }
+      ]
+    }
   ]
 }

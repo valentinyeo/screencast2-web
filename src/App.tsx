@@ -3,6 +3,7 @@ import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { downloadDir } from '@tauri-apps/api/path'
 import { open } from '@tauri-apps/plugin-dialog'
+import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
 
 type RecordingState = 'idle' | 'recording'
 type View = 'main' | 'settings' | 'videos'
@@ -26,6 +27,13 @@ interface VideoInfo {
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.17',
+    date: '2026-01-21',
+    changes: [
+      { type: 'fixed', text: 'Cloudflare upload now uses Tauri HTTP client (fixes "Failed to fetch")' },
+    ]
+  },
   {
     version: '0.1.16',
     date: '2026-01-21',
@@ -492,7 +500,7 @@ export default function App() {
       const apiUrl = 'https://screencast2.pages.dev/api/upload'
       addLog(`Uploading to: ${apiUrl}`)
 
-      const uploadResponse = await fetch(apiUrl, {
+      const uploadResponse = await tauriFetch(apiUrl, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${uploadSecret}`
@@ -582,7 +590,7 @@ export default function App() {
       formData.append('response_format', 'text')
 
       // Call OpenAI Whisper API
-      const transcriptResponse = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+      const transcriptResponse = await tauriFetch('https://api.openai.com/v1/audio/transcriptions', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${apiKey}`
@@ -650,7 +658,7 @@ export default function App() {
         headers['HTTP-Referer'] = 'https://screencast2.app'
       }
 
-      const response = await fetch(apiUrl, {
+      const response = await tauriFetch(apiUrl, {
         method: 'POST',
         headers,
         body: JSON.stringify({
