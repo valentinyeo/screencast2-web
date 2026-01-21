@@ -9,7 +9,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut}
 static RECORDING: AtomicBool = AtomicBool::new(false);
 
 // Store lock file handle globally to keep it open for app lifetime
-static LOCK_FILE: std::sync::OnceLock<std::fs::File> = std::sync::OnceLock::new();
+static LOCK_FILE: std::sync::OnceLock<std::sync::Mutex<Option<std::fs::File>>> = std::sync::OnceLock::new();
 
 fn check_single_instance() -> bool {
     use std::fs::OpenOptions;
@@ -53,7 +53,7 @@ fn check_single_instance() -> bool {
             }
 
             // Store the file handle to keep lock alive
-            let _ = LOCK_FILE.set(file);
+            let _ = LOCK_FILE.set(std::sync::Mutex::new(Some(file)));
             true
         }
         Err(e) if e.kind() == ErrorKind::PermissionDenied => {
@@ -61,6 +61,15 @@ fn check_single_instance() -> bool {
         }
         Err(_) => {
             true // Some other error, let app continue
+        }
+    }
+}
+
+fn release_lock() {
+    if let Some(mutex) = LOCK_FILE.get() {
+        if let Ok(mut guard) = mutex.lock() {
+            // Drop the file handle to release the lock
+            *guard = None;
         }
     }
 }
@@ -246,6 +255,7 @@ pub fn run() {
                             let _ = app.emit("open-settings", ());
                         }
                         "restart" => {
+                            release_lock();
                             app.restart();
                         }
                         _ => {}

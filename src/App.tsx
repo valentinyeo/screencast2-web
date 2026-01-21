@@ -27,6 +27,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.15',
+    date: '2026-01-21',
+    changes: [
+      { type: 'fixed', text: 'Restart function now works (releases file lock before restart)' },
+    ]
+  },
+  {
     version: '0.1.14',
     date: '2026-01-20',
     changes: [

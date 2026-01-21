@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.15] - 2026-01-21
+
+### Fixed
+- **Restart function** - Now properly releases file lock before restarting (was killing app without restart)
+
 ## [0.1.14] - 2026-01-20
 
 ### Changed
