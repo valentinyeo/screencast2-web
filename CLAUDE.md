@@ -34,6 +34,26 @@ After successful build, run `/swap` to install the new version.
 
 Do NOT suggest `cargo build` or `cargo check` - Rust is not installed locally.
 
+## Local Helper MCP (VPS → Windows Push)
+
+**Only use if Claude Code is running on the VPS (headless Linux server).**
+
+If Claude Code is running directly on Windows, skip this and use local file operations instead.
+
+To check: Run `uname -s` - if it returns "Linux", you're on the VPS and should use local-helper.
+
+**Available tools (VPS only):**
+- `mcp__local-helper__local_status` - Check if Windows is connected
+- `mcp__local-helper__local_write_file` - Push files to Windows (use `binary: true` for exe files)
+- `mcp__local-helper__local_read_file` - Read files from Windows
+- `mcp__local-helper__local_list_dir` - List directories on Windows
+
+**Allowed paths on Windows:**
+- `C:\Users\valen\AppData\Local` (where Screencast 2 is installed)
+- `C:\Users\valen\Downloads` (staging area for builds)
+
+**If Windows agent is not connected:** Tell user to run `local-helper.exe` from Downloads folder.
+
 ## Architecture
 
 **Tauri 2.x desktop app**: Rust backend + React frontend
