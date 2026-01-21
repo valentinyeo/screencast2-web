@@ -2,6 +2,13 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.14] - 2026-01-20
+
+### Changed
+- **R2 video sharing** - Switched from Cloudflare Stream (paid) to R2 (free)
+- **Simpler settings** - Only Upload Secret needed now (no Account ID or API Token)
+- **New URLs** - Videos shared at screencast2.pages.dev/{id}
+
 ## [0.1.13] - 2026-01-20
 
 ### Fixed

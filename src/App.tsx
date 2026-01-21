@@ -27,6 +27,15 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.14',
+    date: '2026-01-20',
+    changes: [
+      { type: 'changed', text: 'Switched from Cloudflare Stream to R2 for video sharing (free)' },
+      { type: 'changed', text: 'Videos now shared at screencast2.pages.dev/{id}' },
+      { type: 'changed', text: 'Settings simplified - only Upload Secret needed' },
+    ]
+  },
+  {
     version: '0.1.13',
     date: '2026-01-20',
     changes: [
@@ -164,8 +173,7 @@ export default function App() {
   const [saveLocation, setSaveLocation] = useState<string>('')
   const [apiKey, setApiKey] = useState('')
   const [openRouterKey, setOpenRouterKey] = useState('')
-  const [cfAccountId, setCfAccountId] = useState('')
-  const [cfApiToken, setCfApiToken] = useState('')
+  const [uploadSecret, setUploadSecret] = useState('')
   const [selectedVideo, setSelectedVideo] = useState<VideoInfo | null>(null)
   const [editingFilename, setEditingFilename] = useState(false)
   const [tempFilename, setTempFilename] = useState('')
@@ -231,10 +239,8 @@ export default function App() {
     if (stored) setApiKey(stored)
     const openRouter = localStorage.getItem('sc2-openrouter')
     if (openRouter) setOpenRouterKey(openRouter)
-    const cfAccount = localStorage.getItem('sc2-cf-account')
-    if (cfAccount) setCfAccountId(cfAccount)
-    const cfToken = localStorage.getItem('sc2-cf-token')
-    if (cfToken) setCfApiToken(cfToken)
+    const secret = localStorage.getItem('sc2-upload-secret')
+    if (secret) setUploadSecret(secret)
   }, [])
 
   // Listen for toggle-recording event from tray/hotkey
@@ -439,17 +445,17 @@ export default function App() {
   }
 
   const uploadToCloudflare = async (video: VideoInfo) => {
-    if (!cfAccountId || !cfApiToken) {
-      addLog('ERROR: Missing Cloudflare credentials')
-      alert('Please set your Cloudflare Account ID and API Token in Settings first')
+    if (!uploadSecret) {
+      addLog('ERROR: Missing upload secret')
+      alert('Please set your Upload Secret in Settings first')
       setView('settings')
       return
     }
 
     setUploading(true)
+    const videoId = video.id
     addLog(`Starting upload: ${video.filename}`)
-    addLog(`Account ID: ${cfAccountId.slice(0,8)}...`)
-    addLog(`Token: ${cfApiToken.slice(0,8)}...`)
+    addLog(`Video ID: ${videoId}`)
 
     try {
       // Read video file as blob
@@ -460,43 +466,51 @@ export default function App() {
       const blob = new Blob([uint8Array], { type: mimeType })
       addLog(`File read: ${(blob.size / 1024 / 1024).toFixed(2)} MB, type: ${mimeType}`)
 
-      // Create form data for Cloudflare Stream
-      const formData = new FormData()
-      formData.append('file', blob, video.customName || video.filename)
+      // Prepare metadata
+      const metadata = JSON.stringify({
+        filename: video.customName || video.filename,
+        transcript: video.transcript,
+        summary: video.summary,
+        date: video.date
+      })
 
-      // Upload to Cloudflare Stream
-      const apiUrl = `https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/stream`
+      // Create form data for R2 upload
+      const formData = new FormData()
+      formData.append('video', blob, video.filename)
+      formData.append('metadata', metadata)
+      formData.append('id', videoId)
+
+      // Upload to R2 via Pages function
+      const apiUrl = 'https://screencast2.pages.dev/api/upload'
       addLog(`Uploading to: ${apiUrl}`)
 
       const uploadResponse = await fetch(apiUrl, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${cfApiToken}`
+          'Authorization': `Bearer ${uploadSecret}`
         },
         body: formData
       })
 
       addLog(`Response status: ${uploadResponse.status}`)
       const responseText = await uploadResponse.text()
-      addLog(`Response body: ${responseText.slice(0, 200)}...`)
+      addLog(`Response body: ${responseText.slice(0, 200)}`)
 
       if (!uploadResponse.ok) {
         let errorMessage = `HTTP ${uploadResponse.status}`
         try {
           const errorData = JSON.parse(responseText)
-          errorMessage = errorData.errors?.[0]?.message || errorMessage
-          addLog(`ERROR: ${JSON.stringify(errorData.errors)}`)
+          errorMessage = errorData.error || errorMessage
+          addLog(`ERROR: ${errorMessage}`)
         } catch {}
         throw new Error(errorMessage)
       }
 
       const data = JSON.parse(responseText)
-      const videoId = data.result.uid
-      const cloudflareUrl = `https://customer-${cfAccountId.slice(0,8)}.cloudflarestream.com/${videoId}/watch`
-      addLog(`SUCCESS! Video ID: ${videoId}`)
-      addLog(`URL: ${cloudflareUrl}`)
+      const cloudflareUrl = data.url
+      addLog(`SUCCESS! URL: ${cloudflareUrl}`)
 
-      // Update video with Cloudflare URL
+      // Update video with share URL
       const updated = videos.map(v =>
         v.id === video.id ? { ...v, cloudflareUrl } : v
       )
@@ -1058,37 +1072,21 @@ export default function App() {
               </div>
 
               <div style={styles.settingGroup}>
-                <h3 style={styles.groupTitle}>Cloudflare Stream</h3>
+                <h3 style={styles.groupTitle}>Sharing</h3>
                 <div style={styles.settingCard}>
                   <div style={styles.settingInfo}>
-                    <div style={styles.settingTitle}>Account ID</div>
-                    <div style={styles.settingDesc}>Found in Cloudflare dashboard URL</div>
-                  </div>
-                  <input
-                    type="text"
-                    style={styles.settingInput}
-                    value={cfAccountId}
-                    onChange={(e) => {
-                      setCfAccountId(e.target.value)
-                      localStorage.setItem('sc2-cf-account', e.target.value)
-                    }}
-                    placeholder="Account ID"
-                  />
-                </div>
-                <div style={styles.settingCard}>
-                  <div style={styles.settingInfo}>
-                    <div style={styles.settingTitle}>API Token</div>
-                    <div style={styles.settingDesc}>Create token with Stream permissions</div>
+                    <div style={styles.settingTitle}>Upload Secret</div>
+                    <div style={styles.settingDesc}>For sharing videos to screencast2.pages.dev</div>
                   </div>
                   <input
                     type="password"
                     style={styles.settingInput}
-                    value={cfApiToken}
+                    value={uploadSecret}
                     onChange={(e) => {
-                      setCfApiToken(e.target.value)
-                      localStorage.setItem('sc2-cf-token', e.target.value)
+                      setUploadSecret(e.target.value)
+                      localStorage.setItem('sc2-upload-secret', e.target.value)
                     }}
-                    placeholder="API Token"
+                    placeholder="sc2-..."
                   />
                 </div>
               </div>
