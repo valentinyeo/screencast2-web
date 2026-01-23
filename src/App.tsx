@@ -28,6 +28,16 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.22',
+    date: '2026-01-23',
+    changes: [
+      { type: 'added', text: 'One-click full-screen recording (no picker) - requires FFmpeg' },
+      { type: 'added', text: 'Ctrl+Alt+R shortcut for instant recording' },
+      { type: 'added', text: '"Pick Screen" button for browser-based recording with selection' },
+      { type: 'added', text: 'Restart button to discard current recording and start fresh' },
+    ]
+  },
+  {
     version: '0.1.21',
     date: '2026-01-23',
     changes: [
@@ -222,6 +232,9 @@ export default function App() {
   const [saveLocation, setSaveLocation] = useState<string>('')
   const [apiKey, setApiKey] = useState('')
   const [openRouterKey, setOpenRouterKey] = useState('')
+  const [ffmpegAvailable, setFfmpegAvailable] = useState(false)
+  const [ffmpegRecording, setFfmpegRecording] = useState(false)
+  const [ffmpegOutputPath, setFfmpegOutputPath] = useState<string | null>(null)
   const [uploadSecret, setUploadSecret] = useState('')
   const [selectedVideo, setSelectedVideo] = useState<VideoInfo | null>(null)
   const [editingFilename, setEditingFilename] = useState(false)
@@ -255,6 +268,14 @@ export default function App() {
   // Get version on mount
   useEffect(() => {
     invoke<string>('get_version').then(setVersion).catch(() => {})
+  }, [])
+
+  // Check if FFmpeg is available
+  useEffect(() => {
+    invoke<boolean>('check_ffmpeg').then(available => {
+      setFfmpegAvailable(available)
+      addLog(`FFmpeg available: ${available}`)
+    }).catch(() => setFfmpegAvailable(false))
   }, [])
 
   // Load videos from localStorage
@@ -304,17 +325,29 @@ export default function App() {
     if (secret) setUploadSecret(secret)
   }, [])
 
-  // Listen for toggle-recording event from tray/hotkey
+  // Listen for toggle-recording event from tray/hotkey (browser-based with picker)
   useEffect(() => {
     const unlisten = listen('toggle-recording', () => {
-      if (state === 'idle') {
+      if (state === 'idle' && !ffmpegRecording) {
         start()
-      } else {
+      } else if (state === 'recording') {
         stop()
       }
     })
     return () => { unlisten.then(fn => fn()) }
-  }, [state])
+  }, [state, ffmpegRecording])
+
+  // Listen for quick-record event (FFmpeg full-screen, no picker)
+  useEffect(() => {
+    const unlisten = listen('quick-record', () => {
+      if (ffmpegRecording) {
+        stopQuickRecord()
+      } else if (state === 'idle') {
+        startQuickRecord()
+      }
+    })
+    return () => { unlisten.then(fn => fn()) }
+  }, [state, ffmpegRecording])
 
   // Listen for open-settings event from tray
   useEffect(() => {
@@ -531,6 +564,174 @@ export default function App() {
 
   // Alias for backward compatibility
   const stop = stopRecording
+
+  // Quick record using FFmpeg (full-screen, no picker)
+  const startQuickRecord = useCallback(async () => {
+    if (!ffmpegAvailable) {
+      addLog('FFmpeg not available - falling back to browser recording')
+      start()
+      return
+    }
+
+    addLog('Starting quick record (FFmpeg full-screen)...')
+
+    try {
+      // Get save location
+      let dir = saveLocation
+      if (!dir) {
+        dir = await downloadDir()
+      }
+
+      // Determine codec - use mp4 for FFmpeg as it's more reliable
+      const ffmpegCodec = codec === 'mp4' ? 'mp4' : 'webm'
+
+      const outputPath = await invoke<string>('start_ffmpeg_recording', {
+        outputDir: dir,
+        codec: ffmpegCodec,
+        bitrate: bitrate
+      })
+
+      setFfmpegRecording(true)
+      setFfmpegOutputPath(outputPath)
+      setSeconds(0)
+      recordingStartTime.current = Date.now()
+      timer.current = window.setInterval(() => setSeconds(s => s + 1), 1000)
+      addLog(`FFmpeg recording started: ${outputPath}`)
+      invoke('set_recording_state', { recording: true }).catch(() => {})
+
+    } catch (e) {
+      addLog(`Failed to start FFmpeg recording: ${e}`)
+      // Fall back to browser recording
+      start()
+    }
+  }, [ffmpegAvailable, saveLocation, codec, bitrate, start])
+
+  const stopQuickRecord = useCallback(async () => {
+    addLog('Stopping quick record...')
+
+    // Clear timer
+    if (timer.current) {
+      clearInterval(timer.current)
+      timer.current = null
+    }
+
+    try {
+      const outputPath = await invoke<string>('stop_ffmpeg_recording')
+      addLog(`FFmpeg recording saved: ${outputPath}`)
+
+      // Calculate duration
+      const actualDuration = recordingStartTime.current
+        ? Math.floor((Date.now() - recordingStartTime.current) / 1000)
+        : seconds
+
+      // Get file info
+      const filename = outputPath.split('\\').pop() || outputPath.split('/').pop() || 'video'
+      const fileExtension = filename.endsWith('.mp4') ? 'mp4' : 'webm'
+
+      // Create video info
+      const timestamp = Date.now()
+      const videoInfo: VideoInfo = {
+        id: timestamp.toString(),
+        filename,
+        path: outputPath,
+        date: new Date().toISOString(),
+        duration: actualDuration,
+        size: 0 // We'll update this later
+      }
+
+      // Update videos list
+      const updatedVideos = [videoInfo, ...videos].slice(0, 50)
+      setVideos(updatedVideos)
+      localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
+
+      // Open folder
+      invoke('open_folder', { path: outputPath }).catch(() => {})
+
+      // Auto-transcribe
+      setTimeout(() => {
+        autoProcessVideo(videoInfo)
+      }, 1000)
+
+    } catch (e) {
+      addLog(`Failed to stop FFmpeg recording: ${e}`)
+    }
+
+    setFfmpegRecording(false)
+    setFfmpegOutputPath(null)
+    recordingStartTime.current = null
+    invoke('set_recording_state', { recording: false }).catch(() => {})
+  }, [videos, seconds])
+
+  // Restart recording - discard current and start fresh
+  const restartRecording = useCallback(async () => {
+    addLog('Restarting recording (discarding current)...')
+
+    // Clear timer
+    if (timer.current) {
+      clearInterval(timer.current)
+      timer.current = null
+    }
+
+    // Discard current recording by not saving chunks
+    chunks.current = null
+
+    // Stop all tracks
+    try {
+      if (recorder.current && recorder.current.state !== 'inactive') {
+        // Remove onstop handler to prevent saving
+        recorder.current.onstop = null
+        recorder.current.stop()
+      }
+      stream.current?.getTracks().forEach(t => t.stop())
+    } catch (e) {
+      addLog(`Error during restart cleanup: ${e}`)
+    }
+
+    stream.current = null
+    recorder.current = null
+    recordingStartTime.current = null
+    setState('idle')
+    setSeconds(0)
+
+    // Small delay then start new recording
+    setTimeout(() => {
+      start()
+    }, 100)
+  }, [start])
+
+  // Restart FFmpeg recording
+  const restartQuickRecord = useCallback(async () => {
+    addLog('Restarting FFmpeg recording (discarding current)...')
+
+    // Clear timer
+    if (timer.current) {
+      clearInterval(timer.current)
+      timer.current = null
+    }
+
+    try {
+      // Stop FFmpeg and get output path
+      const outputPath = await invoke<string>('stop_ffmpeg_recording')
+
+      // Delete the discarded recording
+      if (outputPath) {
+        await invoke('delete_file', { path: outputPath }).catch(() => {})
+        addLog(`Deleted discarded recording: ${outputPath}`)
+      }
+    } catch (e) {
+      addLog(`Error stopping FFmpeg for restart: ${e}`)
+    }
+
+    setFfmpegRecording(false)
+    setFfmpegOutputPath(null)
+    recordingStartTime.current = null
+    setSeconds(0)
+
+    // Small delay then start new recording
+    setTimeout(() => {
+      startQuickRecord()
+    }, 100)
+  }, [startQuickRecord])
 
   const m = Math.floor(seconds / 60)
   const s = seconds % 60
@@ -1409,17 +1610,48 @@ export default function App() {
     <div style={styles.mainView}>
       <h1 style={styles.title}>Screencast 2</h1>
 
-      {state === 'recording' ? (
+      {state === 'recording' || ffmpegRecording ? (
         <>
           <div style={styles.timer}>
             {String(m).padStart(2,'0')}:{String(s).padStart(2,'0')}
           </div>
-          <button onClick={stop} style={styles.stopButton}>Stop</button>
+          <div style={styles.recordingLabel}>
+            {ffmpegRecording ? 'Full Screen' : 'Screen Capture'}
+          </div>
+          <div style={styles.recordingButtons}>
+            <button
+              onClick={ffmpegRecording ? stopQuickRecord : stop}
+              style={styles.stopButton}
+            >
+              Stop
+            </button>
+            <button
+              onClick={ffmpegRecording ? restartQuickRecord : restartRecording}
+              style={styles.restartButton}
+              title="Discard and start over"
+            >
+              ↻ Restart
+            </button>
+          </div>
         </>
       ) : (
         <>
-          <button onClick={start} style={styles.recordButton}>Record</button>
-          <p style={styles.hint}>Press Ctrl+Shift+R or click to start</p>
+          <button
+            onClick={ffmpegAvailable ? startQuickRecord : start}
+            style={styles.recordButton}
+          >
+            Record
+          </button>
+          <p style={styles.hint}>
+            {ffmpegAvailable
+              ? 'Press Ctrl+Alt+R for instant full-screen recording'
+              : 'Press Ctrl+Shift+R or click to start'}
+          </p>
+          {ffmpegAvailable && (
+            <button onClick={start} style={styles.pickScreenButton}>
+              Pick Screen
+            </button>
+          )}
         </>
       )}
 
@@ -1476,6 +1708,36 @@ const styles: { [key: string]: React.CSSProperties } = {
     cursor: 'pointer'
   },
   hint: { color: '#666', fontSize: 12, marginTop: 16 },
+  recordingLabel: {
+    color: '#888',
+    fontSize: 12,
+    marginTop: 8,
+    marginBottom: 8
+  },
+  recordingButtons: {
+    display: 'flex',
+    gap: 16,
+    alignItems: 'center'
+  },
+  restartButton: {
+    background: 'transparent',
+    color: '#888',
+    border: '1px solid #555',
+    borderRadius: 6,
+    padding: '10px 16px',
+    fontSize: 13,
+    cursor: 'pointer'
+  },
+  pickScreenButton: {
+    background: 'transparent',
+    color: '#888',
+    border: '1px solid #444',
+    borderRadius: 6,
+    padding: '8px 16px',
+    fontSize: 12,
+    cursor: 'pointer',
+    marginTop: 12
+  },
   topButtons: {
     position: 'absolute',
     top: 16,

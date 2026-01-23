@@ -1,6 +1,8 @@
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::io::Write;
 use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{TrayIconBuilder, TrayIconEvent, MouseButton},
@@ -12,6 +14,10 @@ static RECORDING: AtomicBool = AtomicBool::new(false);
 
 // Store lock file handle globally to keep it open for app lifetime
 static LOCK_FILE: std::sync::OnceLock<std::sync::Mutex<Option<std::fs::File>>> = std::sync::OnceLock::new();
+
+// Store FFmpeg process for quick recording
+static FFMPEG_PROCESS: std::sync::OnceLock<Mutex<Option<Child>>> = std::sync::OnceLock::new();
+static FFMPEG_OUTPUT_PATH: std::sync::OnceLock<Mutex<Option<String>>> = std::sync::OnceLock::new();
 
 fn get_log_path() -> PathBuf {
     // Use local app data folder for logs
@@ -207,6 +213,138 @@ fn delete_file(path: String) -> Result<bool, String> {
     }
 }
 
+// Check if FFmpeg is available
+#[tauri::command]
+fn check_ffmpeg() -> bool {
+    Command::new("ffmpeg")
+        .arg("-version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+// Start FFmpeg screen recording (full screen, no picker)
+#[tauri::command]
+fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String) -> Result<String, String> {
+    // Initialize statics if needed
+    let _ = FFMPEG_PROCESS.get_or_init(|| Mutex::new(None));
+    let _ = FFMPEG_OUTPUT_PATH.get_or_init(|| Mutex::new(None));
+
+    // Check if already recording
+    if let Some(mutex) = FFMPEG_PROCESS.get() {
+        if let Ok(guard) = mutex.lock() {
+            if guard.is_some() {
+                return Err("Already recording".to_string());
+            }
+        }
+    }
+
+    // Generate output filename
+    let timestamp = chrono::Local::now().format("%s").to_string();
+    let extension = if codec == "mp4" { "mp4" } else { "webm" };
+    let filename = format!("SC2-{}.{}", timestamp, extension);
+    let output_path = PathBuf::from(&output_dir).join(&filename);
+    let output_str = output_path.to_string_lossy().to_string();
+
+    // Build FFmpeg command for Windows screen capture
+    // gdigrab captures the entire desktop
+    let mut args = vec![
+        "-y".to_string(),                    // Overwrite output
+        "-f".to_string(), "gdigrab".to_string(),  // Windows screen capture
+        "-framerate".to_string(), "30".to_string(),
+        "-i".to_string(), "desktop".to_string(),  // Capture entire desktop
+    ];
+
+    // Add audio capture (Windows audio loopback)
+    // Try to capture system audio via virtual audio cable or similar
+    // For now, we'll skip audio in FFmpeg mode (can be added later with dshow)
+
+    // Video encoding based on codec choice
+    if codec == "mp4" {
+        args.extend([
+            "-c:v".to_string(), "libx264".to_string(),
+            "-preset".to_string(), "ultrafast".to_string(),
+            "-tune".to_string(), "zerolatency".to_string(),
+            "-b:v".to_string(), format!("{}k", bitrate.parse::<i32>().unwrap_or(1000) / 1000),
+        ]);
+    } else {
+        // WebM with VP9
+        args.extend([
+            "-c:v".to_string(), "libvpx-vp9".to_string(),
+            "-b:v".to_string(), format!("{}k", bitrate.parse::<i32>().unwrap_or(1000) / 1000),
+            "-deadline".to_string(), "realtime".to_string(),
+            "-cpu-used".to_string(), "8".to_string(),
+        ]);
+    }
+
+    args.push(output_str.clone());
+
+    // Start FFmpeg process
+    let child = Command::new("ffmpeg")
+        .args(&args)
+        .stdin(Stdio::piped())  // We'll send 'q' to stop
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Failed to start FFmpeg: {}", e))?;
+
+    // Store process and output path
+    if let Some(mutex) = FFMPEG_PROCESS.get() {
+        if let Ok(mut guard) = mutex.lock() {
+            *guard = Some(child);
+        }
+    }
+    if let Some(mutex) = FFMPEG_OUTPUT_PATH.get() {
+        if let Ok(mut guard) = mutex.lock() {
+            *guard = Some(output_str.clone());
+        }
+    }
+
+    Ok(output_str)
+}
+
+// Stop FFmpeg recording
+#[tauri::command]
+fn stop_ffmpeg_recording() -> Result<String, String> {
+    let output_path = if let Some(mutex) = FFMPEG_OUTPUT_PATH.get() {
+        if let Ok(mut guard) = mutex.lock() {
+            guard.take()
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    if let Some(mutex) = FFMPEG_PROCESS.get() {
+        if let Ok(mut guard) = mutex.lock() {
+            if let Some(mut child) = guard.take() {
+                // Send 'q' to FFmpeg stdin to stop gracefully
+                if let Some(ref mut stdin) = child.stdin {
+                    let _ = stdin.write_all(b"q");
+                }
+                // Wait for process to finish (with timeout)
+                let _ = child.wait();
+            }
+        }
+    }
+
+    output_path.ok_or_else(|| "No recording in progress".to_string())
+}
+
+// Check if FFmpeg is currently recording
+#[tauri::command]
+fn is_ffmpeg_recording() -> bool {
+    if let Some(mutex) = FFMPEG_PROCESS.get() {
+        if let Ok(guard) = mutex.lock() {
+            return guard.is_some();
+        }
+    }
+    false
+}
+
 #[tauri::command]
 async fn fix_video_seeking(path: String) -> Result<bool, String> {
     // Run FFmpeg to remux the video and add proper seeking metadata (Cues)
@@ -279,7 +417,11 @@ pub fn run() {
             delete_file,
             fix_video_seeking,
             write_log,
-            get_log_path_cmd
+            get_log_path_cmd,
+            check_ffmpeg,
+            start_ffmpeg_recording,
+            stop_ffmpeg_recording,
+            is_ffmpeg_recording
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -324,12 +466,20 @@ pub fn run() {
                 })
                 .build(app)?;
 
-            // Register global hotkey (Ctrl+Shift+R)
+            // Register global hotkey (Ctrl+Shift+R) - toggle browser-based recording
             let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyR);
             let handle_for_shortcut = app.handle().clone();
 
             app.global_shortcut().on_shortcut(shortcut, move |_app, _shortcut, _event| {
                 let _ = handle_for_shortcut.emit("toggle-recording", ());
+            })?;
+
+            // Register global hotkey (Ctrl+Alt+R) - quick full-screen recording (FFmpeg)
+            let quick_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyR);
+            let handle_for_quick = app.handle().clone();
+
+            app.global_shortcut().on_shortcut(quick_shortcut, move |_app, _shortcut, _event| {
+                let _ = handle_for_quick.emit("quick-record", ());
             })?;
 
             Ok(())

@@ -2,6 +2,28 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.22] - 2026-01-23
+
+### Added
+- **One-click recording** - Record full screen instantly without picker (requires FFmpeg)
+- **Ctrl+Alt+R shortcut** - Quick start full-screen recording
+- **Pick Screen button** - Browser-based recording with screen selection
+- **Restart button** - Discard current recording and start fresh
+
+## [0.1.21] - 2026-01-23
+
+### Added
+- **Auto-transcribe** - Videos transcribed automatically after recording (if API key set)
+- **Auto-title** - Generates video titles from transcript content
+
+## [0.1.20] - 2026-01-23
+
+### Fixed
+- **Stop sharing button** - Recording now stops properly when clicking browser's "Stop sharing"
+- **Stuck recording state** - Forced cleanup prevents recordings getting stuck
+- **Video validation** - Checks data before saving (prevents corrupted files)
+- **Error handling** - Better logging throughout recording flow
+
 ## [0.1.19] - 2026-01-21
 
 ### Added
