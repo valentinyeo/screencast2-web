@@ -30,6 +30,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.35',
+    date: '2026-01-23',
+    changes: [
+      { type: 'fixed', text: 'FFmpeg audio recording - WebM now uses Opus codec (was broken with AAC)' },
+    ]
+  },
+  {
     version: '0.1.34',
     date: '2026-01-23',
     changes: [

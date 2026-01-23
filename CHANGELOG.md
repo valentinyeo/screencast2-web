@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.35] - 2026-01-23
+
+### Fixed
+- **FFmpeg audio recording** - Fixed broken WebM recordings with audio (was using AAC codec which WebM doesn't support, now uses Opus)
+
 ## [0.1.34] - 2026-01-23
 
 ### Fixed
