@@ -30,6 +30,15 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.30',
+    date: '2026-01-23',
+    changes: [
+      { type: 'fixed', text: 'MAJOR: File sizes now ~6x smaller using CRF encoding instead of constant bitrate' },
+      { type: 'changed', text: 'H.264: medium preset + CRF 23 (was ultrafast + CBR)' },
+      { type: 'changed', text: 'VP9: CRF 30 + good deadline (was realtime + CBR)' },
+    ]
+  },
+  {
     version: '0.1.29',
     date: '2026-01-23',
     changes: [

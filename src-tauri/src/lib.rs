@@ -457,21 +457,24 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String) ->
     // Try to capture system audio via virtual audio cable or similar
     // For now, we'll skip audio in FFmpeg mode (can be added later with dshow)
 
-    // Video encoding based on codec choice
+    // Video encoding - optimized for SMALL file sizes
+    // CRF = quality (higher = smaller files), preset = compression effort (slower = smaller)
     if codec == "mp4" {
         args.extend([
             "-c:v".to_string(), "libx264".to_string(),
-            "-preset".to_string(), "ultrafast".to_string(),
-            "-tune".to_string(), "zerolatency".to_string(),
-            "-b:v".to_string(), format!("{}k", bitrate.parse::<i32>().unwrap_or(1000) / 1000),
+            "-preset".to_string(), "slow".to_string(),    // Slow = much better compression
+            "-crf".to_string(), "28".to_string(),         // Higher CRF = smaller files (28 still good for screencasts)
+            "-pix_fmt".to_string(), "yuv420p".to_string(),
         ]);
     } else {
-        // WebM with VP9
+        // WebM with VP9 - optimized for small files
         args.extend([
             "-c:v".to_string(), "libvpx-vp9".to_string(),
-            "-b:v".to_string(), format!("{}k", bitrate.parse::<i32>().unwrap_or(1000) / 1000),
-            "-deadline".to_string(), "realtime".to_string(),
-            "-cpu-used".to_string(), "8".to_string(),
+            "-crf".to_string(), "35".to_string(),         // Higher CRF = smaller (35-40 good for screencasts)
+            "-b:v".to_string(), "0".to_string(),          // Required for CRF mode
+            "-deadline".to_string(), "good".to_string(),
+            "-cpu-used".to_string(), "2".to_string(),     // Lower = better compression (0-2 recommended)
+            "-row-mt".to_string(), "1".to_string(),       // Enable row-based multithreading
         ]);
     }
 
