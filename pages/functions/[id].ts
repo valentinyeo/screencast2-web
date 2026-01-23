@@ -394,7 +394,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         width: 100%;
         flex: 1;
         border-left: none;
-        border-top: 1px solid #2a2a3e;
+        border-top: 1px solid #222;
       }
     }
 
@@ -402,23 +402,23 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .footer {
       padding: 8px 16px;
       text-align: center;
-      font-size: 0.75rem;
-      color: #555;
-      background: #151525;
-      border-top: 1px solid #2a2a3e;
+      font-size: 0.6875rem;
+      color: #444;
+      background: #000;
+      border-top: 1px solid #222;
     }
 
     .footer a {
-      color: #888;
+      color: #666;
       text-decoration: none;
     }
 
     .footer a:hover {
-      text-decoration: underline;
+      color: #888;
     }
 
     .footer a:focus-visible {
-      outline: 2px solid #6366f1;
+      outline: 2px solid #fff;
       outline-offset: 2px;
     }
   </style>
