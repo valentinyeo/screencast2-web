@@ -8,7 +8,7 @@ use tauri::{
     tray::{TrayIconBuilder, TrayIconEvent, MouseButton},
     AppHandle, Emitter, Manager, RunEvent, WindowEvent,
 };
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 static RECORDING: AtomicBool = AtomicBool::new(false);
 
@@ -490,16 +490,22 @@ pub fn run() {
             let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyR);
             let handle_for_shortcut = app.handle().clone();
 
-            app.global_shortcut().on_shortcut(shortcut, move |_app, _shortcut, _event| {
-                let _ = handle_for_shortcut.emit("toggle-recording", ());
+            app.global_shortcut().on_shortcut(shortcut, move |_app, _shortcut, event| {
+                // Only fire on key press, not release
+                if event.state == ShortcutState::Pressed {
+                    let _ = handle_for_shortcut.emit("toggle-recording", ());
+                }
             })?;
 
             // Register global hotkey (Ctrl+Alt+R) - quick full-screen recording (FFmpeg)
             let quick_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyR);
             let handle_for_quick = app.handle().clone();
 
-            app.global_shortcut().on_shortcut(quick_shortcut, move |_app, _shortcut, _event| {
-                let _ = handle_for_quick.emit("quick-record", ());
+            app.global_shortcut().on_shortcut(quick_shortcut, move |_app, _shortcut, event| {
+                // Only fire on key press, not release
+                if event.state == ShortcutState::Pressed {
+                    let _ = handle_for_quick.emit("quick-record", ());
+                }
             })?;
 
             Ok(())

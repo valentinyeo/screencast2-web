@@ -28,6 +28,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.25',
+    date: '2026-01-23',
+    changes: [
+      { type: 'fixed', text: 'Hotkeys now fire once (was firing on both key press AND release)' },
+    ]
+  },
+  {
     version: '0.1.24',
     date: '2026-01-23',
     changes: [
