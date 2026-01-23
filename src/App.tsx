@@ -514,30 +514,6 @@ export default function App() {
     loadSettings()
   }, [])
 
-  // Save settings to persistent file
-  const saveSettings = async (updates: Record<string, string>) => {
-    try {
-      const currentJson = await invoke<string>('read_settings')
-      const current = JSON.parse(currentJson)
-      const updated = { ...current, ...updates }
-      await invoke('write_settings', { settings: JSON.stringify(updated, null, 2) })
-    } catch (e) {
-      addLog(`Failed to save settings: ${e}`)
-    }
-  }
-
-  // Listen for toggle-recording event from tray menu (FFmpeg recording - primary mode)
-  useEffect(() => {
-    const unlisten = listen('toggle-recording', () => {
-      if (ffmpegRecording) {
-        stopQuickRecord()
-      } else if (state === 'idle') {
-        startQuickRecord()
-      }
-    })
-    return () => { unlisten.then(fn => fn()) }
-  }, [state, ffmpegRecording, startQuickRecord, stopQuickRecord])
-
   // Listen for open-settings event from tray
   useEffect(() => {
     const unlisten = listen('open-settings', async () => {
@@ -923,6 +899,18 @@ export default function App() {
   // NOTE: Must be after startQuickRecord/stopQuickRecord definitions to avoid hoisting issues
   useEffect(() => {
     const unlisten = listen('quick-record', () => {
+      if (ffmpegRecording) {
+        stopQuickRecord()
+      } else if (state === 'idle') {
+        startQuickRecord()
+      }
+    })
+    return () => { unlisten.then(fn => fn()) }
+  }, [state, ffmpegRecording, startQuickRecord, stopQuickRecord])
+
+  // Listen for toggle-recording event from tray menu (FFmpeg recording - primary mode)
+  useEffect(() => {
+    const unlisten = listen('toggle-recording', () => {
       if (ffmpegRecording) {
         stopQuickRecord()
       } else if (state === 'idle') {

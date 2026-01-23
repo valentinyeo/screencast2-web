@@ -1,5 +1,6 @@
 interface Env {
   VIDEOS: R2Bucket;
+  OPENROUTER_KEY?: string;
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
@@ -464,13 +465,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
               </div>
             </div>
             <div class="chat-input-area">
-              <div id="api-key-section" style="display: none;">
-                <div class="api-key-prompt">
-                  <p>Enter your OpenAI API key to enable chat:</p>
-                  <input type="password" class="api-key-input" id="api-key-input" placeholder="sk-..." autocomplete="off">
-                  <button class="api-key-save" id="save-api-key">Save Key</button>
-                </div>
-              </div>
               <form class="chat-form" id="chat-form">
                 <label for="chat-input" class="visually-hidden" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0);">Ask about the video</label>
                 <input type="text" class="chat-input" id="chat-input" name="message" placeholder="Ask about the video..." autocomplete="off">
@@ -513,33 +507,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const chatForm = document.getElementById('chat-form');
     const chatInput = document.getElementById('chat-input');
     const chatSubmit = document.getElementById('chat-submit');
-    const apiKeySection = document.getElementById('api-key-section');
-    const apiKeyInput = document.getElementById('api-key-input');
-    const saveApiKeyBtn = document.getElementById('save-api-key');
 
-    let apiKey = localStorage.getItem('sc2-viewer-apikey') || '';
     let conversationHistory = [];
-
-    function checkApiKey() {
-      if (!apiKey) {
-        apiKeySection.style.display = 'block';
-        chatForm.style.display = 'none';
-      } else {
-        apiKeySection.style.display = 'none';
-        chatForm.style.display = 'flex';
-      }
-    }
-
-    checkApiKey();
-
-    saveApiKeyBtn.addEventListener('click', () => {
-      const key = apiKeyInput.value.trim();
-      if (key) {
-        apiKey = key;
-        localStorage.setItem('sc2-viewer-apikey', key);
-        checkApiKey();
-      }
-    });
 
     function addMessage(role, content) {
       const msgDiv = document.createElement('div');
@@ -572,7 +541,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     chatForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const message = chatInput.value.trim();
-      if (!message || !apiKey) return;
+      if (!message) return;
 
       addMessage('user', message);
       chatInput.value = '';
@@ -582,42 +551,26 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       conversationHistory.push({ role: 'user', content: message });
 
       try {
-        const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        const response = await fetch('/api/chat', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + apiKey
-          },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            model: 'gpt-4o-mini',
-            messages: [
-              {
-                role: 'system',
-                content: 'You are a helpful assistant that answers questions about a video based on its transcript. Be concise and helpful. Here is the transcript:\\n\\n' + transcript
-              },
-              ...conversationHistory
-            ],
-            max_tokens: 500
+            transcript: transcript,
+            messages: conversationHistory
           })
         });
 
         removeTypingIndicator();
 
         if (!response.ok) {
-          if (response.status === 401) {
-            localStorage.removeItem('sc2-viewer-apikey');
-            apiKey = '';
-            checkApiKey();
-            addMessage('assistant', 'Invalid API key. Please enter a valid OpenAI API key.');
-          } else {
-            addMessage('assistant', 'Sorry, there was an error. Please try again.');
-          }
+          const errorData = await response.json().catch(() => ({}));
+          addMessage('assistant', errorData.error || 'Sorry, there was an error. Please try again.');
           conversationHistory.pop();
           return;
         }
 
         const data = await response.json();
-        const reply = data.choices[0]?.message?.content || 'Sorry, I could not generate a response.';
+        const reply = data.reply || 'Sorry, I could not generate a response.';
 
         conversationHistory.push({ role: 'assistant', content: reply });
         addMessage('assistant', reply);
