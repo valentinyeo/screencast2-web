@@ -82,6 +82,15 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.44',
+    date: '2026-01-23',
+    changes: [
+      { type: 'added', text: 'Auto-minimize - window minimizes when recording starts' },
+      { type: 'added', text: 'Recording tray icon - red dot indicator when recording' },
+      { type: 'changed', text: 'Renamed to Screencast2 (no space)' },
+    ]
+  },
+  {
     version: '0.1.43',
     date: '2026-01-23',
     changes: [
@@ -755,6 +764,7 @@ export default function App() {
       addLog('Recording started')
       playSound('start')
       invoke('set_recording_state', { recording: true }).catch(() => {})
+      getCurrentWindow().minimize().catch(() => {})
       timer.current = window.setInterval(() => setSeconds(s => s + 1), 1000)
     } catch (e) {
       addLog(`Failed to start recording: ${e}`)
@@ -888,6 +898,7 @@ export default function App() {
       addLog(`FFmpeg recording started: ${outputPath}`)
       playSound('start')
       invoke('set_recording_state', { recording: true }).catch(() => {})
+      getCurrentWindow().minimize().catch(() => {})
 
     } catch (e) {
       addLog(`Failed to start FFmpeg recording: ${e}`)

@@ -9,11 +9,16 @@ use std::os::windows::process::CommandExt;
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 use tauri::{
+    image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{TrayIconBuilder, TrayIconEvent, MouseButton},
     AppHandle, Emitter, Manager, RunEvent, WindowEvent,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
+// Embed tray icons at compile time
+static ICON_NORMAL: &[u8] = include_bytes!("../icons/32x32.png");
+static ICON_RECORDING: &[u8] = include_bytes!("../icons/32x32_recording.png");
 
 static RECORDING: AtomicBool = AtomicBool::new(false);
 
@@ -35,7 +40,7 @@ fn get_log_path() -> PathBuf {
                 .to_string_lossy()
                 .to_string()
         });
-        PathBuf::from(app_data).join("Screencast 2").join("logs.txt")
+        PathBuf::from(app_data).join("Screencast2").join("logs.txt")
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -185,6 +190,13 @@ fn update_tray(app: &AppHandle, recording: bool) {
         if let Ok(menu) = build_tray_menu(app, recording) {
             let _ = tray.set_menu(Some(menu));
         }
+
+        // Update tray icon based on recording state
+        let icon_bytes = if recording { ICON_RECORDING } else { ICON_NORMAL };
+        if let Ok(icon) = Image::from_bytes(icon_bytes) {
+            let _ = tray.set_icon(Some(icon));
+        }
+
         let tooltip = if recording {
             "Screencast 2 - Recording..."
         } else {
@@ -260,7 +272,7 @@ fn get_settings_path() -> PathBuf {
                 .to_string_lossy()
                 .to_string()
         });
-        PathBuf::from(local_app_data).join("Screencast 2").join("settings.json")
+        PathBuf::from(local_app_data).join("Screencast2").join("settings.json")
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -859,10 +871,12 @@ pub fn run() {
             // Build tray menu
             let menu = build_tray_menu(&handle, false)?;
 
-            // Create tray
+            // Create tray with embedded icon
             let handle_for_tray = app.handle().clone();
+            let tray_icon = Image::from_bytes(ICON_NORMAL)
+                .expect("Failed to load tray icon");
             let _tray = TrayIconBuilder::with_id("main")
-                .icon(app.default_window_icon().unwrap().clone())
+                .icon(tray_icon)
                 .menu(&menu)
                 .tooltip("Screencast 2")
                 .on_tray_icon_event(move |_tray, event| {
