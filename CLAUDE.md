@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Version Management
 
-**Current Version:** 0.1.19
+**Current Version:** 0.1.20
 
 **CRITICAL: Bump version before EVERY push!**
 

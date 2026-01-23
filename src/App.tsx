@@ -28,6 +28,16 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.20',
+    date: '2026-01-23',
+    changes: [
+      { type: 'fixed', text: 'Recording now stops properly when clicking "Stop sharing" button' },
+      { type: 'fixed', text: 'Forced cleanup prevents stuck recording state' },
+      { type: 'fixed', text: 'Validates video data before saving (prevents corrupted files)' },
+      { type: 'fixed', text: 'Better error handling and logging throughout recording flow' },
+    ]
+  },
+  {
     version: '0.1.19',
     date: '2026-01-21',
     changes: [
@@ -232,6 +242,7 @@ export default function App() {
   const chunks = useRef<Blob[] | null>(null)
   const timer = useRef<number | null>(null)
   const stream = useRef<MediaStream | null>(null)
+  const recordingStartTime = useRef<number | null>(null)
 
   // Get version on mount
   useEffect(() => {
@@ -307,6 +318,7 @@ export default function App() {
 
   const start = useCallback(async () => {
     try {
+      addLog('Starting screen capture...')
       stream.current = await navigator.mediaDevices.getDisplayMedia({
         video: {
           frameRate: 30,
@@ -319,11 +331,27 @@ export default function App() {
         monitorTypeSurfaces: 'include'
       })
 
+      // Handle "Stop sharing" button click - this is CRITICAL for stability
+      // When user clicks the browser's "Stop sharing" button, tracks end
+      // We must detect this and stop recording properly
+      const videoTrack = stream.current.getVideoTracks()[0]
+      if (videoTrack) {
+        videoTrack.onended = () => {
+          addLog('Screen sharing stopped by user (Stop sharing button)')
+          if (recorder.current && recorder.current.state !== 'inactive') {
+            stopRecording()
+          }
+        }
+      }
+
       // Try mic
       try {
         const mic = await navigator.mediaDevices.getUserMedia({ audio: true })
         mic.getAudioTracks().forEach(t => stream.current!.addTrack(t))
-      } catch {}
+        addLog('Microphone added to recording')
+      } catch (micErr) {
+        addLog(`Microphone not available: ${micErr}`)
+      }
 
       chunks.current = []
 
@@ -348,9 +376,38 @@ export default function App() {
         if (e.data.size > 0) chunks.current!.push(e.data)
       }
 
+      // Handle recorder errors
+      recorder.current.onerror = (event) => {
+        addLog(`MediaRecorder error: ${event}`)
+        stopRecording()
+      }
+
       recorder.current.onstop = async () => {
+        addLog('Recording stopped, processing video...')
+
+        // Calculate actual duration from start time (more accurate than counter)
+        const actualDuration = recordingStartTime.current
+          ? Math.floor((Date.now() - recordingStartTime.current) / 1000)
+          : seconds
+
+        // Validate we have data
+        if (!chunks.current || chunks.current.length === 0) {
+          addLog('ERROR: No video data recorded!')
+          invoke('set_recording_state', { recording: false }).catch(() => {})
+          return
+        }
+
         const blobType = fileExtension === 'mp4' ? 'video/mp4' : 'video/webm'
         const blob = new Blob(chunks.current!, { type: blobType })
+
+        // Validate blob size
+        if (blob.size < 1000) {
+          addLog(`ERROR: Video file too small (${blob.size} bytes), likely corrupted`)
+          invoke('set_recording_state', { recording: false }).catch(() => {})
+          return
+        }
+
+        addLog(`Video blob created: ${(blob.size / 1024 / 1024).toFixed(2)} MB`)
         const url = URL.createObjectURL(blob)
         const timestamp = Date.now()
         const filename = `SC2-${timestamp}.${fileExtension}`
@@ -360,7 +417,8 @@ export default function App() {
         if (!dir) {
           try {
             dir = await downloadDir()
-          } catch {
+          } catch (err) {
+            addLog(`Could not get downloads dir: ${err}`)
             dir = ''
           }
         }
@@ -369,6 +427,7 @@ export default function App() {
         a.href = url
         a.download = filename
         a.click()
+        addLog(`Video saved: ${filename}`)
 
         // Save video info
         const videoInfo: VideoInfo = {
@@ -376,7 +435,7 @@ export default function App() {
           filename,
           path: dir ? `${dir}\\${filename}` : filename,
           date: new Date().toISOString(),
-          duration: seconds,
+          duration: actualDuration,
           size: blob.size
         }
 
@@ -409,21 +468,56 @@ export default function App() {
       recorder.current.start(1000)
       setState('recording')
       setSeconds(0)
+      recordingStartTime.current = Date.now()
+      addLog('Recording started')
       invoke('set_recording_state', { recording: true }).catch(() => {})
       timer.current = window.setInterval(() => setSeconds(s => s + 1), 1000)
     } catch (e) {
+      addLog(`Failed to start recording: ${e}`)
       console.error(e)
+      // Cleanup on failure
+      stream.current?.getTracks().forEach(t => t.stop())
+      stream.current = null
+      recorder.current = null
+      chunks.current = null
     }
   }, [codec, bitrate, saveLocation, videos, seconds])
 
-  const stop = useCallback(() => {
-    recorder.current?.stop()
+  const stopRecording = useCallback(() => {
+    addLog('Stopping recording...')
+
+    // Clear timer immediately
     if (timer.current) {
       clearInterval(timer.current)
       timer.current = null
     }
+
+    // Try to stop recorder gracefully
+    try {
+      if (recorder.current && recorder.current.state !== 'inactive') {
+        recorder.current.stop()
+      }
+    } catch (e) {
+      addLog(`Error stopping recorder: ${e}`)
+    }
+
+    // Force stop all tracks (this ensures we release the screen/mic)
+    try {
+      stream.current?.getTracks().forEach(t => {
+        t.stop()
+      })
+    } catch (e) {
+      addLog(`Error stopping tracks: ${e}`)
+    }
+
+    // Reset recording start time
+    recordingStartTime.current = null
+
     setState('idle')
   }, [])
+
+  // Alias for backward compatibility
+  const stop = stopRecording
 
   const m = Math.floor(seconds / 60)
   const s = seconds % 60
