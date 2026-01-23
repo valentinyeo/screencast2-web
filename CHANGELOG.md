@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.45] - 2026-01-23
+
+### Changed
+- **Vercel-style dark theme** - Pure black background (#000), white/gray accents, no blue highlights
+
 ## [0.1.44] - 2026-01-23
 
 ### Added

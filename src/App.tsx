@@ -82,6 +82,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.45',
+    date: '2026-01-23',
+    changes: [
+      { type: 'changed', text: 'Vercel-style dark theme - pure black, white/gray accents, no blue' },
+    ]
+  },
+  {
     version: '0.1.44',
     date: '2026-01-23',
     changes: [
@@ -2387,22 +2394,22 @@ export default function App() {
 }
 
 const styles: { [key: string]: React.CSSProperties } = {
-  // New combined main view
+  // New combined main view - Vercel-style dark theme
   mainContainer: {
     display: 'flex',
     flexDirection: 'column',
     height: '100vh',
-    background: '#1a1a2e',
-    color: '#eee',
-    fontFamily: '"Segoe UI Variable", "Segoe UI", system-ui, sans-serif',
+    background: '#000',
+    color: '#ededed',
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   },
   topBar: {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: '12px 16px',
-    borderBottom: '1px solid #333',
-    background: '#1a1a2e',
+    borderBottom: '1px solid #222',
+    background: '#000',
   },
   controlsLeft: {
     display: 'flex',
@@ -2414,30 +2421,30 @@ const styles: { [key: string]: React.CSSProperties } = {
     gap: 8,
   },
   recordButtonSmall: {
-    background: '#e94560',
+    background: '#fff',
+    color: '#000',
+    border: 'none',
+    borderRadius: 6,
+    padding: '8px 16px',
+    fontSize: 13,
+    fontWeight: 500,
+    cursor: 'pointer',
+  },
+  stopButtonSmall: {
+    background: '#dc2626',
     color: '#fff',
     border: 'none',
     borderRadius: 6,
     padding: '8px 16px',
-    fontSize: 14,
-    fontWeight: 600,
-    cursor: 'pointer',
-  },
-  stopButtonSmall: {
-    background: '#333',
-    color: '#e94560',
-    border: '1px solid #e94560',
-    borderRadius: 6,
-    padding: '8px 16px',
-    fontSize: 14,
-    fontWeight: 600,
+    fontSize: 13,
+    fontWeight: 500,
     cursor: 'pointer',
     fontFamily: 'monospace',
   },
   secondaryButton: {
     background: 'transparent',
     color: '#888',
-    border: '1px solid #444',
+    border: '1px solid #333',
     borderRadius: 6,
     padding: '8px 16px',
     fontSize: 13,
@@ -2445,8 +2452,8 @@ const styles: { [key: string]: React.CSSProperties } = {
   },
   cancelButton: {
     background: 'transparent',
-    color: '#e94560',
-    border: '1px solid #e94560',
+    color: '#888',
+    border: '1px solid #333',
     borderRadius: 6,
     padding: '8px 16px',
     fontSize: 13,
@@ -2454,12 +2461,12 @@ const styles: { [key: string]: React.CSSProperties } = {
   },
   settingsButtonSmall: {
     background: 'transparent',
-    border: '1px solid #444',
+    border: '1px solid #333',
     color: '#888',
     padding: '8px 12px',
     borderRadius: 6,
     cursor: 'pointer',
-    fontSize: 14,
+    fontSize: 13,
   },
   videosContainer: {
     flex: 1,
@@ -2472,26 +2479,27 @@ const styles: { [key: string]: React.CSSProperties } = {
     alignItems: 'center',
     justifyContent: 'center',
     height: '100%',
-    color: '#666',
+    color: '#444',
   },
   videoListMain: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 8,
+    gap: 2,
   },
   videoCardMain: {
     display: 'flex',
     alignItems: 'center',
     gap: 12,
-    padding: '12px',
-    background: '#252535',
-    borderRadius: 8,
+    padding: '10px 12px',
+    background: 'transparent',
+    borderRadius: 6,
     cursor: 'pointer',
+    transition: 'background 0.1s',
   },
   videoThumbnailMain: {
-    width: 80,
-    height: 45,
-    background: '#333',
+    width: 72,
+    height: 40,
+    background: '#111',
     borderRadius: 4,
     display: 'flex',
     alignItems: 'center',
@@ -2504,51 +2512,52 @@ const styles: { [key: string]: React.CSSProperties } = {
     minWidth: 0,
   },
   videoNameMain: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: 500,
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
+    color: '#ededed',
   },
   videoMetaMain: {
-    fontSize: 12,
-    color: '#888',
-    marginTop: 4,
+    fontSize: 11,
+    color: '#666',
+    marginTop: 2,
   },
   videoActionsMain: {
     display: 'flex',
-    gap: 8,
+    gap: 6,
     alignItems: 'center',
   },
   videoDeleteMain: {
     background: 'transparent',
     border: 'none',
-    color: '#666',
-    fontSize: 18,
+    color: '#444',
+    fontSize: 16,
     cursor: 'pointer',
     padding: '4px 8px',
   },
   actionIconButton: {
-    width: 28,
-    height: 28,
-    background: '#383838',
-    border: 'none',
-    borderRadius: 6,
+    width: 26,
+    height: 26,
+    background: '#1a1a1a',
+    border: '1px solid #333',
+    borderRadius: 4,
     color: '#888',
-    fontSize: 14,
+    fontSize: 12,
     cursor: 'pointer',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
-    transition: 'background 0.15s, color 0.15s',
+    transition: 'background 0.1s, color 0.1s',
   },
   actionIconButtonDisabled: {
-    opacity: 0.5,
+    opacity: 0.4,
     cursor: 'not-allowed',
   },
   actionIconButtonDelete: {
-    color: '#e94560',
+    color: '#666',
   },
 
   // Old main view (keeping for reference, can be removed later)
@@ -2558,16 +2567,16 @@ const styles: { [key: string]: React.CSSProperties } = {
     alignItems: 'center',
     justifyContent: 'center',
     height: '100vh',
-    background: '#1a1a2e',
+    background: '#000',
     color: '#eee',
     fontFamily: '"Segoe UI Variable", "Segoe UI", system-ui, sans-serif',
     position: 'relative'
   },
   title: { fontSize: 24, margin: 0, marginBottom: 32, fontWeight: 600 },
-  timer: { fontSize: 48, fontFamily: 'monospace', color: '#e94560', marginBottom: 24 },
+  timer: { fontSize: 48, fontFamily: 'monospace', color: '#fff', marginBottom: 24 },
   recordButton: {
-    background: '#e94560',
-    color: '#fff',
+    background: '#fff',
+    color: '#000',
     border: 'none',
     borderRadius: '50%',
     width: 140,
@@ -2575,10 +2584,10 @@ const styles: { [key: string]: React.CSSProperties } = {
     fontSize: 18,
     fontWeight: 600,
     cursor: 'pointer',
-    boxShadow: '0 4px 20px rgba(233, 69, 96, 0.3)'
+    boxShadow: '0 4px 20px rgba(255, 255, 255, 0.1)'
   },
   stopButton: {
-    background: '#333',
+    background: '#111',
     color: '#fff',
     border: '2px solid #e94560',
     borderRadius: '50%',
@@ -2603,7 +2612,7 @@ const styles: { [key: string]: React.CSSProperties } = {
   restartButton: {
     background: 'transparent',
     color: '#888',
-    border: '1px solid #555',
+    border: '1px solid #333',
     borderRadius: 6,
     padding: '10px 16px',
     fontSize: 13,
@@ -2612,7 +2621,7 @@ const styles: { [key: string]: React.CSSProperties } = {
   pickScreenButton: {
     background: 'transparent',
     color: '#888',
-    border: '1px solid #444',
+    border: '1px solid #222',
     borderRadius: 6,
     padding: '8px 16px',
     fontSize: 12,
@@ -2628,7 +2637,7 @@ const styles: { [key: string]: React.CSSProperties } = {
   },
   videosButton: {
     background: 'transparent',
-    border: '1px solid #444',
+    border: '1px solid #222',
     color: '#888',
     padding: '8px 16px',
     borderRadius: 6,
@@ -2640,7 +2649,7 @@ const styles: { [key: string]: React.CSSProperties } = {
   },
   settingsButton: {
     background: 'transparent',
-    border: '1px solid #444',
+    border: '1px solid #222',
     color: '#888',
     padding: '8px 16px',
     borderRadius: 6,
@@ -2648,8 +2657,8 @@ const styles: { [key: string]: React.CSSProperties } = {
     fontSize: 13
   },
   badge: {
-    background: '#e94560',
-    color: '#fff',
+    background: '#fff',
+    color: '#000',
     borderRadius: 10,
     padding: '2px 6px',
     fontSize: 11,
@@ -2660,21 +2669,21 @@ const styles: { [key: string]: React.CSSProperties } = {
     bottom: 12,
     right: 16,
     fontSize: 11,
-    color: '#444'
+    color: '#333'
   },
 
   // Settings view
   settingsLayout: {
     display: 'flex',
     height: '100vh',
-    background: '#202020',
+    background: '#000',
     fontFamily: '"Segoe UI Variable", "Segoe UI", system-ui, sans-serif',
     color: '#fff'
   },
   sidebar: {
     width: 220,
     minWidth: 220,
-    background: '#2c2c2c',
+    background: '#0a0a0a',
     display: 'flex',
     flexDirection: 'column',
     padding: 8
@@ -2706,13 +2715,13 @@ const styles: { [key: string]: React.CSSProperties } = {
     textAlign: 'left' as const
   },
   sidebarItemActive: {
-    background: '#383838',
+    background: '#1a1a1a',
     color: '#fff'
   },
   sidebarIcon: { fontSize: 16 },
   sidebarFooter: {
     padding: '12px',
-    borderTop: '1px solid #3d3d3d'
+    borderTop: '1px solid #222'
   },
   versionText: { fontSize: 12, color: '#666' },
 
@@ -2728,7 +2737,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     marginBottom: 24
   },
   backButton: {
-    background: '#383838',
+    background: '#1a1a1a',
     border: 'none',
     color: '#ccc',
     padding: '8px 16px',
@@ -2747,17 +2756,17 @@ const styles: { [key: string]: React.CSSProperties } = {
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: '16px',
-    background: '#2c2c2c',
+    background: '#0a0a0a',
     borderRadius: 8,
     marginBottom: 8
   },
   settingInfo: {},
   settingTitle: { fontSize: 14, fontWeight: 500, marginBottom: 4 },
   settingDesc: { fontSize: 12, color: '#888' },
-  settingValue: { fontSize: 13, color: '#60cdff', fontWeight: 500 },
+  settingValue: { fontSize: 13, color: '#fff', fontWeight: 500 },
   settingSelect: {
-    background: '#383838',
-    border: '1px solid #555',
+    background: '#1a1a1a',
+    border: '1px solid #333',
     borderRadius: 6,
     color: '#fff',
     padding: '8px 12px',
@@ -2766,8 +2775,8 @@ const styles: { [key: string]: React.CSSProperties } = {
     minWidth: 140
   },
   settingInput: {
-    background: '#383838',
-    border: '1px solid #555',
+    background: '#1a1a1a',
+    border: '1px solid #333',
     borderRadius: 6,
     color: '#fff',
     padding: '8px 12px',
@@ -2787,7 +2796,7 @@ const styles: { [key: string]: React.CSSProperties } = {
   releaseVersion: {
     fontSize: 18,
     fontWeight: 600,
-    color: '#60cdff'
+    color: '#fff'
   },
   releaseDate: { fontSize: 13, color: '#666' },
   changesList: {},
@@ -2796,7 +2805,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     alignItems: 'center',
     gap: 12,
     padding: '10px 0',
-    borderBottom: '1px solid #333'
+    borderBottom: '1px solid #222'
   },
   changeType: {
     padding: '2px 8px',
@@ -2827,7 +2836,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     gap: 8
   },
   videoCard: {
-    background: '#2c2c2c',
+    background: '#0a0a0a',
     borderRadius: 8,
     cursor: 'pointer',
     display: 'flex',
@@ -2840,7 +2849,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     width: 80,
     height: 50,
     minWidth: 80,
-    background: 'linear-gradient(135deg, #1a1a2e 0%, #2d2d44 100%)',
+    background: 'linear-gradient(135deg, #000 0%, #111 100%)',
     borderRadius: 6,
     display: 'flex',
     alignItems: 'center',
@@ -2881,7 +2890,7 @@ const styles: { [key: string]: React.CSSProperties } = {
   videoDelete: {
     width: 28,
     height: 28,
-    background: '#383838',
+    background: '#1a1a1a',
     border: 'none',
     borderRadius: 6,
     color: '#888',
@@ -2898,7 +2907,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     gap: 8
   },
   transcribingIndicator: {
-    color: '#60cdff',
+    color: '#fff',
     fontSize: 14,
     fontWeight: 600
   },
@@ -2952,7 +2961,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     marginBottom: 24
   },
   actionButton: {
-    background: '#383838',
+    background: '#1a1a1a',
     border: 'none',
     borderRadius: 6,
     color: '#fff',
@@ -2981,7 +2990,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     margin: 0
   },
   transcriptContent: {
-    background: '#2c2c2c',
+    background: '#0a0a0a',
     borderRadius: 8,
     padding: 16,
     fontSize: 14,
@@ -2990,7 +2999,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     whiteSpace: 'pre-wrap' as const
   },
   copyButton: {
-    background: '#383838',
+    background: '#1a1a1a',
     border: 'none',
     borderRadius: 4,
     color: '#888',
@@ -2999,8 +3008,8 @@ const styles: { [key: string]: React.CSSProperties } = {
     cursor: 'pointer'
   },
   filenameInput: {
-    background: '#383838',
-    border: '1px solid #60cdff',
+    background: '#1a1a1a',
+    border: '1px solid #fff',
     borderRadius: 6,
     color: '#fff',
     padding: '8px 12px',
@@ -3013,7 +3022,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     display: 'flex',
     alignItems: 'center',
     gap: 10,
-    background: '#2c2c2c',
+    background: '#0a0a0a',
     borderRadius: 8,
     padding: '12px 16px',
     marginBottom: 20
@@ -3023,7 +3032,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     fontSize: 13
   },
   cloudflareLink: {
-    color: '#60cdff',
+    color: '#fff',
     fontSize: 13,
     flex: 1,
     overflow: 'hidden',
@@ -3031,7 +3040,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     whiteSpace: 'nowrap' as const
   },
   copyUrlButton: {
-    background: '#383838',
+    background: '#1a1a1a',
     border: 'none',
     borderRadius: 4,
     color: '#fff',
@@ -3052,14 +3061,14 @@ const styles: { [key: string]: React.CSSProperties } = {
   },
   settingPath: {
     fontSize: 13,
-    color: '#60cdff',
+    color: '#fff',
     maxWidth: 200,
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap' as const
   },
   browseButton: {
-    background: '#383838',
+    background: '#1a1a1a',
     border: 'none',
     borderRadius: 6,
     color: '#fff',
@@ -3070,7 +3079,7 @@ const styles: { [key: string]: React.CSSProperties } = {
 
   // Debug log styles
   debugContainer: {
-    background: '#1a1a1a',
+    background: '#0a0a0a',
     borderRadius: 8,
     padding: 16,
     height: 'calc(100vh - 200px)',
@@ -3086,7 +3095,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     fontSize: 13
   },
   clearLogsButton: {
-    background: '#383838',
+    background: '#1a1a1a',
     border: 'none',
     borderRadius: 4,
     color: '#888',
@@ -3109,6 +3118,6 @@ const styles: { [key: string]: React.CSSProperties } = {
   debugLogLine: {
     color: '#aaa',
     padding: '2px 0',
-    borderBottom: '1px solid #2a2a2a'
+    borderBottom: '1px solid #222'
   }
 }
