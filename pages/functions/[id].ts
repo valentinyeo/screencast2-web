@@ -48,7 +48,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#0f0f1a">
+  <meta name="theme-color" content="#000">
   <title>${meta.filename} - Screencast 2</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -59,9 +59,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     body {
-      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-      background: #0f0f1a;
-      color: #e0e0e0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #000;
+      color: #ededed;
       line-height: 1.5;
     }
 
@@ -102,8 +102,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       justify-content: space-between;
       gap: 16px;
       padding: 10px 16px;
-      background: #1a1a2e;
-      border-top: 1px solid #2a2a3e;
+      background: #0a0a0a;
+      border-top: 1px solid #222;
     }
 
     .video-info-left {
@@ -112,8 +112,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     .video-title {
-      font-size: 0.9375rem;
-      font-weight: 600;
+      font-size: 0.875rem;
+      font-weight: 500;
       color: #fff;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -137,24 +137,24 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       gap: 5px;
       padding: 6px 10px;
       font-size: 0.75rem;
-      font-weight: 500;
-      color: #aaa;
+      font-weight: 400;
+      color: #888;
       background: transparent;
-      border: 1px solid #3a3a4e;
+      border: 1px solid #333;
       border-radius: 4px;
       cursor: pointer;
       text-decoration: none;
-      transition: background 0.15s, border-color 0.15s, color 0.15s;
+      transition: background 0.1s, border-color 0.1s, color 0.1s;
     }
 
     .download-btn:hover {
-      background: #2a2a3e;
-      border-color: #4a4a5e;
+      background: #222;
+      border-color: #444;
       color: #fff;
     }
 
     .download-btn:focus-visible {
-      outline: 2px solid #6366f1;
+      outline: 2px solid #fff;
       outline-offset: 2px;
     }
 
@@ -170,44 +170,42 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       flex-shrink: 0;
       display: flex;
       flex-direction: column;
-      background: #1a1a2e;
-      border-left: 1px solid #2a2a3e;
+      background: #0a0a0a;
+      border-left: 1px solid #222;
     }
 
     .panel-tabs {
       display: flex;
-      border-bottom: 1px solid #2a2a3e;
-      background: #151525;
+      border-bottom: 1px solid #222;
+      background: #000;
     }
 
     .panel-tab {
       flex: 1;
       padding: 12px 16px;
-      font-size: 0.8125rem;
+      font-size: 0.6875rem;
       font-weight: 500;
-      color: #888;
+      color: #666;
       background: none;
       border: none;
       cursor: pointer;
-      transition: color 0.15s, background 0.15s;
+      transition: color 0.1s;
       text-transform: uppercase;
       letter-spacing: 0.5px;
     }
 
     .panel-tab:hover {
-      color: #bbb;
-      background: #1a1a2e;
+      color: #999;
     }
 
     .panel-tab:focus-visible {
-      outline: 2px solid #6366f1;
+      outline: 2px solid #fff;
       outline-offset: -2px;
     }
 
     .panel-tab.active {
       color: #fff;
-      background: #1a1a2e;
-      border-bottom: 2px solid #6366f1;
+      border-bottom: 1px solid #fff;
       margin-bottom: -1px;
     }
 
@@ -230,8 +228,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     /* Transcript tab */
     .transcript-text {
       padding: 16px;
-      font-size: 0.875rem;
-      color: #ccc;
+      font-size: 0.8125rem;
+      color: #999;
       white-space: pre-wrap;
       word-wrap: break-word;
     }
@@ -239,7 +237,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .empty-state {
       padding: 40px 20px;
       text-align: center;
-      color: #666;
+      color: #444;
       font-size: 0.875rem;
     }
 
@@ -259,7 +257,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     .chat-message {
       margin-bottom: 16px;
-      animation: fadeIn 0.2s ease-out;
+      animation: fadeIn 0.15s ease-out;
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -276,22 +274,22 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     .chat-message.user .message-bubble {
-      background: #4f46e5;
-      color: #fff;
+      background: #fff;
+      color: #000;
       margin-left: 40px;
     }
 
     .chat-message.assistant .message-bubble {
-      background: #2a2a3e;
-      color: #e0e0e0;
+      background: #1a1a1a;
+      color: #ededed;
       margin-right: 40px;
     }
 
     .message-bubble {
       display: inline-block;
       padding: 10px 14px;
-      border-radius: 12px;
-      font-size: 0.875rem;
+      border-radius: 8px;
+      font-size: 0.8125rem;
       line-height: 1.5;
       max-width: 100%;
       text-align: left;
@@ -300,8 +298,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     .chat-input-area {
       padding: 12px 16px;
-      border-top: 1px solid #2a2a3e;
-      background: #151525;
+      border-top: 1px solid #222;
+      background: #000;
     }
 
     .chat-form {
@@ -312,13 +310,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .chat-input {
       flex: 1;
       padding: 10px 14px;
-      font-size: 0.875rem;
-      color: #fff;
-      background: #2a2a3e;
-      border: 1px solid #3a3a4e;
-      border-radius: 8px;
+      font-size: 0.8125rem;
+      color: #ededed;
+      background: #0a0a0a;
+      border: 1px solid #333;
+      border-radius: 6px;
       outline: none;
-      transition: border-color 0.15s;
+      transition: border-color 0.1s;
     }
 
     .chat-input::placeholder {
