@@ -30,6 +30,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.29',
+    date: '2026-01-23',
+    changes: [
+      { type: 'added', text: 'Cancel button to discard recording without saving' },
+      { type: 'added', text: 'Copy File button to copy video to clipboard for pasting in email/Slack' },
+    ]
+  },
+  {
     version: '0.1.28',
     date: '2026-01-23',
     changes: [
@@ -821,6 +829,67 @@ export default function App() {
     }, 100)
   }, [startQuickRecord])
 
+  // Cancel browser recording (stop without saving)
+  const cancelRecording = useCallback(async () => {
+    addLog('Cancelling recording (discarding)...')
+
+    // Clear timer
+    if (timer.current) {
+      clearInterval(timer.current)
+      timer.current = null
+    }
+
+    // Discard current recording by not saving chunks
+    chunks.current = null
+
+    // Stop all tracks
+    try {
+      if (recorder.current && recorder.current.state !== 'inactive') {
+        recorder.current.onstop = null
+        recorder.current.stop()
+      }
+      stream.current?.getTracks().forEach(t => t.stop())
+    } catch (e) {
+      addLog(`Error during cancel cleanup: ${e}`)
+    }
+
+    stream.current = null
+    recorder.current = null
+    recordingStartTime.current = null
+    setState('idle')
+    setSeconds(0)
+    invoke('set_recording_state', { recording: false }).catch(() => {})
+    addLog('Recording cancelled')
+  }, [])
+
+  // Cancel FFmpeg recording (stop without saving)
+  const cancelQuickRecord = useCallback(async () => {
+    addLog('Cancelling FFmpeg recording (discarding)...')
+
+    // Clear timer
+    if (timer.current) {
+      clearInterval(timer.current)
+      timer.current = null
+    }
+
+    try {
+      const outputPath = await invoke<string>('stop_ffmpeg_recording')
+      if (outputPath) {
+        await invoke('delete_file', { path: outputPath }).catch(() => {})
+        addLog(`Deleted cancelled recording: ${outputPath}`)
+      }
+    } catch (e) {
+      addLog(`Error stopping FFmpeg for cancel: ${e}`)
+    }
+
+    setFfmpegRecording(false)
+    setFfmpegOutputPath(null)
+    recordingStartTime.current = null
+    setSeconds(0)
+    invoke('set_recording_state', { recording: false }).catch(() => {})
+    addLog('Recording cancelled')
+  }, [])
+
   const m = Math.floor(seconds / 60)
   const s = seconds % 60
 
@@ -1377,6 +1446,21 @@ export default function App() {
               Open File
             </button>
             <button
+              style={styles.actionButton}
+              onClick={async () => {
+                try {
+                  await invoke('copy_file_to_clipboard', { path: selectedVideo.path })
+                  addLog('File copied to clipboard!')
+                  alert('File copied to clipboard! You can now paste it into email, Slack, etc.')
+                } catch (e) {
+                  addLog(`Failed to copy file: ${e}`)
+                  alert(`Failed to copy file: ${e}`)
+                }
+              }}
+            >
+              Copy File
+            </button>
+            <button
               style={{...styles.actionButton, ...(selectedVideo.transcribing ? styles.actionButtonDisabled : {})}}
               onClick={() => transcribeVideo(selectedVideo)}
               disabled={selectedVideo.transcribing}
@@ -1815,6 +1899,13 @@ export default function App() {
               >
                 ↻ Restart
               </button>
+              <button
+                onClick={ffmpegRecording ? cancelQuickRecord : cancelRecording}
+                style={styles.cancelButton}
+                title="Discard recording"
+              >
+                ✕ Cancel
+              </button>
             </>
           ) : (
             <>
@@ -1944,6 +2035,15 @@ const styles: { [key: string]: React.CSSProperties } = {
     background: 'transparent',
     color: '#888',
     border: '1px solid #444',
+    borderRadius: 6,
+    padding: '8px 16px',
+    fontSize: 13,
+    cursor: 'pointer',
+  },
+  cancelButton: {
+    background: 'transparent',
+    color: '#e94560',
+    border: '1px solid #e94560',
     borderRadius: 6,
     padding: '8px 16px',
     fontSize: 13,

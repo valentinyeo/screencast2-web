@@ -225,6 +225,113 @@ fn delete_file(path: String) -> Result<bool, String> {
     }
 }
 
+// Copy file to clipboard (Windows only - for pasting into apps)
+#[tauri::command]
+fn copy_file_to_clipboard(path: String) -> Result<bool, String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::ffi::OsStr;
+        use std::os::windows::ffi::OsStrExt;
+        use std::ptr::null_mut;
+
+        #[link(name = "user32")]
+        extern "system" {
+            fn OpenClipboard(hWndNewOwner: *mut std::ffi::c_void) -> i32;
+            fn CloseClipboard() -> i32;
+            fn EmptyClipboard() -> i32;
+            fn SetClipboardData(uFormat: u32, hMem: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+        }
+
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GlobalAlloc(uFlags: u32, dwBytes: usize) -> *mut std::ffi::c_void;
+            fn GlobalLock(hMem: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+            fn GlobalUnlock(hMem: *mut std::ffi::c_void) -> i32;
+        }
+
+        const CF_HDROP: u32 = 15;
+        const GMEM_MOVEABLE: u32 = 0x0002;
+        const GMEM_ZEROINIT: u32 = 0x0040;
+
+        // DROPFILES structure
+        #[repr(C, packed)]
+        struct DROPFILES {
+            pFiles: u32,  // Offset to file list
+            pt_x: i32,
+            pt_y: i32,
+            fNC: i32,
+            fWide: i32,   // TRUE = Unicode
+        }
+
+        // Convert path to wide string (UTF-16)
+        let wide_path: Vec<u16> = OsStr::new(&path)
+            .encode_wide()
+            .chain(std::iter::once(0))  // Null terminator for the path
+            .chain(std::iter::once(0))  // Double null terminator for the list
+            .collect();
+
+        let dropfiles_size = std::mem::size_of::<DROPFILES>();
+        let total_size = dropfiles_size + (wide_path.len() * 2);
+
+        unsafe {
+            if OpenClipboard(null_mut()) == 0 {
+                return Err("Failed to open clipboard".to_string());
+            }
+
+            EmptyClipboard();
+
+            let hglobal = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, total_size);
+            if hglobal.is_null() {
+                CloseClipboard();
+                return Err("Failed to allocate memory".to_string());
+            }
+
+            let ptr = GlobalLock(hglobal);
+            if ptr.is_null() {
+                CloseClipboard();
+                return Err("Failed to lock memory".to_string());
+            }
+
+            // Write DROPFILES header
+            let dropfiles = DROPFILES {
+                pFiles: dropfiles_size as u32,
+                pt_x: 0,
+                pt_y: 0,
+                fNC: 0,
+                fWide: 1,  // Unicode
+            };
+            std::ptr::copy_nonoverlapping(
+                &dropfiles as *const DROPFILES as *const u8,
+                ptr as *mut u8,
+                dropfiles_size
+            );
+
+            // Write the file path
+            let path_ptr = (ptr as *mut u8).add(dropfiles_size) as *mut u16;
+            std::ptr::copy_nonoverlapping(
+                wide_path.as_ptr(),
+                path_ptr,
+                wide_path.len()
+            );
+
+            GlobalUnlock(hglobal);
+
+            if SetClipboardData(CF_HDROP, hglobal).is_null() {
+                CloseClipboard();
+                return Err("Failed to set clipboard data".to_string());
+            }
+
+            CloseClipboard();
+            Ok(true)
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err("Copy file to clipboard only supported on Windows".to_string())
+    }
+}
+
 // Check if FFmpeg is available
 #[tauri::command]
 fn check_ffmpeg() -> bool {
@@ -509,6 +616,7 @@ pub fn run() {
             read_file_bytes,
             get_file_size,
             delete_file,
+            copy_file_to_clipboard,
             fix_video_seeking,
             write_log,
             get_log_path_cmd,
