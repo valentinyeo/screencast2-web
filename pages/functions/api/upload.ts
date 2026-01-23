@@ -47,7 +47,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       });
     }
 
-    const url = `https://screencast2.pages.dev/${id}`;
+    const url = `https://screencast2.com/${id}`;
 
     return new Response(JSON.stringify({ success: true, url, id }), {
       headers: {

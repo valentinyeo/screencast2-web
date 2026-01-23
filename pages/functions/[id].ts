@@ -97,24 +97,71 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     .video-info {
-      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 10px 16px;
       background: #1a1a2e;
       border-top: 1px solid #2a2a3e;
     }
 
+    .video-info-left {
+      min-width: 0;
+      flex: 1;
+    }
+
     .video-title {
-      font-size: 1.125rem;
+      font-size: 0.9375rem;
       font-weight: 600;
       color: #fff;
-      margin-bottom: 4px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
     .video-meta {
-      font-size: 0.8125rem;
-      color: #888;
+      font-size: 0.75rem;
+      color: #666;
+    }
+
+    .video-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .download-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 10px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: #aaa;
+      background: transparent;
+      border: 1px solid #3a3a4e;
+      border-radius: 4px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+
+    .download-btn:hover {
+      background: #2a2a3e;
+      border-color: #4a4a5e;
+      color: #fff;
+    }
+
+    .download-btn:focus-visible {
+      outline: 2px solid #6366f1;
+      outline-offset: 2px;
+    }
+
+    .download-btn svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
     }
 
     /* Right: Transcript panel */
@@ -438,8 +485,22 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         </video>
       </div>
       <div class="video-info">
-        <h1 class="video-title">${meta.filename}</h1>
-        <div class="video-meta">${new Date(meta.date).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })} at ${new Date(meta.date).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</div>
+        <div class="video-info-left">
+          <h1 class="video-title">${meta.filename}</h1>
+          <div class="video-meta">${new Date(meta.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</div>
+        </div>
+        <div class="video-actions">
+          <a href="/video/${id}?download=${encodeURIComponent(meta.filename)}" class="download-btn" aria-label="Download video">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/></svg>
+            Video
+          </a>
+          ${meta.transcript ? `
+          <button type="button" class="download-btn" id="download-transcript" aria-label="Download transcript as text file">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/></svg>
+            Transcript
+          </button>
+          ` : ''}
+        </div>
       </div>
     </main>
 
@@ -584,6 +645,22 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         chatInput.focus();
       }
     });
+
+    // Transcript download
+    const downloadTranscriptBtn = document.getElementById('download-transcript');
+    if (downloadTranscriptBtn && transcript) {
+      downloadTranscriptBtn.addEventListener('click', () => {
+        const blob = new Blob([transcript], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = '${meta.filename.replace(/'/g, "\\'")}.txt';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      });
+    }
   </script>
 </body>
 </html>`;

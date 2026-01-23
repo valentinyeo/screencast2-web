@@ -6,6 +6,18 @@ import { downloadDir } from '@tauri-apps/api/path'
 import { open } from '@tauri-apps/plugin-dialog'
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
 
+// Generate short unique ID (5 chars = 916M possibilities)
+const generateShortId = (): string => {
+  const chars = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
+  let id = ''
+  const array = new Uint8Array(5)
+  crypto.getRandomValues(array)
+  for (let i = 0; i < 5; i++) {
+    id += chars[array[i] % 62]
+  }
+  return id
+}
+
 type RecordingState = 'idle' | 'recording' | 'paused'
 type View = 'main' | 'settings' | 'videos'
 type SettingsTab = 'general' | 'whatsnew' | 'debug'
@@ -640,7 +652,7 @@ export default function App() {
 
         // Save video info
         const videoInfo: VideoInfo = {
-          id: timestamp.toString(),
+          id: generateShortId(),
           filename,
           path: dir ? `${dir}\\${filename}` : filename,
           date: new Date().toISOString(),
@@ -860,9 +872,8 @@ export default function App() {
       const currentBitrate = localStorage.getItem('sc2-bitrate') || '2000000'
 
       // Create video info with actual size and encoding info
-      const timestamp = Date.now()
       const videoInfo: VideoInfo = {
-        id: timestamp.toString(),
+        id: generateShortId(),
         filename,
         path: outputPath,
         date: new Date().toISOString(),

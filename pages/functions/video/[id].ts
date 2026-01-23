@@ -4,14 +4,18 @@ interface Env {
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const id = context.params.id as string;
+  const url = new URL(context.request.url);
+  const downloadFilename = url.searchParams.get('download');
 
   // Try webm first, then mp4
   let video = await context.env.VIDEOS.get(`${id}.webm`);
   let contentType = 'video/webm';
+  let ext = 'webm';
 
   if (!video) {
     video = await context.env.VIDEOS.get(`${id}.mp4`);
     contentType = 'video/mp4';
+    ext = 'mp4';
   }
 
   if (!video) {
@@ -21,6 +25,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const headers = new Headers();
   headers.set('Content-Type', contentType);
   headers.set('Accept-Ranges', 'bytes');
+
+  // If download param is set, force download with Content-Disposition
+  if (downloadFilename) {
+    const filename = downloadFilename.endsWith(`.${ext}`) ? downloadFilename : `${downloadFilename}.${ext}`;
+    headers.set('Content-Disposition', `attachment; filename="${filename}"`);
+  }
 
   if (video.size) {
     headers.set('Content-Length', video.size.toString());
