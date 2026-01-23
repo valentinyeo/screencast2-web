@@ -324,83 +324,33 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     .chat-input:focus-visible {
-      border-color: #6366f1;
-      box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+      border-color: #555;
     }
 
     .chat-submit {
       padding: 10px 16px;
-      font-size: 0.875rem;
+      font-size: 0.8125rem;
       font-weight: 500;
-      color: #fff;
-      background: #4f46e5;
+      color: #000;
+      background: #fff;
       border: none;
-      border-radius: 8px;
+      border-radius: 6px;
       cursor: pointer;
-      transition: background 0.15s;
+      transition: opacity 0.1s;
     }
 
     .chat-submit:hover {
-      background: #4338ca;
+      opacity: 0.9;
     }
 
     .chat-submit:focus-visible {
-      outline: 2px solid #6366f1;
+      outline: 2px solid #fff;
       outline-offset: 2px;
     }
 
     .chat-submit:disabled {
-      opacity: 0.5;
+      opacity: 0.4;
       cursor: not-allowed;
-    }
-
-    .api-key-prompt {
-      padding: 20px;
-      text-align: center;
-    }
-
-    .api-key-prompt p {
-      font-size: 0.875rem;
-      color: #888;
-      margin-bottom: 12px;
-    }
-
-    .api-key-input {
-      width: 100%;
-      padding: 10px 14px;
-      font-size: 0.875rem;
-      color: #fff;
-      background: #2a2a3e;
-      border: 1px solid #3a3a4e;
-      border-radius: 8px;
-      margin-bottom: 8px;
-      outline: none;
-    }
-
-    .api-key-input:focus-visible {
-      border-color: #6366f1;
-      box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
-    }
-
-    .api-key-save {
-      width: 100%;
-      padding: 10px;
-      font-size: 0.875rem;
-      font-weight: 500;
-      color: #fff;
-      background: #4f46e5;
-      border: none;
-      border-radius: 8px;
-      cursor: pointer;
-    }
-
-    .api-key-save:hover {
-      background: #4338ca;
-    }
-
-    .api-key-save:focus-visible {
-      outline: 2px solid #6366f1;
-      outline-offset: 2px;
     }
 
     .typing-indicator {
@@ -410,9 +360,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     .typing-dot {
-      width: 6px;
-      height: 6px;
-      background: #666;
+      width: 5px;
+      height: 5px;
+      background: #444;
       border-radius: 50%;
       animation: typing 1.4s infinite;
     }
