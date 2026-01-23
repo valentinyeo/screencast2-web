@@ -9,7 +9,7 @@ use std::os::windows::process::CommandExt;
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{TrayIconBuilder, TrayIconEvent, MouseButton},
     AppHandle, Emitter, Manager, RunEvent, WindowEvent,
 };
@@ -138,21 +138,43 @@ fn release_lock() {
 
 fn build_tray_menu(app: &AppHandle, recording: bool) -> tauri::Result<Menu<tauri::Wry>> {
     let version = env!("CARGO_PKG_VERSION");
+    let sep = PredefinedMenuItem::separator(app)?;
+    let sep2 = PredefinedMenuItem::separator(app)?;
 
+    // Version (disabled, just for info)
     let version_item = MenuItem::with_id(app, "version", format!("Screencast v{}", version), false, None::<&str>)?;
+
+    // Recording controls
     let toggle = MenuItem::with_id(
         app,
         "toggle",
-        if recording { "Stop Recording" } else { "Start Recording" },
+        if recording { "⏹ Stop Recording" } else { "● Start Recording" },
         true,
         None::<&str>,
     )?;
+    let restart_rec = MenuItem::with_id(app, "restart_recording", "↻ Restart Recording", recording, None::<&str>)?;
+    let cancel_rec = MenuItem::with_id(app, "cancel_recording", "✕ Cancel Recording", recording, None::<&str>)?;
+
+    // Window controls
     let show = MenuItem::with_id(app, "show", "Show Window", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
-    let restart = MenuItem::with_id(app, "restart", "Restart", true, None::<&str>)?;
+
+    // App controls
+    let restart_app = MenuItem::with_id(app, "restart", "Restart App", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
 
-    Menu::with_items(app, &[&version_item, &toggle, &show, &settings, &restart, &quit])
+    Menu::with_items(app, &[
+        &version_item,
+        &sep,
+        &toggle,
+        &restart_rec,
+        &cancel_rec,
+        &sep2,
+        &show,
+        &settings,
+        &restart_app,
+        &quit,
+    ])
 }
 
 fn update_tray(app: &AppHandle, recording: bool) {
@@ -662,6 +684,14 @@ pub fn run() {
                         "toggle" => {
                             // Emit event to frontend to toggle recording
                             let _ = app.emit("toggle-recording", ());
+                        }
+                        "restart_recording" => {
+                            // Emit event to frontend to restart recording
+                            let _ = app.emit("restart-recording", ());
+                        }
+                        "cancel_recording" => {
+                            // Emit event to frontend to cancel recording
+                            let _ = app.emit("cancel-recording", ());
                         }
                         "settings" => {
                             let _ = app.emit("open-settings", ());

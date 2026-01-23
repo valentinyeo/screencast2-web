@@ -30,12 +30,20 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.31',
+    date: '2026-01-23',
+    changes: [
+      { type: 'changed', text: 'Improved tray menu: grouped recording controls with Restart/Cancel' },
+      { type: 'added', text: 'Restart and Cancel recording from tray menu (only enabled during recording)' },
+    ]
+  },
+  {
     version: '0.1.30',
     date: '2026-01-23',
     changes: [
       { type: 'fixed', text: 'MAJOR: File sizes now ~6x smaller using CRF encoding instead of constant bitrate' },
-      { type: 'changed', text: 'H.264: medium preset + CRF 23 (was ultrafast + CBR)' },
-      { type: 'changed', text: 'VP9: CRF 30 + good deadline (was realtime + CBR)' },
+      { type: 'changed', text: 'H.264: slow preset + CRF 28' },
+      { type: 'changed', text: 'VP9: CRF 35 + cpu-used 2' },
     ]
   },
   {
@@ -898,6 +906,30 @@ export default function App() {
     invoke('set_recording_state', { recording: false }).catch(() => {})
     addLog('Recording cancelled')
   }, [])
+
+  // Listen for restart-recording event from tray
+  useEffect(() => {
+    const unlisten = listen('restart-recording', () => {
+      if (ffmpegRecording) {
+        restartQuickRecord()
+      } else if (state === 'recording') {
+        restartRecording()
+      }
+    })
+    return () => { unlisten.then(fn => fn()) }
+  }, [state, ffmpegRecording, restartRecording, restartQuickRecord])
+
+  // Listen for cancel-recording event from tray
+  useEffect(() => {
+    const unlisten = listen('cancel-recording', () => {
+      if (ffmpegRecording) {
+        cancelQuickRecord()
+      } else if (state === 'recording') {
+        cancelRecording()
+      }
+    })
+    return () => { unlisten.then(fn => fn()) }
+  }, [state, ffmpegRecording, cancelRecording, cancelQuickRecord])
 
   const m = Math.floor(seconds / 60)
   const s = seconds % 60
