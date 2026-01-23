@@ -30,6 +30,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.28',
+    date: '2026-01-23',
+    changes: [
+      { type: 'added', text: 'Auto-upload to Cloudflare after transcription (if Upload Secret is set)' },
+      { type: 'added', text: 'Link automatically copied to clipboard after upload' },
+    ]
+  },
+  {
     version: '0.1.27',
     date: '2026-01-23',
     changes: [
@@ -1063,12 +1071,74 @@ export default function App() {
       }
 
       // Update video in localStorage
-      const storedVideos = JSON.parse(localStorage.getItem('sc2-videos') || '[]')
-      const updatedVideos = storedVideos.map((v: VideoInfo) =>
+      let storedVideos = JSON.parse(localStorage.getItem('sc2-videos') || '[]')
+      let updatedVideos = storedVideos.map((v: VideoInfo) =>
         v.id === videoInfo.id ? { ...v, transcript, customName: customName || v.customName } : v
       )
       localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
       setVideos(updatedVideos)
+
+      // Auto-upload to Cloudflare if uploadSecret is set
+      const storedUploadSecret = localStorage.getItem('sc2-uploadsecret')
+      if (storedUploadSecret) {
+        addLog('Auto-uploading to Cloudflare...')
+        try {
+          // Get the updated video info
+          const updatedVideoInfo = updatedVideos.find((v: VideoInfo) => v.id === videoInfo.id)
+          if (updatedVideoInfo) {
+            // Re-read file for upload
+            const fileResponse = await invoke<number[]>('read_file_bytes', { path: updatedVideoInfo.path })
+            const fileUint8Array = new Uint8Array(fileResponse)
+            const fileMimeType = updatedVideoInfo.filename.endsWith('.mp4') ? 'video/mp4' : 'video/webm'
+            const fileBlob = new Blob([fileUint8Array], { type: fileMimeType })
+
+            // Prepare metadata
+            const metadata = JSON.stringify({
+              filename: updatedVideoInfo.customName || updatedVideoInfo.filename,
+              transcript: updatedVideoInfo.transcript,
+              date: updatedVideoInfo.date
+            })
+
+            // Create form data for R2 upload
+            const uploadFormData = new FormData()
+            uploadFormData.append('video', fileBlob, updatedVideoInfo.filename)
+            uploadFormData.append('metadata', metadata)
+            uploadFormData.append('id', updatedVideoInfo.id)
+
+            const apiUrl = 'https://screencast2.pages.dev/api/upload'
+            const uploadResponse = await tauriFetch(apiUrl, {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${storedUploadSecret}`
+              },
+              body: uploadFormData
+            })
+
+            if (uploadResponse.ok) {
+              const uploadData = await uploadResponse.json()
+              const cloudflareUrl = uploadData.url
+              addLog(`Uploaded to Cloudflare: ${cloudflareUrl}`)
+
+              // Update video with Cloudflare URL
+              storedVideos = JSON.parse(localStorage.getItem('sc2-videos') || '[]')
+              updatedVideos = storedVideos.map((v: VideoInfo) =>
+                v.id === videoInfo.id ? { ...v, cloudflareUrl } : v
+              )
+              localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
+              setVideos(updatedVideos)
+
+              // Copy link to clipboard
+              await navigator.clipboard.writeText(cloudflareUrl)
+              addLog('Link copied to clipboard!')
+            } else {
+              const errorText = await uploadResponse.text()
+              addLog(`Cloudflare upload failed: ${uploadResponse.status} - ${errorText}`)
+            }
+          }
+        } catch (uploadError) {
+          addLog(`Cloudflare upload error: ${uploadError}`)
+        }
+      }
 
       addLog('Auto-processing complete')
 
