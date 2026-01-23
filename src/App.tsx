@@ -30,6 +30,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.40',
+    date: '2026-01-23',
+    changes: [
+      { type: 'fixed', text: 'Auto-upload to Cloudflare - fixed localStorage key mismatch' },
+    ]
+  },
+  {
     version: '0.1.39',
     date: '2026-01-23',
     changes: [
@@ -1311,7 +1318,7 @@ export default function App() {
       setVideos(updatedVideos)
 
       // Auto-upload to Cloudflare if uploadSecret is set
-      const storedUploadSecret = localStorage.getItem('sc2-uploadsecret')
+      const storedUploadSecret = localStorage.getItem('sc2-upload-secret')
       if (storedUploadSecret) {
         addLog('Auto-uploading to Cloudflare...')
         try {

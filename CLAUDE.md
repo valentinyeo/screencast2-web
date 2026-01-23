@@ -22,7 +22,7 @@ When changing encoding settings, always start with the **most aggressive** (smal
 
 ## Version Management
 
-**Current Version:** 0.1.39
+**Current Version:** 0.1.40
 
 **CRITICAL: Bump version before EVERY push!**
 

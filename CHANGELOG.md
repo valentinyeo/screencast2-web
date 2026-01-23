@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.40] - 2026-01-23
+
+### Fixed
+- **Auto-upload to Cloudflare** - Fixed localStorage key mismatch (sc2-uploadsecret → sc2-upload-secret)
+
 ## [0.1.39] - 2026-01-23
 
 ### Changed
