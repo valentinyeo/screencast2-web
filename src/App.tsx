@@ -30,6 +30,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.36',
+    date: '2026-01-23',
+    changes: [
+      { type: 'changed', text: 'Removed Ctrl+Shift+R shortcut - only Ctrl+Alt+R remains (FFmpeg recording)' },
+    ]
+  },
+  {
     version: '0.1.35',
     date: '2026-01-23',
     changes: [

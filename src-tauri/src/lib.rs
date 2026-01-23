@@ -867,18 +867,7 @@ pub fn run() {
                 })
                 .build(app)?;
 
-            // Register global hotkey (Ctrl+Shift+R) - toggle browser-based recording
-            let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyR);
-            let handle_for_shortcut = app.handle().clone();
-
-            app.global_shortcut().on_shortcut(shortcut, move |_app, _shortcut, event| {
-                // Only fire on key press, not release
-                if event.state == ShortcutState::Pressed {
-                    let _ = handle_for_shortcut.emit("toggle-recording", ());
-                }
-            })?;
-
-            // Register global hotkey (Ctrl+Alt+R) - quick full-screen recording (FFmpeg)
+            // Register global hotkey (Ctrl+Alt+R) - toggle FFmpeg recording
             let quick_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyR);
             let handle_for_quick = app.handle().clone();
 

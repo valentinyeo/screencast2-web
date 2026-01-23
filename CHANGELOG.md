@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.36] - 2026-01-23
+
+### Changed
+- **Removed Ctrl+Shift+R shortcut** - Only Ctrl+Alt+R remains (for FFmpeg recording)
+
 ## [0.1.35] - 2026-01-23
 
 ### Fixed
