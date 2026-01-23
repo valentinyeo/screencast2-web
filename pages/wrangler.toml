@@ -1,9 +1,10 @@
 name = "screencast2"
+# account_id is set via CLOUDFLARE_ACCOUNT_ID env var (Pages doesn't support it in config)
+# Yeo UX account: 7865043d9ae730882b77f3d5d670c158
 compatibility_date = "2024-01-01"
 pages_build_output_dir = "public"
 
-[vars]
-UPLOAD_SECRET = "ouasdfoluiasdf"
+# UPLOAD_SECRET is set in Cloudflare Pages dashboard (not in repo for security)
 
 [[r2_buckets]]
 binding = "VIDEOS"

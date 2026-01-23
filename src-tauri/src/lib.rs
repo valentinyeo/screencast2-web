@@ -250,6 +250,48 @@ fn delete_file(path: String) -> Result<bool, String> {
     }
 }
 
+// Get settings file path (in AppData, survives reinstalls)
+fn get_settings_path() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        let local_app_data = std::env::var("LOCALAPPDATA").unwrap_or_else(|_| {
+            std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap_or_else(|_| ".".to_string()))
+                .join("AppData/Local")
+                .to_string_lossy()
+                .to_string()
+        });
+        PathBuf::from(local_app_data).join("Screencast 2").join("settings.json")
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".to_string()))
+            .join(".screencast2/settings.json")
+    }
+}
+
+#[tauri::command]
+fn read_settings() -> Result<String, String> {
+    let path = get_settings_path();
+    if path.exists() {
+        std::fs::read_to_string(&path).map_err(|e| e.to_string())
+    } else {
+        Ok("{}".to_string()) // Return empty object if no settings file
+    }
+}
+
+#[tauri::command]
+fn write_settings(settings: String) -> Result<bool, String> {
+    let path = get_settings_path();
+
+    // Create parent directory if it doesn't exist
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+
+    std::fs::write(&path, settings).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
 // Copy file to clipboard (Windows only - for pasting into apps)
 #[tauri::command]
 fn copy_file_to_clipboard(path: String) -> Result<bool, String> {
@@ -807,7 +849,9 @@ pub fn run() {
             pause_ffmpeg_recording,
             resume_ffmpeg_recording,
             is_ffmpeg_recording,
-            is_ffmpeg_paused
+            is_ffmpeg_paused,
+            read_settings,
+            write_settings
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -840,7 +884,7 @@ pub fn run() {
                             }
                         }
                         "toggle" => {
-                            // Emit event to frontend to toggle recording
+                            // Emit event to frontend to toggle FFmpeg recording (primary mode)
                             let _ = app.emit("toggle-recording", ());
                         }
                         "pause_recording" => {

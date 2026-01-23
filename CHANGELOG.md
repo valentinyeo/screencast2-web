@@ -2,6 +2,13 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.41] - 2026-01-23
+
+### Added
+- **Settings tray menu action** - Clicking Settings in tray menu now opens settings and focuses window
+- **Action icons in video list** - Quick access to Open, Copy, Share, Delete directly from list view
+- **FFmpeg as primary recording** - Tray menu Start/Stop now triggers instant FFmpeg recording
+
 ## [0.1.40] - 2026-01-23
 
 ### Fixed

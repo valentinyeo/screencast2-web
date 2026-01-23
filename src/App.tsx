@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { downloadDir } from '@tauri-apps/api/path'
 import { open } from '@tauri-apps/plugin-dialog'
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
@@ -29,6 +30,15 @@ interface VideoInfo {
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.41',
+    date: '2026-01-23',
+    changes: [
+      { type: 'added', text: 'Settings tray menu - clicking Settings now opens settings view and focuses window' },
+      { type: 'added', text: 'Action icons in video list - Open, Copy, Share, Delete directly from list view' },
+      { type: 'added', text: 'FFmpeg as primary - tray menu Start/Stop now triggers instant FFmpeg recording' },
+    ]
+  },
   {
     version: '0.1.40',
     date: '2026-01-23',
@@ -478,32 +488,63 @@ export default function App() {
     }
   }, [])
 
-  // Load API keys
+  // Load settings from persistent file (survives reinstalls)
   useEffect(() => {
-    const stored = localStorage.getItem('sc2-apikey')
-    if (stored) setApiKey(stored)
-    const openRouter = localStorage.getItem('sc2-openrouter')
-    if (openRouter) setOpenRouterKey(openRouter)
-    const secret = localStorage.getItem('sc2-upload-secret')
-    if (secret) setUploadSecret(secret)
+    const loadSettings = async () => {
+      try {
+        const settingsJson = await invoke<string>('read_settings')
+        const settings = JSON.parse(settingsJson)
+        if (settings.apiKey) setApiKey(settings.apiKey)
+        if (settings.openRouterKey) setOpenRouterKey(settings.openRouterKey)
+        if (settings.uploadSecret) setUploadSecret(settings.uploadSecret)
+        if (settings.codec) setCodec(settings.codec)
+        if (settings.bitrate) setBitrate(settings.bitrate)
+        if (settings.saveLocation) setSaveLocation(settings.saveLocation)
+        addLog('Settings loaded from file')
+      } catch (e) {
+        // Fall back to localStorage for migration
+        const stored = localStorage.getItem('sc2-apikey')
+        if (stored) setApiKey(stored)
+        const openRouter = localStorage.getItem('sc2-openrouter')
+        if (openRouter) setOpenRouterKey(openRouter)
+        const secret = localStorage.getItem('sc2-upload-secret')
+        if (secret) setUploadSecret(secret)
+      }
+    }
+    loadSettings()
   }, [])
 
-  // Listen for toggle-recording event from tray/hotkey (browser-based with picker)
+  // Save settings to persistent file
+  const saveSettings = async (updates: Record<string, string>) => {
+    try {
+      const currentJson = await invoke<string>('read_settings')
+      const current = JSON.parse(currentJson)
+      const updated = { ...current, ...updates }
+      await invoke('write_settings', { settings: JSON.stringify(updated, null, 2) })
+    } catch (e) {
+      addLog(`Failed to save settings: ${e}`)
+    }
+  }
+
+  // Listen for toggle-recording event from tray menu (FFmpeg recording - primary mode)
   useEffect(() => {
     const unlisten = listen('toggle-recording', () => {
-      if (state === 'idle' && !ffmpegRecording) {
-        start()
-      } else if (state === 'recording' || state === 'paused') {
-        stop()
+      if (ffmpegRecording) {
+        stopQuickRecord()
+      } else if (state === 'idle') {
+        startQuickRecord()
       }
     })
     return () => { unlisten.then(fn => fn()) }
-  }, [state, ffmpegRecording])
+  }, [state, ffmpegRecording, startQuickRecord, stopQuickRecord])
 
   // Listen for open-settings event from tray
   useEffect(() => {
-    const unlisten = listen('open-settings', () => {
+    const unlisten = listen('open-settings', async () => {
       setView('settings')
+      const window = getCurrentWindow()
+      await window.show()
+      await window.setFocus()
     })
     return () => { unlisten.then(fn => fn()) }
   }, [])
@@ -1752,7 +1793,37 @@ export default function App() {
                       <span style={styles.transcribedBadge} title="Transcribed">T</span>
                     ) : null}
                     <button
-                      style={styles.videoDelete}
+                      style={styles.actionIconButton}
+                      onClick={(e) => { e.stopPropagation(); openVideo(video); }}
+                      title="Open File"
+                    >
+                      ▶
+                    </button>
+                    <button
+                      style={styles.actionIconButton}
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        try {
+                          await invoke('copy_file_to_clipboard', { path: video.path });
+                          addLog('File copied to clipboard!');
+                        } catch (err) {
+                          addLog(`Failed to copy file: ${err}`);
+                        }
+                      }}
+                      title="Copy File"
+                    >
+                      📋
+                    </button>
+                    <button
+                      style={{...styles.actionIconButton, ...(uploading ? styles.actionIconButtonDisabled : {})}}
+                      onClick={(e) => { e.stopPropagation(); uploadToCloudflare(video); }}
+                      disabled={uploading}
+                      title={video.cloudflareUrl ? 'Re-share to Cloudflare' : 'Share to Cloudflare'}
+                    >
+                      ☁
+                    </button>
+                    <button
+                      style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
                       onClick={(e) => { e.stopPropagation(); deleteVideo(video, false); }}
                       title="Remove from list"
                     >
@@ -2153,7 +2224,37 @@ export default function App() {
                     <span style={styles.cloudflaredBadge} title="Shared to Cloudflare">☁</span>
                   )}
                   <button
-                    style={styles.videoDeleteMain}
+                    style={styles.actionIconButton}
+                    onClick={(e) => { e.stopPropagation(); openVideo(video); }}
+                    title="Open File"
+                  >
+                    ▶
+                  </button>
+                  <button
+                    style={styles.actionIconButton}
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      try {
+                        await invoke('copy_file_to_clipboard', { path: video.path });
+                        addLog('File copied to clipboard!');
+                      } catch (err) {
+                        addLog(`Failed to copy file: ${err}`);
+                      }
+                    }}
+                    title="Copy File"
+                  >
+                    📋
+                  </button>
+                  <button
+                    style={{...styles.actionIconButton, ...(uploading ? styles.actionIconButtonDisabled : {})}}
+                    onClick={(e) => { e.stopPropagation(); uploadToCloudflare(video); }}
+                    disabled={uploading}
+                    title={video.cloudflareUrl ? 'Re-share to Cloudflare' : 'Share to Cloudflare'}
+                  >
+                    ☁
+                  </button>
+                  <button
+                    style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
                     onClick={(e) => { e.stopPropagation(); deleteVideo(video, false); }}
                     title="Remove from list"
                   >
@@ -2312,6 +2413,28 @@ const styles: { [key: string]: React.CSSProperties } = {
     fontSize: 18,
     cursor: 'pointer',
     padding: '4px 8px',
+  },
+  actionIconButton: {
+    width: 28,
+    height: 28,
+    background: '#383838',
+    border: 'none',
+    borderRadius: 6,
+    color: '#888',
+    fontSize: 14,
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+    transition: 'background 0.15s, color 0.15s',
+  },
+  actionIconButtonDisabled: {
+    opacity: 0.5,
+    cursor: 'not-allowed',
+  },
+  actionIconButtonDelete: {
+    color: '#e94560',
   },
 
   // Old main view (keeping for reference, can be removed later)

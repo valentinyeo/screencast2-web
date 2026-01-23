@@ -22,7 +22,7 @@ When changing encoding settings, always start with the **most aggressive** (smal
 
 ## Version Management
 
-**Current Version:** 0.1.40
+**Current Version:** 0.1.41
 
 **CRITICAL: Bump version before EVERY push!**
 
@@ -114,9 +114,11 @@ pages/              # Cloudflare Pages for video sharing
 
 ### Video Sharing (Cloudflare R2)
 
+- **Cloudflare Account**: Yeo UX (`7865043d9ae730882b77f3d5d670c158`)
 - Videos uploaded to R2 bucket via `pages/functions/api/upload.ts`
 - Shared at `screencast2.pages.dev/{id}`
 - Metadata (transcript, summary) stored as `{id}.json`
+- **Deploy**: `CLOUDFLARE_ACCOUNT_ID=7865043d9ae730882b77f3d5d670c158 npx wrangler pages deploy public --project-name screencast2 --branch main`
 
 ## Key Commands (Rust)
 
