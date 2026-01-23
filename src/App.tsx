@@ -86,8 +86,8 @@ const CHANGELOG = [
     date: '2026-01-23',
     changes: [
       { type: 'added', text: 'Auto-minimize - window minimizes when recording starts' },
-      { type: 'added', text: 'Recording tray icon - red dot indicator when recording' },
       { type: 'changed', text: 'Renamed to Screencast2 (no space)' },
+      { type: 'changed', text: 'Tray tooltip shows "Recording..." when active' },
     ]
   },
   {

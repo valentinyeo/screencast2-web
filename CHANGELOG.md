@@ -6,10 +6,10 @@ All notable changes to Screencast 2 will be documented in this file.
 
 ### Added
 - **Auto-minimize on record** - Window minimizes automatically when recording starts
-- **Recording tray icon** - Tray icon shows red dot when recording is active
 
 ### Changed
 - **Renamed to Screencast2** - App name no longer has a space (Screencast2 instead of Screencast 2)
+- **Tray tooltip shows recording** - Tooltip changes to "Screencast2 - Recording..." when active
 
 ## [0.1.43] - 2026-01-23
 
