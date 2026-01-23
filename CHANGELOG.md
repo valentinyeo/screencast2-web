@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.42] - 2026-01-23
+
+### Fixed
+- **Settings tray menu** - Added missing window permissions for show/focus (was silently failing)
+
 ## [0.1.41] - 2026-01-23
 
 ### Added

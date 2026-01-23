@@ -43,6 +43,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.42',
+    date: '2026-01-23',
+    changes: [
+      { type: 'fixed', text: 'Settings tray menu now works - added missing window permissions' },
+    ]
+  },
+  {
     version: '0.1.41',
     date: '2026-01-23',
     changes: [
