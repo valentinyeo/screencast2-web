@@ -28,6 +28,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.21',
+    date: '2026-01-23',
+    changes: [
+      { type: 'added', text: 'Auto-transcribe videos immediately after recording (if API key set)' },
+      { type: 'added', text: 'Auto-generate video titles from transcript content' },
+    ]
+  },
+  {
     version: '0.1.20',
     date: '2026-01-23',
     changes: [
@@ -452,6 +460,11 @@ export default function App() {
             }
             invoke('open_folder', { path: fullPath }).catch(() => {})
           }, 500)
+
+          // Auto-transcribe and generate title (runs in background)
+          setTimeout(() => {
+            autoProcessVideo(videoInfo)
+          }, 1000)
         }
 
         setTimeout(() => {
@@ -680,6 +693,106 @@ export default function App() {
       }
     } catch (e) {
       console.error('Failed to pick folder:', e)
+    }
+  }
+
+  // Auto-process video: transcribe and generate title
+  // This reads from localStorage to avoid stale closures in onstop
+  const autoProcessVideo = async (videoInfo: VideoInfo) => {
+    // Read API key from localStorage (not state, to avoid stale closure)
+    const storedApiKey = localStorage.getItem('sc2-apikey')
+    const storedOpenRouterKey = localStorage.getItem('sc2-openrouter')
+
+    if (!storedApiKey) {
+      addLog('Auto-transcribe skipped: No API key configured')
+      return
+    }
+
+    addLog(`Auto-transcribing video: ${videoInfo.filename}`)
+
+    try {
+      // Read video file
+      const response = await invoke<number[]>('read_file_bytes', { path: videoInfo.path })
+      const uint8Array = new Uint8Array(response)
+      const mimeType = videoInfo.filename.endsWith('.mp4') ? 'video/mp4' : 'video/webm'
+      const blob = new Blob([uint8Array], { type: mimeType })
+
+      // Transcribe with Whisper
+      const formData = new FormData()
+      formData.append('file', blob, videoInfo.filename)
+      formData.append('model', 'whisper-1')
+      formData.append('response_format', 'text')
+
+      const transcriptResponse = await tauriFetch('https://api.openai.com/v1/audio/transcriptions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${storedApiKey}`
+        },
+        body: formData
+      })
+
+      if (!transcriptResponse.ok) {
+        throw new Error(`Transcription API error: ${transcriptResponse.status}`)
+      }
+
+      const transcript = await transcriptResponse.text()
+      addLog(`Transcription complete: ${transcript.slice(0, 100)}...`)
+
+      // Generate title from transcript using AI
+      let customName = ''
+      const titleKey = storedOpenRouterKey || storedApiKey
+      if (titleKey && transcript.length > 10) {
+        addLog('Generating title from transcript...')
+        const titleApiUrl = storedOpenRouterKey
+          ? 'https://openrouter.ai/api/v1/chat/completions'
+          : 'https://api.openai.com/v1/chat/completions'
+
+        const titleHeaders: Record<string, string> = {
+          'Authorization': `Bearer ${titleKey}`,
+          'Content-Type': 'application/json'
+        }
+        if (storedOpenRouterKey) {
+          titleHeaders['HTTP-Referer'] = 'https://screencast2.app'
+        }
+
+        const titleResponse = await tauriFetch(titleApiUrl, {
+          method: 'POST',
+          headers: titleHeaders,
+          body: JSON.stringify({
+            model: storedOpenRouterKey ? 'anthropic/claude-3.5-haiku' : 'gpt-4o-mini',
+            messages: [
+              {
+                role: 'system',
+                content: 'Generate a short, descriptive title (3-6 words) for this video based on its transcript. Return ONLY the title, no quotes or explanation.'
+              },
+              {
+                role: 'user',
+                content: transcript.slice(0, 2000) // Limit context
+              }
+            ],
+            max_tokens: 30
+          })
+        })
+
+        if (titleResponse.ok) {
+          const titleData = await titleResponse.json()
+          customName = titleData.choices[0].message.content.trim()
+          addLog(`Generated title: ${customName}`)
+        }
+      }
+
+      // Update video in localStorage
+      const storedVideos = JSON.parse(localStorage.getItem('sc2-videos') || '[]')
+      const updatedVideos = storedVideos.map((v: VideoInfo) =>
+        v.id === videoInfo.id ? { ...v, transcript, customName: customName || v.customName } : v
+      )
+      localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
+      setVideos(updatedVideos)
+
+      addLog('Auto-processing complete')
+
+    } catch (error) {
+      addLog(`Auto-transcribe error: ${error}`)
     }
   }
 
