@@ -30,6 +30,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.37',
+    date: '2026-01-23',
+    changes: [
+      { type: 'changed', text: 'Smaller files - VP9 CRF 35→40, audio 128k→64k Opus' },
+    ]
+  },
+  {
     version: '0.1.36',
     date: '2026-01-23',
     changes: [

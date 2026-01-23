@@ -545,7 +545,7 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String) ->
         // WebM with VP9 - optimized for small files
         args.extend([
             "-c:v".to_string(), "libvpx-vp9".to_string(),
-            "-crf".to_string(), "35".to_string(),         // Higher CRF = smaller (35-40 good for screencasts)
+            "-crf".to_string(), "40".to_string(),         // Higher CRF = smaller (40 is good for screencasts)
             "-b:v".to_string(), "0".to_string(),          // Required for CRF mode
             "-deadline".to_string(), "good".to_string(),
             "-cpu-used".to_string(), "2".to_string(),     // Lower = better compression (0-2 recommended)
@@ -559,13 +559,13 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String) ->
         if codec == "mp4" {
             args.extend([
                 "-c:a".to_string(), "aac".to_string(),
-                "-b:a".to_string(), "128k".to_string(),
+                "-b:a".to_string(), "96k".to_string(),    // 96k sufficient for voice
             ]);
         } else {
             // WebM requires Opus or Vorbis - Opus is better quality
             args.extend([
                 "-c:a".to_string(), "libopus".to_string(),
-                "-b:a".to_string(), "128k".to_string(),
+                "-b:a".to_string(), "64k".to_string(),    // 64k Opus is excellent for voice
             ]);
         }
     }

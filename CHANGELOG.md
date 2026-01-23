@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.37] - 2026-01-23
+
+### Changed
+- **Smaller file sizes** - Increased VP9 CRF from 35→40, reduced audio bitrate from 128k→64k (Opus)
+
 ## [0.1.36] - 2026-01-23
 
 ### Changed
