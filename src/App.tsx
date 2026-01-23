@@ -375,18 +375,6 @@ export default function App() {
     return () => { unlisten.then(fn => fn()) }
   }, [state, ffmpegRecording])
 
-  // Listen for quick-record event (FFmpeg full-screen, no picker)
-  useEffect(() => {
-    const unlisten = listen('quick-record', () => {
-      if (ffmpegRecording) {
-        stopQuickRecord()
-      } else if (state === 'idle') {
-        startQuickRecord()
-      }
-    })
-    return () => { unlisten.then(fn => fn()) }
-  }, [state, ffmpegRecording, startQuickRecord, stopQuickRecord])
-
   // Listen for open-settings event from tray
   useEffect(() => {
     const unlisten = listen('open-settings', () => {
@@ -698,6 +686,19 @@ export default function App() {
     recordingStartTime.current = null
     invoke('set_recording_state', { recording: false }).catch(() => {})
   }, [videos, seconds])
+
+  // Listen for quick-record event (FFmpeg full-screen, no picker)
+  // NOTE: Must be after startQuickRecord/stopQuickRecord definitions to avoid hoisting issues
+  useEffect(() => {
+    const unlisten = listen('quick-record', () => {
+      if (ffmpegRecording) {
+        stopQuickRecord()
+      } else if (state === 'idle') {
+        startQuickRecord()
+      }
+    })
+    return () => { unlisten.then(fn => fn()) }
+  }, [state, ffmpegRecording, startQuickRecord, stopQuickRecord])
 
   // Restart recording - discard current and start fresh
   const restartRecording = useCallback(async () => {
