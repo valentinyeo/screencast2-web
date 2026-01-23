@@ -30,6 +30,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.39',
+    date: '2026-01-23',
+    changes: [
+      { type: 'changed', text: 'Maximum compression - VP9 CRF 48, Opus 16k, smallest possible files' },
+    ]
+  },
+  {
     version: '0.1.38',
     date: '2026-01-23',
     changes: [

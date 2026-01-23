@@ -2,9 +2,27 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Core Principles
+
+**This app prioritizes: SPEED > LATENCY > SMALL FILE SIZES > QUALITY**
+
+- Instant recording start (no loading, no dialogs)
+- Smallest possible file sizes - always choose aggressive compression
+- Low latency over high quality
+- Voice intelligibility over audio fidelity
+- Readable screencasts over pristine video
+
+### Encoding Guidelines
+
+When changing encoding settings, always start with the **most aggressive** (smallest files):
+- **VP9 CRF**: Use 45-50 for screencasts (higher = smaller, 50 is very aggressive)
+- **Audio (Opus)**: Use 16-24kbps for voice (phone call quality is fine)
+- **Audio (AAC)**: Use 32-48kbps minimum
+- Only increase quality if users report specific issues
+
 ## Version Management
 
-**Current Version:** 0.1.38
+**Current Version:** 0.1.39
 
 **CRITICAL: Bump version before EVERY push!**
 

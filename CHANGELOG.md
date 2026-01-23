@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.39] - 2026-01-23
+
+### Changed
+- **Maximum compression** - VP9 CRF 48 (was 40), H.264 CRF 35 (was 28), Opus 16k (was 24k), AAC 32k (was 48k)
+- **Anchored core principles** - CLAUDE.md now documents speed/latency/size priority
+
 ## [0.1.38] - 2026-01-23
 
 ### Changed

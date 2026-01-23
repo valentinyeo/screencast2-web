@@ -532,41 +532,40 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String) ->
         false
     };
 
-    // Video encoding - optimized for SMALL file sizes
-    // CRF = quality (higher = smaller files), preset = compression effort (slower = smaller)
+    // Video encoding - AGGRESSIVE compression for smallest files
+    // Priority: file size > quality. Increase CRF only if users complain.
     if codec == "mp4" {
         args.extend([
             "-c:v".to_string(), "libx264".to_string(),
-            "-preset".to_string(), "slow".to_string(),    // Slow = much better compression
-            "-crf".to_string(), "28".to_string(),         // Higher CRF = smaller files (28 still good for screencasts)
+            "-preset".to_string(), "slow".to_string(),    // Slow = better compression
+            "-crf".to_string(), "35".to_string(),         // Very aggressive (28 is default, 35 is low quality but tiny)
             "-pix_fmt".to_string(), "yuv420p".to_string(),
         ]);
     } else {
-        // WebM with VP9 - optimized for small files
+        // WebM with VP9 - maximum compression
         args.extend([
             "-c:v".to_string(), "libvpx-vp9".to_string(),
-            "-crf".to_string(), "40".to_string(),         // Higher CRF = smaller (40 is good for screencasts)
+            "-crf".to_string(), "48".to_string(),         // Very aggressive (63 is max, 48 is low quality but tiny)
             "-b:v".to_string(), "0".to_string(),          // Required for CRF mode
             "-deadline".to_string(), "good".to_string(),
-            "-cpu-used".to_string(), "2".to_string(),     // Lower = better compression (0-2 recommended)
+            "-cpu-used".to_string(), "2".to_string(),     // Balance speed/compression
             "-row-mt".to_string(), "1".to_string(),       // Enable row-based multithreading
         ]);
     }
 
-    // Add audio encoding if we have audio input
-    // Must use correct codec for container: AAC for MP4, Opus for WebM
-    // Using lowest reasonable bitrates - file size priority over quality
+    // Audio encoding - MINIMUM bitrates for voice intelligibility
+    // Phone call quality is acceptable. Increase only if users complain.
     if has_audio {
         if codec == "mp4" {
             args.extend([
                 "-c:a".to_string(), "aac".to_string(),
-                "-b:a".to_string(), "48k".to_string(),    // Minimum for intelligible AAC voice
+                "-b:a".to_string(), "32k".to_string(),    // Phone quality AAC
             ]);
         } else {
-            // WebM requires Opus - excellent at very low bitrates
+            // Opus is excellent at ultra-low bitrates
             args.extend([
                 "-c:a".to_string(), "libopus".to_string(),
-                "-b:a".to_string(), "24k".to_string(),    // 24k Opus still clear for voice
+                "-b:a".to_string(), "16k".to_string(),    // Phone quality Opus (still very clear)
             ]);
         }
     }
