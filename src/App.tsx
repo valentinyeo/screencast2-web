@@ -234,7 +234,7 @@ export default function App() {
   const [openRouterKey, setOpenRouterKey] = useState('')
   const [ffmpegAvailable, setFfmpegAvailable] = useState(false)
   const [ffmpegRecording, setFfmpegRecording] = useState(false)
-  const [ffmpegOutputPath, setFfmpegOutputPath] = useState<string | null>(null)
+  const [, setFfmpegOutputPath] = useState<string | null>(null)
   const [uploadSecret, setUploadSecret] = useState('')
   const [selectedVideo, setSelectedVideo] = useState<VideoInfo | null>(null)
   const [editingFilename, setEditingFilename] = useState(false)
@@ -626,7 +626,6 @@ export default function App() {
 
       // Get file info
       const filename = outputPath.split('\\').pop() || outputPath.split('/').pop() || 'video'
-      const fileExtension = filename.endsWith('.mp4') ? 'mp4' : 'webm'
 
       // Create video info
       const timestamp = Date.now()
