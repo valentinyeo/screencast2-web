@@ -225,6 +225,22 @@ fn check_ffmpeg() -> bool {
         .unwrap_or(false)
 }
 
+// Install FFmpeg via winget
+#[tauri::command]
+async fn install_ffmpeg() -> Result<bool, String> {
+    let output = Command::new("winget")
+        .args(["install", "Gyan.FFmpeg", "-e", "--accept-source-agreements", "--accept-package-agreements"])
+        .output()
+        .map_err(|e| format!("Failed to run winget: {}", e))?;
+
+    if output.status.success() {
+        Ok(true)
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        Err(format!("Installation failed: {}", stderr))
+    }
+}
+
 // Start FFmpeg screen recording (full screen, no picker)
 #[tauri::command]
 fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String) -> Result<String, String> {
@@ -419,6 +435,7 @@ pub fn run() {
             write_log,
             get_log_path_cmd,
             check_ffmpeg,
+            install_ffmpeg,
             start_ffmpeg_recording,
             stop_ffmpeg_recording,
             is_ffmpeg_recording

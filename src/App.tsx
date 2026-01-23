@@ -28,6 +28,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.24',
+    date: '2026-01-23',
+    changes: [
+      { type: 'added', text: 'FFmpeg status and one-click install in Settings' },
+      { type: 'fixed', text: 'Ctrl+Alt+R now works correctly (was using stale FFmpeg detection)' },
+    ]
+  },
+  {
     version: '0.1.23',
     date: '2026-01-23',
     changes: [
@@ -241,6 +249,7 @@ export default function App() {
   const [apiKey, setApiKey] = useState('')
   const [openRouterKey, setOpenRouterKey] = useState('')
   const [ffmpegAvailable, setFfmpegAvailable] = useState(false)
+  const [ffmpegInstalling, setFfmpegInstalling] = useState(false)
   const [ffmpegRecording, setFfmpegRecording] = useState(false)
   const [, setFfmpegOutputPath] = useState<string | null>(null)
   const [uploadSecret, setUploadSecret] = useState('')
@@ -285,6 +294,27 @@ export default function App() {
       addLog(`FFmpeg available: ${available}`)
     }).catch(() => setFfmpegAvailable(false))
   }, [])
+
+  // Install FFmpeg via winget
+  const installFfmpeg = async () => {
+    setFfmpegInstalling(true)
+    addLog('Installing FFmpeg via winget...')
+    try {
+      await invoke('install_ffmpeg')
+      addLog('FFmpeg installed successfully!')
+      // Re-check availability
+      const available = await invoke<boolean>('check_ffmpeg')
+      setFfmpegAvailable(available)
+      if (available) {
+        alert('FFmpeg installed successfully! Ctrl+Alt+R will now record instantly without the picker.')
+      }
+    } catch (e) {
+      addLog(`FFmpeg installation failed: ${e}`)
+      alert(`Installation failed: ${e}\n\nYou can install manually: winget install Gyan.FFmpeg`)
+    } finally {
+      setFfmpegInstalling(false)
+    }
+  }
 
   // Load videos from localStorage
   useEffect(() => {
@@ -355,7 +385,7 @@ export default function App() {
       }
     })
     return () => { unlisten.then(fn => fn()) }
-  }, [state, ffmpegRecording])
+  }, [state, ffmpegRecording, startQuickRecord, stopQuickRecord])
 
   // Listen for open-settings event from tray
   useEffect(() => {
@@ -1467,6 +1497,40 @@ export default function App() {
                   </div>
                   <div style={styles.settingValue}>Ctrl+Shift+R</div>
                 </div>
+              </div>
+
+              <div style={styles.settingGroup}>
+                <h3 style={styles.groupTitle}>Quick Recording (FFmpeg)</h3>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>FFmpeg Status</div>
+                    <div style={styles.settingDesc}>
+                      {ffmpegAvailable
+                        ? 'Installed - Ctrl+Alt+R records instantly without picker'
+                        : 'Not installed - Required for instant recording'}
+                    </div>
+                  </div>
+                  {ffmpegAvailable ? (
+                    <span style={{...styles.settingValue, color: '#4ade80'}}>✓ Installed</span>
+                  ) : (
+                    <button
+                      style={{...styles.browseButton, opacity: ffmpegInstalling ? 0.5 : 1}}
+                      onClick={installFfmpeg}
+                      disabled={ffmpegInstalling}
+                    >
+                      {ffmpegInstalling ? 'Installing...' : 'Install FFmpeg'}
+                    </button>
+                  )}
+                </div>
+                {ffmpegAvailable && (
+                  <div style={styles.settingCard}>
+                    <div style={styles.settingInfo}>
+                      <div style={styles.settingTitle}>Quick Record Hotkey</div>
+                      <div style={styles.settingDesc}>Instant full-screen recording (no picker)</div>
+                    </div>
+                    <div style={styles.settingValue}>Ctrl+Alt+R</div>
+                  </div>
+                )}
               </div>
 
               <div style={styles.settingGroup}>

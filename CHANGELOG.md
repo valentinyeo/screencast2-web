@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.24] - 2026-01-23
+
+### Added
+- **FFmpeg installer** - One-click install from Settings for instant recording
+
+### Fixed
+- **Ctrl+Alt+R hotkey** - Now works correctly (was using stale FFmpeg detection)
+
 ## [0.1.23] - 2026-01-23
 
 ### Fixed
