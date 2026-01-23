@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Version Management
 
-**Current Version:** 0.1.25
+**Current Version:** 0.1.33
 
 **CRITICAL: Bump version before EVERY push!**
 
@@ -30,7 +30,7 @@ git add . && git commit -m "v0.1.X: description" && git push
 gh run watch
 ```
 
-After successful build, run `/swap` to install the new version.
+**CRITICAL: After successful build, ALWAYS run `/swap` to install the new version.** The user needs the new exe available immediately - never skip this step.
 
 Do NOT suggest `cargo build` or `cargo check` - Rust is not installed locally.
 
@@ -64,7 +64,7 @@ src/
   main.tsx          # React entry point
 
 src-tauri/
-  src/lib.rs        # Rust backend: tray menu, hotkeys, file operations, commands
+  src/lib.rs        # Rust backend: tray menu, hotkeys, file operations, FFmpeg recording
   tauri.conf.json   # App config, window settings, NSIS installer
   capabilities/     # Plugin permissions (fs, shell, dialog, shortcuts)
   Cargo.toml        # Rust dependencies
@@ -83,12 +83,16 @@ pages/              # Cloudflare Pages for video sharing
 - **Events** emitted from Rust with `app.emit("event-name", payload)`
 - Listened in React with `listen('event-name', callback)`
 
-### Recording Flow
+### Two Recording Modes
 
-1. `getDisplayMedia()` captures screen + optional mic audio
-2. `MediaRecorder` encodes to WebM (AV1/VP9) or MP4 (H.264)
-3. On stop: blob saved via download, metadata stored in localStorage
-4. Optional: FFmpeg remux for seeking support (if installed)
+1. **Browser-based** (Ctrl+Shift+R): Uses `getDisplayMedia()` + `MediaRecorder` in React
+   - Supports pause/resume, screen picker, mic audio
+   - Encodes to WebM (AV1/VP9) or MP4 (H.264)
+
+2. **FFmpeg-based** (Ctrl+Alt+R): Rust spawns FFmpeg process with gdigrab
+   - Instant full-screen capture, no picker dialog
+   - Smaller files using CRF encoding (H.264 CRF 28, VP9 CRF 35)
+   - No pause support, no audio capture currently
 
 ### Video Sharing (Cloudflare R2)
 
@@ -96,16 +100,18 @@ pages/              # Cloudflare Pages for video sharing
 - Shared at `screencast2.pages.dev/{id}`
 - Metadata (transcript, summary) stored as `{id}.json`
 
-## Key Commands (Rust → React)
+## Key Commands (Rust)
 
 | Command | Purpose |
 |---------|---------|
-| `set_recording_state` | Sync recording state to tray |
-| `open_folder` | Explorer with file selected |
-| `open_file` | Open video in default player |
-| `read_file_bytes` | Read file for upload/transcription |
-| `delete_file` | Remove video from disk |
-| `fix_video_seeking` | FFmpeg remux for VLC compatibility |
+| `set_recording_state` | Sync recording state to tray menu |
+| `start_ffmpeg_recording` | Start FFmpeg screen capture |
+| `stop_ffmpeg_recording` | Stop FFmpeg and return output path |
+| `check_ffmpeg` / `install_ffmpeg` | FFmpeg detection and winget install |
+| `open_folder` / `open_file` | Explorer/default player operations |
+| `read_file_bytes` / `delete_file` | File I/O for uploads |
+| `copy_file_to_clipboard` | Windows clipboard (CF_HDROP) for pasting |
+| `fix_video_seeking` | FFmpeg remux to add Cues metadata |
 
 ## State Management
 
@@ -114,8 +120,13 @@ pages/              # Cloudflare Pages for video sharing
 - Settings: localStorage (`sc2-codec`, `sc2-bitrate`, `sc2-savelocation`, etc.)
 - API keys: localStorage (`sc2-apikey`, `sc2-openrouter`, `sc2-upload-secret`)
 
+## Global Hotkeys
+
+- **Ctrl+Shift+R**: Toggle browser-based recording (with screen picker)
+- **Ctrl+Alt+R**: Quick full-screen FFmpeg recording (no picker)
+
 ## Known Limitations
 
-- WebM files from MediaRecorder lack seeking metadata (Cues)
-- VLC can't seek without FFmpeg post-processing
+- WebM files from MediaRecorder lack seeking metadata (Cues) - FFmpeg remux fixes this
+- FFmpeg recording captures microphone audio only (no system audio without virtual audio cable)
 - MP4 codec support varies by browser (Chromium-based only)

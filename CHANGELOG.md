@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.33] - 2026-01-23
+
+### Added
+- **Microphone audio capture** - FFmpeg recordings now capture microphone audio automatically (if available)
+- **Pause/Resume for FFmpeg** - Can now pause and resume FFmpeg recordings using process suspension
+
 ## [0.1.25] - 2026-01-23
 
 ### Fixed

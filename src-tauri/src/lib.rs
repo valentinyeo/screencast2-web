@@ -23,6 +23,7 @@ static LOCK_FILE: std::sync::OnceLock<std::sync::Mutex<Option<std::fs::File>>> =
 // Store FFmpeg process for quick recording
 static FFMPEG_PROCESS: std::sync::OnceLock<Mutex<Option<Child>>> = std::sync::OnceLock::new();
 static FFMPEG_OUTPUT_PATH: std::sync::OnceLock<Mutex<Option<String>>> = std::sync::OnceLock::new();
+static FFMPEG_PAUSED: AtomicBool = AtomicBool::new(false);
 
 fn get_log_path() -> PathBuf {
     // Use local app data folder for logs
@@ -439,6 +440,51 @@ fn get_primary_monitor_bounds() -> (i32, i32, u32, u32) {
     }
 }
 
+// Get default audio device for FFmpeg dshow capture
+#[cfg(target_os = "windows")]
+fn get_default_audio_device() -> Option<String> {
+    // Run FFmpeg to list dshow devices
+    let output = Command::new("ffmpeg")
+        .args(["-list_devices", "true", "-f", "dshow", "-i", "dummy"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .ok()?;
+
+    // FFmpeg outputs device list to stderr
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    // Parse for audio devices - look for lines like:
+    // [dshow @ ...] "Microphone (Device Name)" (audio)
+    let mut in_audio_section = false;
+    for line in stderr.lines() {
+        if line.contains("DirectShow audio devices") {
+            in_audio_section = true;
+            continue;
+        }
+        if in_audio_section && line.contains("(audio)") {
+            // Extract device name between quotes
+            if let Some(start) = line.find('"') {
+                if let Some(end) = line[start + 1..].find('"') {
+                    let device_name = &line[start + 1..start + 1 + end];
+                    // Skip virtual/loopback devices, prefer actual microphones
+                    if !device_name.to_lowercase().contains("stereo mix")
+                        && !device_name.to_lowercase().contains("what u hear")
+                    {
+                        return Some(device_name.to_string());
+                    }
+                }
+            }
+        }
+    }
+
+    None
+}
+
+#[cfg(not(target_os = "windows"))]
+fn get_default_audio_device() -> Option<String> {
+    None
+}
+
 // Start FFmpeg screen recording (full screen, no picker)
 #[tauri::command]
 fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String) -> Result<String, String> {
@@ -477,9 +523,16 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String) ->
         "-i".to_string(), "desktop".to_string(),  // Capture desktop at specified region
     ];
 
-    // Add audio capture (Windows audio loopback)
-    // Try to capture system audio via virtual audio cable or similar
-    // For now, we'll skip audio in FFmpeg mode (can be added later with dshow)
+    // Add audio capture via dshow (microphone)
+    let has_audio = if let Some(audio_device) = get_default_audio_device() {
+        args.extend([
+            "-f".to_string(), "dshow".to_string(),
+            "-i".to_string(), format!("audio={}", audio_device),
+        ]);
+        true
+    } else {
+        false
+    };
 
     // Video encoding - optimized for SMALL file sizes
     // CRF = quality (higher = smaller files), preset = compression effort (slower = smaller)
@@ -502,6 +555,14 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String) ->
         ]);
     }
 
+    // Add audio encoding if we have audio input
+    if has_audio {
+        args.extend([
+            "-c:a".to_string(), "aac".to_string(),
+            "-b:a".to_string(), "128k".to_string(),
+        ]);
+    }
+
     args.push(output_str.clone());
 
     // Start FFmpeg process (hidden window on Windows)
@@ -517,7 +578,8 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String) ->
     let child = cmd.spawn()
         .map_err(|e| format!("Failed to start FFmpeg: {}", e))?;
 
-    // Store process and output path
+    // Store process and output path, reset paused state
+    FFMPEG_PAUSED.store(false, Ordering::SeqCst);
     if let Some(mutex) = FFMPEG_PROCESS.get() {
         if let Ok(mut guard) = mutex.lock() {
             *guard = Some(child);
@@ -532,9 +594,90 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String) ->
     Ok(output_str)
 }
 
+// Pause FFmpeg recording using Windows NtSuspendProcess
+#[tauri::command]
+fn pause_ffmpeg_recording() -> Result<bool, String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::io::AsRawHandle;
+
+        #[link(name = "ntdll")]
+        extern "system" {
+            fn NtSuspendProcess(handle: *mut std::ffi::c_void) -> i32;
+        }
+
+        if let Some(mutex) = FFMPEG_PROCESS.get() {
+            if let Ok(guard) = mutex.lock() {
+                if let Some(ref child) = *guard {
+                    let handle = child.as_raw_handle();
+                    let result = unsafe { NtSuspendProcess(handle as *mut std::ffi::c_void) };
+                    if result == 0 {
+                        FFMPEG_PAUSED.store(true, Ordering::SeqCst);
+                        return Ok(true);
+                    } else {
+                        return Err(format!("NtSuspendProcess failed with code {}", result));
+                    }
+                }
+            }
+        }
+        Err("No FFmpeg process to pause".to_string())
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err("Pause only supported on Windows".to_string())
+    }
+}
+
+// Resume FFmpeg recording using Windows NtResumeProcess
+#[tauri::command]
+fn resume_ffmpeg_recording() -> Result<bool, String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::io::AsRawHandle;
+
+        #[link(name = "ntdll")]
+        extern "system" {
+            fn NtResumeProcess(handle: *mut std::ffi::c_void) -> i32;
+        }
+
+        if let Some(mutex) = FFMPEG_PROCESS.get() {
+            if let Ok(guard) = mutex.lock() {
+                if let Some(ref child) = *guard {
+                    let handle = child.as_raw_handle();
+                    let result = unsafe { NtResumeProcess(handle as *mut std::ffi::c_void) };
+                    if result == 0 {
+                        FFMPEG_PAUSED.store(false, Ordering::SeqCst);
+                        return Ok(true);
+                    } else {
+                        return Err(format!("NtResumeProcess failed with code {}", result));
+                    }
+                }
+            }
+        }
+        Err("No FFmpeg process to resume".to_string())
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err("Resume only supported on Windows".to_string())
+    }
+}
+
+// Check if FFmpeg recording is paused
+#[tauri::command]
+fn is_ffmpeg_paused() -> bool {
+    FFMPEG_PAUSED.load(Ordering::SeqCst)
+}
+
 // Stop FFmpeg recording
 #[tauri::command]
 fn stop_ffmpeg_recording() -> Result<String, String> {
+    // If paused, resume first so FFmpeg can process the stop command
+    if FFMPEG_PAUSED.load(Ordering::SeqCst) {
+        let _ = resume_ffmpeg_recording();
+    }
+
     let output_path = if let Some(mutex) = FFMPEG_OUTPUT_PATH.get() {
         if let Ok(mut guard) = mutex.lock() {
             guard.take()
@@ -557,6 +700,9 @@ fn stop_ffmpeg_recording() -> Result<String, String> {
             }
         }
     }
+
+    // Reset paused state
+    FFMPEG_PAUSED.store(false, Ordering::SeqCst);
 
     output_path.ok_or_else(|| "No recording in progress".to_string())
 }
@@ -651,7 +797,10 @@ pub fn run() {
             install_ffmpeg,
             start_ffmpeg_recording,
             stop_ffmpeg_recording,
-            is_ffmpeg_recording
+            pause_ffmpeg_recording,
+            resume_ffmpeg_recording,
+            is_ffmpeg_recording,
+            is_ffmpeg_paused
         ])
         .setup(|app| {
             let handle = app.handle().clone();

@@ -30,6 +30,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.33',
+    date: '2026-01-23',
+    changes: [
+      { type: 'added', text: 'Microphone audio capture for FFmpeg recordings (auto-detected)' },
+      { type: 'added', text: 'Pause/Resume support for FFmpeg recordings (uses process suspension)' },
+    ]
+  },
+  {
     version: '0.1.32',
     date: '2026-01-23',
     changes: [
@@ -658,9 +666,23 @@ export default function App() {
   // Alias for backward compatibility
   const stop = stopRecording
 
-  // Pause recording (browser-based only)
-  const pauseRecording = useCallback(() => {
-    if (recorder.current && recorder.current.state === 'recording') {
+  // Pause recording (works for both browser-based and FFmpeg)
+  const pauseRecording = useCallback(async () => {
+    if (ffmpegRecording) {
+      // Pause FFmpeg recording using process suspension
+      try {
+        await invoke('pause_ffmpeg_recording')
+        // Pause timer
+        if (timer.current) {
+          clearInterval(timer.current)
+          timer.current = null
+        }
+        setState('paused')
+        addLog('FFmpeg recording paused')
+      } catch (e) {
+        addLog(`Failed to pause FFmpeg: ${e}`)
+      }
+    } else if (recorder.current && recorder.current.state === 'recording') {
       recorder.current.pause()
       // Pause timer
       if (timer.current) {
@@ -670,18 +692,29 @@ export default function App() {
       setState('paused')
       addLog('Recording paused')
     }
-  }, [])
+  }, [ffmpegRecording])
 
-  // Resume recording (browser-based only)
-  const resumeRecording = useCallback(() => {
-    if (recorder.current && recorder.current.state === 'paused') {
+  // Resume recording (works for both browser-based and FFmpeg)
+  const resumeRecording = useCallback(async () => {
+    if (ffmpegRecording) {
+      // Resume FFmpeg recording
+      try {
+        await invoke('resume_ffmpeg_recording')
+        // Resume timer
+        timer.current = window.setInterval(() => setSeconds(s => s + 1), 1000)
+        setState('recording')
+        addLog('FFmpeg recording resumed')
+      } catch (e) {
+        addLog(`Failed to resume FFmpeg: ${e}`)
+      }
+    } else if (recorder.current && recorder.current.state === 'paused') {
       recorder.current.resume()
       // Resume timer
       timer.current = window.setInterval(() => setSeconds(s => s + 1), 1000)
       setState('recording')
       addLog('Recording resumed')
     }
-  }, [])
+  }, [ffmpegRecording])
 
   // Quick record using FFmpeg (full-screen, no picker)
   const startQuickRecord = useCallback(async () => {
@@ -967,13 +1000,11 @@ export default function App() {
   // Listen for pause-recording event from tray (toggle pause/resume)
   useEffect(() => {
     const unlisten = listen('pause-recording', () => {
-      // Only works for browser recording, not FFmpeg
-      if (!ffmpegRecording) {
-        if (state === 'recording') {
-          pauseRecording()
-        } else if (state === 'paused') {
-          resumeRecording()
-        }
+      // Works for both browser and FFmpeg recordings
+      if (state === 'recording' || ffmpegRecording) {
+        pauseRecording()
+      } else if (state === 'paused') {
+        resumeRecording()
       }
     })
     return () => { unlisten.then(fn => fn()) }
@@ -1981,25 +2012,23 @@ export default function App() {
               >
                 ⏹ Stop ({String(m).padStart(2,'0')}:{String(s).padStart(2,'0')})
               </button>
-              {/* Pause/Resume - only for browser recording, not FFmpeg */}
-              {!ffmpegRecording && (
-                state === 'paused' ? (
-                  <button
-                    onClick={resumeRecording}
-                    style={styles.secondaryButton}
-                    title="Resume recording"
-                  >
-                    ▶ Resume
-                  </button>
-                ) : (
-                  <button
-                    onClick={pauseRecording}
-                    style={styles.secondaryButton}
-                    title="Pause recording"
-                  >
-                    ⏸ Pause
-                  </button>
-                )
+              {/* Pause/Resume - works for both browser and FFmpeg recordings */}
+              {state === 'paused' ? (
+                <button
+                  onClick={resumeRecording}
+                  style={styles.secondaryButton}
+                  title="Resume recording"
+                >
+                  ▶ Resume
+                </button>
+              ) : (
+                <button
+                  onClick={pauseRecording}
+                  style={styles.secondaryButton}
+                  title="Pause recording"
+                >
+                  ⏸ Pause
+                </button>
               )}
               <button
                 onClick={ffmpegRecording ? restartQuickRecord : restartRecording}
