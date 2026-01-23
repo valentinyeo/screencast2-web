@@ -152,6 +152,7 @@ fn build_tray_menu(app: &AppHandle, recording: bool) -> tauri::Result<Menu<tauri
         true,
         None::<&str>,
     )?;
+    let pause_rec = MenuItem::with_id(app, "pause_recording", "⏸ Pause/Resume", recording, None::<&str>)?;
     let restart_rec = MenuItem::with_id(app, "restart_recording", "↻ Restart Recording", recording, None::<&str>)?;
     let cancel_rec = MenuItem::with_id(app, "cancel_recording", "✕ Cancel Recording", recording, None::<&str>)?;
 
@@ -167,6 +168,7 @@ fn build_tray_menu(app: &AppHandle, recording: bool) -> tauri::Result<Menu<tauri
         &version_item,
         &sep,
         &toggle,
+        &pause_rec,
         &restart_rec,
         &cancel_rec,
         &sep2,
@@ -684,6 +686,10 @@ pub fn run() {
                         "toggle" => {
                             // Emit event to frontend to toggle recording
                             let _ = app.emit("toggle-recording", ());
+                        }
+                        "pause_recording" => {
+                            // Emit event to frontend to toggle pause/resume
+                            let _ = app.emit("pause-recording", ());
                         }
                         "restart_recording" => {
                             // Emit event to frontend to restart recording
