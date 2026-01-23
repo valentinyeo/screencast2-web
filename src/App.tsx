@@ -28,6 +28,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.26',
+    date: '2026-01-23',
+    changes: [
+      { type: 'fixed', text: 'FFmpeg now captures primary monitor only (not all screens)' },
+      { type: 'changed', text: 'Combined main view with videos list for simpler UI' },
+    ]
+  },
+  {
     version: '0.1.25',
     date: '2026-01-23',
     changes: [
@@ -1687,63 +1695,97 @@ export default function App() {
     )
   }
 
-  // Main recording view
+  // Main view with recording controls and videos list
   return (
-    <div style={styles.mainView}>
-      <h1 style={styles.title}>Screencast 2</h1>
-
-      {state === 'recording' || ffmpegRecording ? (
-        <>
-          <div style={styles.timer}>
-            {String(m).padStart(2,'0')}:{String(s).padStart(2,'0')}
-          </div>
-          <div style={styles.recordingLabel}>
-            {ffmpegRecording ? 'Full Screen' : 'Screen Capture'}
-          </div>
-          <div style={styles.recordingButtons}>
-            <button
-              onClick={ffmpegRecording ? stopQuickRecord : stop}
-              style={styles.stopButton}
-            >
-              Stop
-            </button>
-            <button
-              onClick={ffmpegRecording ? restartQuickRecord : restartRecording}
-              style={styles.restartButton}
-              title="Discard and start over"
-            >
-              ↻ Restart
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <button
-            onClick={ffmpegAvailable ? startQuickRecord : start}
-            style={styles.recordButton}
-          >
-            Record
-          </button>
-          <p style={styles.hint}>
-            {ffmpegAvailable
-              ? 'Press Ctrl+Alt+R for instant full-screen recording'
-              : 'Press Ctrl+Shift+R or click to start'}
-          </p>
-          {ffmpegAvailable && (
-            <button onClick={start} style={styles.pickScreenButton}>
-              Pick Screen
-            </button>
+    <div style={styles.mainContainer}>
+      {/* Top bar with recording controls */}
+      <div style={styles.topBar}>
+        <div style={styles.controlsLeft}>
+          {state === 'recording' || ffmpegRecording ? (
+            <>
+              <button
+                onClick={ffmpegRecording ? stopQuickRecord : stop}
+                style={styles.stopButtonSmall}
+              >
+                ⏹ Stop ({String(m).padStart(2,'0')}:{String(s).padStart(2,'0')})
+              </button>
+              <button
+                onClick={ffmpegRecording ? restartQuickRecord : restartRecording}
+                style={styles.secondaryButton}
+                title="Discard and start over"
+              >
+                ↻ Restart
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                onClick={ffmpegAvailable ? startQuickRecord : start}
+                style={styles.recordButtonSmall}
+              >
+                ● Record
+              </button>
+              {ffmpegAvailable && (
+                <button onClick={start} style={styles.secondaryButton}>
+                  Pick Screen
+                </button>
+              )}
+            </>
           )}
-        </>
-      )}
+        </div>
+        <div style={styles.controlsRight}>
+          <button style={styles.settingsButtonSmall} onClick={() => setView('settings')}>
+            ⚙️
+          </button>
+        </div>
+      </div>
 
-      <div style={styles.topButtons}>
-        <button style={styles.videosButton} onClick={() => setView('videos')}>
-          🎬 Videos {videos.length > 0 && <span style={styles.badge}>{videos.length}</span>}
-        </button>
-        <button style={styles.settingsButton} onClick={() => setView('settings')}>
-          ⚙️ Settings
-        </button>
+      {/* Videos list */}
+      <div style={styles.videosContainer}>
+        {videos.length === 0 ? (
+          <div style={styles.emptyStateMain}>
+            <div style={styles.emptyText}>No recordings yet</div>
+            <div style={styles.emptyHint}>
+              {ffmpegAvailable
+                ? 'Press Ctrl+Alt+R or click Record to start'
+                : 'Press Ctrl+Shift+R or click Record to start'}
+            </div>
+          </div>
+        ) : (
+          <div style={styles.videoListMain}>
+            {videos.map(video => (
+              <div
+                key={video.id}
+                style={styles.videoCardMain}
+                onClick={() => setSelectedVideo(video)}
+              >
+                <div style={styles.videoThumbnailMain}>
+                  <span style={styles.videoPlayIcon}>▶</span>
+                  <span style={styles.videoDuration}>{formatDuration(video.duration)}</span>
+                </div>
+                <div style={styles.videoInfoMain}>
+                  <div style={styles.videoNameMain}>{video.customName || video.filename}</div>
+                  <div style={styles.videoMetaMain}>
+                    {formatDate(video.date)} • {formatSize(video.size)}
+                    {video.transcript && ' • Transcribed'}
+                  </div>
+                </div>
+                <div style={styles.videoActionsMain}>
+                  {video.cloudflareUrl && (
+                    <span style={styles.cloudflaredBadge} title="Shared to Cloudflare">☁</span>
+                  )}
+                  <button
+                    style={styles.videoDeleteMain}
+                    onClick={(e) => { e.stopPropagation(); deleteVideo(video, false); }}
+                    title="Remove from list"
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div style={styles.versionFooter}>v{version}</div>
@@ -1752,7 +1794,140 @@ export default function App() {
 }
 
 const styles: { [key: string]: React.CSSProperties } = {
-  // Main view
+  // New combined main view
+  mainContainer: {
+    display: 'flex',
+    flexDirection: 'column',
+    height: '100vh',
+    background: '#1a1a2e',
+    color: '#eee',
+    fontFamily: '"Segoe UI Variable", "Segoe UI", system-ui, sans-serif',
+  },
+  topBar: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: '12px 16px',
+    borderBottom: '1px solid #333',
+    background: '#1a1a2e',
+  },
+  controlsLeft: {
+    display: 'flex',
+    gap: 8,
+    alignItems: 'center',
+  },
+  controlsRight: {
+    display: 'flex',
+    gap: 8,
+  },
+  recordButtonSmall: {
+    background: '#e94560',
+    color: '#fff',
+    border: 'none',
+    borderRadius: 6,
+    padding: '8px 16px',
+    fontSize: 14,
+    fontWeight: 600,
+    cursor: 'pointer',
+  },
+  stopButtonSmall: {
+    background: '#333',
+    color: '#e94560',
+    border: '1px solid #e94560',
+    borderRadius: 6,
+    padding: '8px 16px',
+    fontSize: 14,
+    fontWeight: 600,
+    cursor: 'pointer',
+    fontFamily: 'monospace',
+  },
+  secondaryButton: {
+    background: 'transparent',
+    color: '#888',
+    border: '1px solid #444',
+    borderRadius: 6,
+    padding: '8px 16px',
+    fontSize: 13,
+    cursor: 'pointer',
+  },
+  settingsButtonSmall: {
+    background: 'transparent',
+    border: '1px solid #444',
+    color: '#888',
+    padding: '8px 12px',
+    borderRadius: 6,
+    cursor: 'pointer',
+    fontSize: 14,
+  },
+  videosContainer: {
+    flex: 1,
+    overflowY: 'auto' as const,
+    padding: '16px',
+  },
+  emptyStateMain: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: '100%',
+    color: '#666',
+  },
+  videoListMain: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 8,
+  },
+  videoCardMain: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 12,
+    padding: '12px',
+    background: '#252535',
+    borderRadius: 8,
+    cursor: 'pointer',
+  },
+  videoThumbnailMain: {
+    width: 80,
+    height: 45,
+    background: '#333',
+    borderRadius: 4,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    flexShrink: 0,
+  },
+  videoInfoMain: {
+    flex: 1,
+    minWidth: 0,
+  },
+  videoNameMain: {
+    fontSize: 14,
+    fontWeight: 500,
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  },
+  videoMetaMain: {
+    fontSize: 12,
+    color: '#888',
+    marginTop: 4,
+  },
+  videoActionsMain: {
+    display: 'flex',
+    gap: 8,
+    alignItems: 'center',
+  },
+  videoDeleteMain: {
+    background: 'transparent',
+    border: 'none',
+    color: '#666',
+    fontSize: 18,
+    cursor: 'pointer',
+    padding: '4px 8px',
+  },
+
+  // Old main view (keeping for reference, can be removed later)
   mainView: {
     display: 'flex',
     flexDirection: 'column',

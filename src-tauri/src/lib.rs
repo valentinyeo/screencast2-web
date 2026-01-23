@@ -241,6 +241,61 @@ async fn install_ffmpeg() -> Result<bool, String> {
     }
 }
 
+// Get primary monitor position and dimensions
+fn get_primary_monitor_bounds() -> (i32, i32, u32, u32) {
+    // Returns (x, y, width, height) of the primary monitor
+    #[cfg(target_os = "windows")]
+    {
+        use std::mem::zeroed;
+
+        #[repr(C)]
+        struct RECT {
+            left: i32,
+            top: i32,
+            right: i32,
+            bottom: i32,
+        }
+
+        #[repr(C)]
+        struct MONITORINFO {
+            cbSize: u32,
+            rcMonitor: RECT,
+            rcWork: RECT,
+            dwFlags: u32,
+        }
+
+        #[link(name = "user32")]
+        extern "system" {
+            fn MonitorFromPoint(pt_x: i32, pt_y: i32, dwFlags: u32) -> *mut std::ffi::c_void;
+            fn GetMonitorInfoW(hMonitor: *mut std::ffi::c_void, lpmi: *mut MONITORINFO) -> i32;
+        }
+
+        const MONITOR_DEFAULTTOPRIMARY: u32 = 1;
+
+        unsafe {
+            // Get handle to primary monitor
+            let hmonitor = MonitorFromPoint(0, 0, MONITOR_DEFAULTTOPRIMARY);
+
+            let mut mi: MONITORINFO = zeroed();
+            mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+
+            if GetMonitorInfoW(hmonitor, &mut mi) != 0 {
+                let x = mi.rcMonitor.left;
+                let y = mi.rcMonitor.top;
+                let width = (mi.rcMonitor.right - mi.rcMonitor.left) as u32;
+                let height = (mi.rcMonitor.bottom - mi.rcMonitor.top) as u32;
+                (x, y, width, height)
+            } else {
+                (0, 0, 1920, 1080) // Fallback
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        (0, 0, 1920, 1080) // Default fallback
+    }
+}
+
 // Start FFmpeg screen recording (full screen, no picker)
 #[tauri::command]
 fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String) -> Result<String, String> {
@@ -257,6 +312,9 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String) ->
         }
     }
 
+    // Get primary monitor bounds (position + size)
+    let (x, y, width, height) = get_primary_monitor_bounds();
+
     // Generate output filename
     let timestamp = chrono::Local::now().format("%s").to_string();
     let extension = if codec == "mp4" { "mp4" } else { "webm" };
@@ -265,12 +323,15 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String) ->
     let output_str = output_path.to_string_lossy().to_string();
 
     // Build FFmpeg command for Windows screen capture
-    // gdigrab captures the entire desktop
+    // gdigrab captures only the primary monitor using its actual position
     let mut args = vec![
         "-y".to_string(),                    // Overwrite output
         "-f".to_string(), "gdigrab".to_string(),  // Windows screen capture
         "-framerate".to_string(), "30".to_string(),
-        "-i".to_string(), "desktop".to_string(),  // Capture entire desktop
+        "-offset_x".to_string(), x.to_string(),
+        "-offset_y".to_string(), y.to_string(),
+        "-video_size".to_string(), format!("{}x{}", width, height),
+        "-i".to_string(), "desktop".to_string(),  // Capture desktop at specified region
     ];
 
     // Add audio capture (Windows audio loopback)
