@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.23] - 2026-01-23
+
+### Fixed
+- **Settings back button** - Can now return to main view from Settings
+
+### Changed
+- **Tray double-click** - Now opens main window instead of toggling recording
+
 ## [0.1.22] - 2026-01-23
 
 ### Added

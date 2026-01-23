@@ -436,9 +436,12 @@ pub fn run() {
                 .menu(&menu)
                 .tooltip("Screencast 2")
                 .on_tray_icon_event(move |_tray, event| {
-                    // Double-click on tray icon toggles recording
+                    // Double-click on tray icon shows main window
                     if let TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } = event {
-                        let _ = handle_for_tray.emit("toggle-recording", ());
+                        if let Some(w) = handle_for_tray.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
                     }
                 })
                 .on_menu_event(move |app, event| {

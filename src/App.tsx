@@ -28,6 +28,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.23',
+    date: '2026-01-23',
+    changes: [
+      { type: 'fixed', text: 'Added back button to Settings view' },
+      { type: 'changed', text: 'Double-click tray icon now opens main window (instead of toggle recording)' },
+    ]
+  },
+  {
     version: '0.1.22',
     date: '2026-01-23',
     changes: [
@@ -1367,6 +1375,9 @@ export default function App() {
         {/* Sidebar */}
         <nav style={styles.sidebar}>
           <div style={styles.sidebarHeader}>
+            <button style={styles.sidebarBackButton} onClick={() => setView('main')}>
+              ← Back
+            </button>
             <h2 style={styles.sidebarTitle}>Settings</h2>
           </div>
           <div style={styles.sidebarMenu}>
@@ -1798,6 +1809,15 @@ const styles: { [key: string]: React.CSSProperties } = {
     padding: 8
   },
   sidebarHeader: { padding: '16px 12px 8px' },
+  sidebarBackButton: {
+    background: 'transparent',
+    border: 'none',
+    color: '#888',
+    fontSize: 13,
+    cursor: 'pointer',
+    padding: '4px 0',
+    marginBottom: 8
+  },
   sidebarTitle: { fontSize: 14, fontWeight: 600, color: '#fff' },
   sidebarMenu: { flex: 1 },
   sidebarItem: {
