@@ -30,6 +30,7 @@
       "identifier": "http:default",
       "allow": [
         { "url": "https://screencast2.pages.dev/*" },
+        { "url": "https://screencast2.com/*" },
         { "url": "https://api.openai.com/*" },
         { "url": "https://openrouter.ai/*" }
       ]

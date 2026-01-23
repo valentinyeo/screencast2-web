@@ -2,6 +2,17 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.43] - 2026-01-23
+
+### Added
+- **Recording sounds** - Chime when recording starts, different tone when it stops
+- **Copy link button** - Copy Cloudflare share URL from video list
+- **Tray click behavior** - Single click shows window, double click toggles recording
+- **Auto-copy URL** - Share URL copied to clipboard immediately after recording
+
+### Changed
+- **Use screencast2.com** - All URLs now use custom domain instead of pages.dev
+
 ## [0.1.42] - 2026-01-23
 
 ### Fixed

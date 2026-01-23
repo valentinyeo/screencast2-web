@@ -866,12 +866,19 @@ pub fn run() {
                 .menu(&menu)
                 .tooltip("Screencast 2")
                 .on_tray_icon_event(move |_tray, event| {
-                    // Double-click on tray icon shows main window
-                    if let TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } = event {
-                        if let Some(w) = handle_for_tray.get_webview_window("main") {
-                            let _ = w.show();
-                            let _ = w.set_focus();
+                    match event {
+                        // Single click on tray icon shows and focuses main window
+                        TrayIconEvent::Click { button: MouseButton::Left, .. } => {
+                            if let Some(w) = handle_for_tray.get_webview_window("main") {
+                                let _ = w.show();
+                                let _ = w.set_focus();
+                            }
                         }
+                        // Double-click toggles FFmpeg recording
+                        TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } => {
+                            let _ = handle_for_tray.emit("quick-record", ());
+                        }
+                        _ => {}
                     }
                 })
                 .on_menu_event(move |app, event| {

@@ -23,7 +23,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`,
-        'HTTP-Referer': 'https://screencast2.pages.dev',
+        'HTTP-Referer': 'https://screencast2.com',
         'X-Title': 'Screencast 2'
       },
       body: JSON.stringify({

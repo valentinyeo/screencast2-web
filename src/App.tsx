@@ -7,7 +7,7 @@ import { open } from '@tauri-apps/plugin-dialog'
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
 
 // Generate short unique ID (5 chars = 916M possibilities)
-const generateShortId = (): string => {
+function generateShortId(): string {
   const chars = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
   let id = ''
   const array = new Uint8Array(5)
@@ -16,6 +16,45 @@ const generateShortId = (): string => {
     id += chars[array[i] % 62]
   }
   return id
+}
+
+// Audio feedback for recording start/stop
+function playSound(type: 'start' | 'stop'): void {
+  try {
+    const ctx = new AudioContext()
+    const gainNode = ctx.createGain()
+    gainNode.connect(ctx.destination)
+    gainNode.gain.value = 0.3
+
+    if (type === 'start') {
+      // Single pleasant high-pitched beep (800Hz, 150ms)
+      const osc = ctx.createOscillator()
+      osc.type = 'sine'
+      osc.frequency.value = 800
+      osc.connect(gainNode)
+      osc.start()
+      osc.stop(ctx.currentTime + 0.15)
+      osc.onended = () => ctx.close()
+    } else {
+      // Two-tone descending sound (600Hz then 400Hz, 100ms each)
+      const osc1 = ctx.createOscillator()
+      osc1.type = 'sine'
+      osc1.frequency.value = 600
+      osc1.connect(gainNode)
+      osc1.start()
+      osc1.stop(ctx.currentTime + 0.1)
+
+      const osc2 = ctx.createOscillator()
+      osc2.type = 'sine'
+      osc2.frequency.value = 400
+      osc2.connect(gainNode)
+      osc2.start(ctx.currentTime + 0.1)
+      osc2.stop(ctx.currentTime + 0.2)
+      osc2.onended = () => ctx.close()
+    }
+  } catch {
+    // Ignore audio errors - feedback is non-critical
+  }
 }
 
 type RecordingState = 'idle' | 'recording' | 'paused'
@@ -42,6 +81,17 @@ interface VideoInfo {
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.43',
+    date: '2026-01-23',
+    changes: [
+      { type: 'added', text: 'Recording sounds - chime on start, tone on stop' },
+      { type: 'added', text: 'Copy link button - copy share URL from video list' },
+      { type: 'added', text: 'Tray click - single shows window, double toggles recording' },
+      { type: 'added', text: 'Auto-copy URL - share link copied immediately after recording' },
+      { type: 'changed', text: 'All URLs now use screencast2.com domain' },
+    ]
+  },
   {
     version: '0.1.42',
     date: '2026-01-23',
@@ -703,6 +753,7 @@ export default function App() {
       setSeconds(0)
       recordingStartTime.current = Date.now()
       addLog('Recording started')
+      playSound('start')
       invoke('set_recording_state', { recording: true }).catch(() => {})
       timer.current = window.setInterval(() => setSeconds(s => s + 1), 1000)
     } catch (e) {
@@ -718,6 +769,7 @@ export default function App() {
 
   const stopRecording = useCallback(() => {
     addLog('Stopping recording...')
+    playSound('stop')
 
     // Clear timer immediately
     if (timer.current) {
@@ -834,6 +886,7 @@ export default function App() {
       recordingStartTime.current = Date.now()
       timer.current = window.setInterval(() => setSeconds(s => s + 1), 1000)
       addLog(`FFmpeg recording started: ${outputPath}`)
+      playSound('start')
       invoke('set_recording_state', { recording: true }).catch(() => {})
 
     } catch (e) {
@@ -845,6 +898,16 @@ export default function App() {
 
   const stopQuickRecord = useCallback(async () => {
     addLog('Stopping quick record...')
+    playSound('stop')
+
+    // Generate ID immediately and copy share URL to clipboard
+    const videoId = generateShortId()
+    const shareUrl = `https://screencast2.com/${videoId}`
+    navigator.clipboard.writeText(shareUrl).then(() => {
+      addLog(`Share URL copied to clipboard: ${shareUrl}`)
+    }).catch(() => {
+      addLog('Failed to copy share URL to clipboard')
+    })
 
     // Clear timer
     if (timer.current) {
@@ -878,9 +941,9 @@ export default function App() {
       const currentCodec = localStorage.getItem('sc2-codec') || 'vp9'
       const currentBitrate = localStorage.getItem('sc2-bitrate') || '2000000'
 
-      // Create video info with actual size and encoding info
+      // Create video info with pre-generated ID (already copied to clipboard)
       const videoInfo: VideoInfo = {
-        id: generateShortId(),
+        id: videoId,
         filename,
         path: outputPath,
         date: new Date().toISOString(),
@@ -1205,7 +1268,7 @@ export default function App() {
       formData.append('id', videoId)
 
       // Upload to R2 via Pages function
-      const apiUrl = 'https://screencast2.pages.dev/api/upload'
+      const apiUrl = 'https://screencast2.com/api/upload'
       addLog(`Uploading to: ${apiUrl}`)
 
       const uploadResponse = await tauriFetch(apiUrl, {
@@ -1391,7 +1454,7 @@ export default function App() {
             uploadFormData.append('metadata', metadata)
             uploadFormData.append('id', updatedVideoInfo.id)
 
-            const apiUrl = 'https://screencast2.pages.dev/api/upload'
+            const apiUrl = 'https://screencast2.com/api/upload'
             const uploadResponse = await tauriFetch(apiUrl, {
               method: 'POST',
               headers: {
@@ -1820,6 +1883,23 @@ export default function App() {
                     >
                       📋
                     </button>
+                    {video.cloudflareUrl && (
+                      <button
+                        style={styles.actionIconButton}
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          try {
+                            await navigator.clipboard.writeText(video.cloudflareUrl!);
+                            addLog('Link copied to clipboard!');
+                          } catch (err) {
+                            addLog(`Failed to copy link: ${err}`);
+                          }
+                        }}
+                        title="Copy Link"
+                      >
+                        🔗
+                      </button>
+                    )}
                     <button
                       style={{...styles.actionIconButton, ...(uploading ? styles.actionIconButtonDisabled : {})}}
                       onClick={(e) => { e.stopPropagation(); uploadToCloudflare(video); }}
@@ -2046,7 +2126,7 @@ export default function App() {
                 <div style={styles.settingCard}>
                   <div style={styles.settingInfo}>
                     <div style={styles.settingTitle}>Upload Secret</div>
-                    <div style={styles.settingDesc}>For sharing videos to screencast2.pages.dev</div>
+                    <div style={styles.settingDesc}>For sharing videos to screencast2.com</div>
                   </div>
                   <input
                     type="password"
@@ -2251,6 +2331,23 @@ export default function App() {
                   >
                     📋
                   </button>
+                  {video.cloudflareUrl && (
+                    <button
+                      style={styles.actionIconButton}
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        try {
+                          await navigator.clipboard.writeText(video.cloudflareUrl!);
+                          addLog('Link copied to clipboard!');
+                        } catch (err) {
+                          addLog(`Failed to copy link: ${err}`);
+                        }
+                      }}
+                      title="Copy Link"
+                    >
+                      🔗
+                    </button>
+                  )}
                   <button
                     style={{...styles.actionIconButton, ...(uploading ? styles.actionIconButtonDisabled : {})}}
                     onClick={(e) => { e.stopPropagation(); uploadToCloudflare(video); }}
