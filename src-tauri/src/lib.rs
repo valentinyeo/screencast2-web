@@ -555,17 +555,18 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String) ->
 
     // Add audio encoding if we have audio input
     // Must use correct codec for container: AAC for MP4, Opus for WebM
+    // Using lowest reasonable bitrates - file size priority over quality
     if has_audio {
         if codec == "mp4" {
             args.extend([
                 "-c:a".to_string(), "aac".to_string(),
-                "-b:a".to_string(), "96k".to_string(),    // 96k sufficient for voice
+                "-b:a".to_string(), "48k".to_string(),    // Minimum for intelligible AAC voice
             ]);
         } else {
-            // WebM requires Opus or Vorbis - Opus is better quality
+            // WebM requires Opus - excellent at very low bitrates
             args.extend([
                 "-c:a".to_string(), "libopus".to_string(),
-                "-b:a".to_string(), "64k".to_string(),    // 64k Opus is excellent for voice
+                "-b:a".to_string(), "24k".to_string(),    // 24k Opus still clear for voice
             ]);
         }
     }

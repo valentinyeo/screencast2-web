@@ -30,6 +30,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.38',
+    date: '2026-01-23',
+    changes: [
+      { type: 'changed', text: 'Minimum audio bitrate - Opus 24k, AAC 48k' },
+    ]
+  },
+  {
     version: '0.1.37',
     date: '2026-01-23',
     changes: [

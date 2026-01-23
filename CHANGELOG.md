@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.38] - 2026-01-23
+
+### Changed
+- **Minimum audio bitrate** - Opus 24kbps, AAC 48kbps (smallest intelligible for voice)
+
 ## [0.1.37] - 2026-01-23
 
 ### Changed
