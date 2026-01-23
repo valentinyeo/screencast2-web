@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.34] - 2026-01-23
+
+### Fixed
+- **Audio device detection** - Fixed microphone detection that was failing to find devices
+
+### Changed
+- **New app icon** - Screen with recording indicator design
+
 ## [0.1.33] - 2026-01-23
 
 ### Added

@@ -30,6 +30,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.34',
+    date: '2026-01-23',
+    changes: [
+      { type: 'fixed', text: 'Audio device detection now works correctly (finds microphones)' },
+      { type: 'changed', text: 'New app icon - screen with recording indicator' },
+    ]
+  },
+  {
     version: '0.1.33',
     date: '2026-01-23',
     changes: [

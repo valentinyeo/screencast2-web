@@ -454,21 +454,19 @@ fn get_default_audio_device() -> Option<String> {
     let stderr = String::from_utf8_lossy(&output.stderr);
 
     // Parse for audio devices - look for lines like:
-    // [dshow @ ...] "Microphone (Device Name)" (audio)
-    let mut in_audio_section = false;
+    // [dshow @ ...] "Microphone Name" (audio)
     for line in stderr.lines() {
-        if line.contains("DirectShow audio devices") {
-            in_audio_section = true;
-            continue;
-        }
-        if in_audio_section && line.contains("(audio)") {
+        // Look for lines containing (audio) marker
+        if line.contains("(audio)") {
             // Extract device name between quotes
             if let Some(start) = line.find('"') {
                 if let Some(end) = line[start + 1..].find('"') {
                     let device_name = &line[start + 1..start + 1 + end];
                     // Skip virtual/loopback devices, prefer actual microphones
-                    if !device_name.to_lowercase().contains("stereo mix")
-                        && !device_name.to_lowercase().contains("what u hear")
+                    let lower = device_name.to_lowercase();
+                    if !lower.contains("stereo mix")
+                        && !lower.contains("what u hear")
+                        && !lower.contains("virtual")
                     {
                         return Some(device_name.to_string());
                     }
