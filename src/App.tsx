@@ -23,10 +23,21 @@ interface VideoInfo {
   transcribing?: boolean
   cloudflareUrl?: string
   customName?: string
+  codec?: string
+  bitrate?: string
 }
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.27',
+    date: '2026-01-23',
+    changes: [
+      { type: 'fixed', text: 'FFmpeg console window now hidden during recording' },
+      { type: 'fixed', text: 'File sizes now show correctly for FFmpeg recordings' },
+      { type: 'added', text: 'Codec and bitrate info shown in video details' },
+    ]
+  },
   {
     version: '0.1.26',
     date: '2026-01-23',
@@ -668,7 +679,21 @@ export default function App() {
       // Get file info
       const filename = outputPath.split('\\').pop() || outputPath.split('/').pop() || 'video'
 
-      // Create video info
+      // Wait for file to be fully written, then get size
+      await new Promise(resolve => setTimeout(resolve, 500))
+      let fileSize = 0
+      try {
+        fileSize = await invoke<number>('get_file_size', { path: outputPath })
+        addLog(`File size: ${fileSize} bytes`)
+      } catch (e) {
+        addLog(`Could not get file size: ${e}`)
+      }
+
+      // Get current codec/bitrate settings
+      const currentCodec = localStorage.getItem('sc2-codec') || 'vp9'
+      const currentBitrate = localStorage.getItem('sc2-bitrate') || '2000000'
+
+      // Create video info with actual size and encoding info
       const timestamp = Date.now()
       const videoInfo: VideoInfo = {
         id: timestamp.toString(),
@@ -676,7 +701,9 @@ export default function App() {
         path: outputPath,
         date: new Date().toISOString(),
         duration: actualDuration,
-        size: 0 // We'll update this later
+        size: fileSize,
+        codec: currentCodec,
+        bitrate: currentBitrate
       }
 
       // Update videos list
@@ -687,7 +714,7 @@ export default function App() {
       // Open folder
       invoke('open_folder', { path: outputPath }).catch(() => {})
 
-      // Auto-transcribe
+      // Auto-transcribe after file is ready
       setTimeout(() => {
         autoProcessVideo(videoInfo)
       }, 1000)
@@ -1247,6 +1274,8 @@ export default function App() {
 
           <div style={styles.videoDetailMeta}>
             {formatDate(selectedVideo.date)} • {formatSize(selectedVideo.size)} • {formatDuration(selectedVideo.duration)}
+            {selectedVideo.codec && ` • ${selectedVideo.codec.toUpperCase()}`}
+            {selectedVideo.bitrate && ` @ ${Math.round(parseInt(selectedVideo.bitrate) / 1000)}kbps`}
           </div>
 
           {/* Cloudflare URL */}

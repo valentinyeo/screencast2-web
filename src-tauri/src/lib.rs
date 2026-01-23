@@ -3,6 +3,11 @@ use std::sync::Mutex;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
+
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{TrayIconBuilder, TrayIconEvent, MouseButton},
@@ -206,6 +211,13 @@ fn read_file_bytes(path: String) -> Result<Vec<u8>, String> {
 }
 
 #[tauri::command]
+fn get_file_size(path: String) -> Result<u64, String> {
+    std::fs::metadata(&path)
+        .map(|m| m.len())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn delete_file(path: String) -> Result<bool, String> {
     match std::fs::remove_file(&path) {
         Ok(_) => Ok(true),
@@ -358,13 +370,17 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String) ->
 
     args.push(output_str.clone());
 
-    // Start FFmpeg process
-    let child = Command::new("ffmpeg")
-        .args(&args)
+    // Start FFmpeg process (hidden window on Windows)
+    let mut cmd = Command::new("ffmpeg");
+    cmd.args(&args)
         .stdin(Stdio::piped())  // We'll send 'q' to stop
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
+        .stderr(Stdio::null());
+
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let child = cmd.spawn()
         .map_err(|e| format!("Failed to start FFmpeg: {}", e))?;
 
     // Store process and output path
@@ -491,6 +507,7 @@ pub fn run() {
             open_file,
             get_version,
             read_file_bytes,
+            get_file_size,
             delete_file,
             fix_video_seeking,
             write_log,
