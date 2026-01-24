@@ -97,6 +97,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.65',
+    date: '2026-01-24',
+    changes: [
+      { type: 'fixed', text: 'localStorage quota errors - strips keyframes before saving to avoid QuotaExceededError' },
+      { type: 'fixed', text: 'Upload quota error - fixed uploadToCloudflare to use helper function' },
+    ]
+  },
+  {
     version: '0.1.64',
     date: '2026-01-24',
     changes: [
@@ -1420,6 +1428,15 @@ export default function App() {
     return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   }
 
+  // Helper to save videos to localStorage without large data (keyframes) to avoid quota errors
+  const saveVideosToStorage = (videosToSave: VideoInfo[]) => {
+    const safeVideos = videosToSave.map(v => {
+      const { keyframes, extractingKeyframes, ...rest } = v
+      return rest
+    })
+    localStorage.setItem('sc2-videos', JSON.stringify(safeVideos))
+  }
+
   const openVideo = (video: VideoInfo) => {
     invoke('open_file', { path: video.path }).catch(() => {
       // Fallback: try opening folder
@@ -1533,7 +1550,7 @@ export default function App() {
         v.id === video.id ? { ...v, cloudflareUrl } : v
       )
       setVideos(updated)
-      localStorage.setItem('sc2-videos', JSON.stringify(updated))
+      saveVideosToStorage(updated)
 
       if (selectedVideo?.id === video.id) {
         setSelectedVideo({ ...selectedVideo, cloudflareUrl })

@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.65] - 2026-01-24
+
+### Fixed
+- **localStorage quota errors** - Created saveVideosToStorage() helper that strips keyframes before saving to avoid QuotaExceededError
+- **Upload quota error** - Fixed uploadToCloudflare to use helper function
+
 ## [0.1.64] - 2026-01-24
 
 ### Fixed
