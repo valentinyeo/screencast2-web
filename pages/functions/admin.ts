@@ -23,11 +23,29 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     ext: string;
   }> = [];
 
+  const screenshots: Array<{
+    id: string;
+    filename: string;
+    date: string;
+    size: number;
+  }> = [];
+
   let totalSize = 0;
   const seenIds = new Set<string>();
 
   for (const obj of listed.objects) {
     totalSize += obj.size;
+
+    // Check if this is a screenshot
+    if (obj.key.endsWith('.png')) {
+      screenshots.push({
+        id: obj.key,
+        filename: obj.key,
+        date: obj.uploaded.toISOString(),
+        size: obj.size
+      });
+      continue;
+    }
 
     // Extract ID from filename (e.g., "abc12.webm" -> "abc12")
     const match = obj.key.match(/^([^.]+)\.(webm|mp4|json)$/);
@@ -76,6 +94,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   // Sort by date (newest first)
   videos.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  screenshots.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
   const formatSize = (bytes: number) => {
     if (bytes < 1024) return bytes + ' B';
@@ -151,6 +170,36 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .empty { text-align: center; padding: 48px; color: #444; }
     .size { font-variant-numeric: tabular-nums; color: #888; }
     .date { color: #888; }
+    .section-title {
+      font-size: 1rem;
+      font-weight: 500;
+      margin-top: 32px;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .batch-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .batch-btn {
+      padding: 6px 12px;
+      font-size: 0.75rem;
+      color: #888;
+      background: transparent;
+      border: 1px solid #333;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .batch-btn:hover { background: #222; border-color: #444; color: #fff; }
+    .batch-btn.delete:hover { background: #ff4444; border-color: #ff4444; color: #fff; }
+    .batch-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .checkbox-cell { width: 40px; text-align: center; }
+    .screenshot-checkbox { cursor: pointer; width: 16px; height: 16px; }
+    .screenshot-preview { width: 80px; height: auto; border-radius: 4px; }
   </style>
 </head>
 <body>
@@ -162,6 +211,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       <div class="stat">
         <div class="stat-value">${videos.length}</div>
         <div class="stat-label">Videos</div>
+      </div>
+      <div class="stat">
+        <div class="stat-value">${screenshots.length}</div>
+        <div class="stat-label">Screenshots</div>
       </div>
       <div class="stat">
         <div class="stat-value">${formatSize(totalSize)}</div>
@@ -178,6 +231,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     </div>
 
     ${videos.length === 0 ? '<div class="empty">No videos uploaded yet.</div>' : `
+    <h2 class="section-title">Videos</h2>
     <table>
       <thead>
         <tr>
@@ -199,6 +253,54 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           <td><span class="badge">${v.ext.toUpperCase()}</span></td>
           <td style="text-align: right;">
             <button class="delete-btn" onclick="deleteVideo('${v.id}', '${v.ext}')">Delete</button>
+          </td>
+        </tr>
+        `).join('')}
+      </tbody>
+    </table>
+    `}
+
+    <h2 class="section-title">
+      Screenshots
+      <div class="batch-controls">
+        <button class="batch-btn" onclick="selectAllScreenshots()">Select All</button>
+        <button class="batch-btn" onclick="deselectAllScreenshots()">Deselect All</button>
+        <button class="batch-btn delete" onclick="deleteSelectedScreenshots()" id="delete-selected-btn" disabled>Delete Selected</button>
+      </div>
+    </h2>
+
+    ${screenshots.length === 0 ? '<div class="empty">No screenshots uploaded yet.</div>' : `
+    <table id="screenshots-table">
+      <thead>
+        <tr>
+          <th class="checkbox-cell">
+            <input type="checkbox" id="select-all-checkbox" onchange="toggleAllScreenshots(this.checked)">
+          </th>
+          <th>Preview</th>
+          <th>Filename</th>
+          <th>Date</th>
+          <th>Size</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        ${screenshots.map(s => `
+        <tr data-screenshot-id="${s.id}">
+          <td class="checkbox-cell">
+            <input type="checkbox" class="screenshot-checkbox" value="${s.id}" onchange="updateDeleteButton()">
+          </td>
+          <td>
+            <a href="/${s.id}" target="_blank">
+              <img src="/${s.id}" alt="${s.filename}" class="screenshot-preview">
+            </a>
+          </td>
+          <td>
+            <a href="/${s.id}" target="_blank" class="video-link">${s.filename}</a>
+          </td>
+          <td class="date">${new Date(s.date).toLocaleDateString()}</td>
+          <td class="size">${formatSize(s.size)}</td>
+          <td style="text-align: right;">
+            <button class="delete-btn" onclick="deleteScreenshot('${s.id}')">Delete</button>
           </td>
         </tr>
         `).join('')}
@@ -233,6 +335,99 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         alert('Error: ' + e.message);
         btn.disabled = false;
         btn.textContent = 'Delete';
+      }
+    }
+
+    async function deleteScreenshot(id) {
+      if (!confirm('Delete this screenshot? This cannot be undone.')) return;
+
+      const btn = event.target;
+      btn.disabled = true;
+      btn.textContent = 'Deleting...';
+
+      try {
+        const res = await fetch('/api/admin/delete-screenshots', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: [id] })
+        });
+
+        if (res.ok) {
+          document.querySelector(\`tr[data-screenshot-id="\${id}"]\`).remove();
+          updateDeleteButton();
+        } else {
+          alert('Failed to delete');
+          btn.disabled = false;
+          btn.textContent = 'Delete';
+        }
+      } catch (e) {
+        alert('Error: ' + e.message);
+        btn.disabled = false;
+        btn.textContent = 'Delete';
+      }
+    }
+
+    function getSelectedScreenshots() {
+      return Array.from(document.querySelectorAll('.screenshot-checkbox:checked')).map(cb => cb.value);
+    }
+
+    function updateDeleteButton() {
+      const selected = getSelectedScreenshots();
+      const btn = document.getElementById('delete-selected-btn');
+      if (btn) {
+        btn.disabled = selected.length === 0;
+        btn.textContent = selected.length > 0 ? \`Delete Selected (\${selected.length})\` : 'Delete Selected';
+      }
+    }
+
+    function toggleAllScreenshots(checked) {
+      document.querySelectorAll('.screenshot-checkbox').forEach(cb => cb.checked = checked);
+      updateDeleteButton();
+    }
+
+    function selectAllScreenshots() {
+      document.getElementById('select-all-checkbox').checked = true;
+      toggleAllScreenshots(true);
+    }
+
+    function deselectAllScreenshots() {
+      document.getElementById('select-all-checkbox').checked = false;
+      toggleAllScreenshots(false);
+    }
+
+    async function deleteSelectedScreenshots() {
+      const selected = getSelectedScreenshots();
+      if (selected.length === 0) return;
+
+      if (!confirm(\`Delete \${selected.length} screenshot(s)? This cannot be undone.\`)) return;
+
+      const btn = document.getElementById('delete-selected-btn');
+      btn.disabled = true;
+      btn.textContent = 'Deleting...';
+
+      try {
+        const res = await fetch('/api/admin/delete-screenshots', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: selected })
+        });
+
+        if (res.ok) {
+          selected.forEach(id => {
+            const row = document.querySelector(\`tr[data-screenshot-id="\${id}"]\`);
+            if (row) row.remove();
+          });
+          updateDeleteButton();
+          deselectAllScreenshots();
+        } else {
+          alert('Failed to delete screenshots');
+          btn.disabled = false;
+          updateDeleteButton();
+        }
+      } catch (e) {
+        alert('Error: ' + e.message);
+        btn.disabled = false;
+        updateDeleteButton();
       }
     }
   </script>
