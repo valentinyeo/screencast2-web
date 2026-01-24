@@ -115,6 +115,7 @@ const CHANGELOG = [
     changes: [
       { type: 'added', text: 'Clean Up Uploaded Files - new button in Videos view to delete local files that have been uploaded to Cloudflare, freeing up disk space while keeping videos accessible online' },
       { type: 'improved', text: 'App loading performance - optimized initial video list loading with lazy parsing to make the app start faster' },
+      { type: 'fixed', text: 'Screenshot clipboard race condition - added delay after window focus and error handling to prevent "Document is not focused" error' },
     ]
   },
   {
