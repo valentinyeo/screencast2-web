@@ -2,6 +2,17 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.49] - 2026-01-24
+
+### Added
+- **Auto-generated summaries** - Transcriptions now auto-generate HTML summaries with strict formatting rules
+- **Timestamp support** - Whisper API now returns verbose_json with segment timestamps
+- **Summary tab** - Video detail view shows summary before transcript, rendered as HTML
+
+### Changed
+- **Improved summary prompt** - Maximum 2 sentences per paragraph, 20 words per sentence, banned AI vocabulary
+- **Removed manual Summarize button** - Summaries now generate automatically after transcription
+
 ## [0.1.48] - 2026-01-24
 
 ### Fixed

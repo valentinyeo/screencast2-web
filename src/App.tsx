@@ -82,6 +82,17 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.49',
+    date: '2026-01-24',
+    changes: [
+      { type: 'added', text: 'Auto-generated HTML summaries after transcription with strict formatting rules' },
+      { type: 'added', text: 'Timestamp support - Whisper API returns verbose_json with segment timestamps' },
+      { type: 'added', text: 'Summary tab in video detail view (shows before transcript, rendered as HTML)' },
+      { type: 'changed', text: 'Improved summary prompt - max 2 sentences/paragraph, 20 words/sentence, banned AI vocabulary' },
+      { type: 'changed', text: 'Removed manual Summarize button - summaries now auto-generate after transcription' },
+    ]
+  },
+  {
     version: '0.1.48',
     date: '2026-01-24',
     changes: [
@@ -1436,11 +1447,12 @@ export default function App() {
       const mimeType = videoInfo.filename.endsWith('.mp4') ? 'video/mp4' : 'video/webm'
       const blob = new Blob([uint8Array], { type: mimeType })
 
-      // Transcribe with Groq Whisper
+      // Transcribe with Groq Whisper (with timestamps)
       const formData = new FormData()
       formData.append('file', blob, videoInfo.filename)
       formData.append('model', 'whisper-large-v3')
-      formData.append('response_format', 'text')
+      formData.append('response_format', 'verbose_json')
+      formData.append('timestamp_granularities', 'segment')
 
       const transcriptResponse = await tauriFetch('https://api.groq.com/openai/v1/audio/transcriptions', {
         method: 'POST',
@@ -1454,7 +1466,8 @@ export default function App() {
         throw new Error(`Transcription API error: ${transcriptResponse.status}`)
       }
 
-      const transcript = await transcriptResponse.text()
+      const transcriptData = await transcriptResponse.json()
+      const transcript = transcriptData.text
       addLog(`Transcription complete: ${transcript.slice(0, 100)}...`)
 
       // Generate title from transcript using AI
@@ -1500,10 +1513,64 @@ export default function App() {
         }
       }
 
+      // Generate summary from transcript using AI
+      let summary = ''
+      const summaryKey = storedOpenRouterKey || storedApiKey
+      if (summaryKey && transcript.length > 10) {
+        addLog('Generating summary from transcript...')
+        const summaryApiUrl = storedOpenRouterKey
+          ? 'https://openrouter.ai/api/v1/chat/completions'
+          : 'https://api.openai.com/v1/chat/completions'
+
+        const summaryHeaders: Record<string, string> = {
+          'Authorization': `Bearer ${summaryKey}`,
+          'Content-Type': 'application/json'
+        }
+        if (storedOpenRouterKey) {
+          summaryHeaders['HTTP-Referer'] = 'https://screencast2.app'
+        }
+
+        const summaryResponse = await tauriFetch(summaryApiUrl, {
+          method: 'POST',
+          headers: summaryHeaders,
+          body: JSON.stringify({
+            model: storedOpenRouterKey ? 'anthropic/claude-3.5-haiku' : 'gpt-4o-mini',
+            messages: [
+              {
+                role: 'system',
+                content: `Summarize this video transcript following these strict rules:
+- Format as HTML (no markdown, no code blocks)
+- Maximum 2 sentences per paragraph
+- Maximum 20 words per sentence where possible
+- Default to bullet points for multi-part content
+- Bold key content (terms, actions, problems) not labels
+- Cut filler words and redundancy
+- Convert lists into bullet format
+- No hashtags, asterisks, semicolons
+- NEVER use these words: delve, embark, enlightening, esteemed, shed light, craft, imagine, realm, game-changer, unlock, discover, revolutionize, landscape, navigate, utilize, leverage, testament, robust, streamline, enhance, optimize, facilitate, empower, innovative, cutting-edge, state-of-the-art, paradigm, synergy, holistic, comprehensive, dynamic, proactive, strategic
+- Keep it brief and scannable
+- Preserve the human voice and context`
+              },
+              {
+                role: 'user',
+                content: transcript
+              }
+            ],
+            max_tokens: 300
+          })
+        })
+
+        if (summaryResponse.ok) {
+          const summaryData = await summaryResponse.json()
+          summary = summaryData.choices[0].message.content.trim()
+          addLog(`Generated summary: ${summary.slice(0, 100)}...`)
+        }
+      }
+
       // Update video in localStorage
       let storedVideos = JSON.parse(localStorage.getItem('sc2-videos') || '[]')
       let updatedVideos = storedVideos.map((v: VideoInfo) =>
-        v.id === videoInfo.id ? { ...v, transcript, customName: customName || v.customName } : v
+        v.id === videoInfo.id ? { ...v, transcript, summary, customName: customName || v.customName } : v
       )
       localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
       setVideos(updatedVideos)
@@ -1526,6 +1593,7 @@ export default function App() {
             const metadata = JSON.stringify({
               filename: updatedVideoInfo.customName || updatedVideoInfo.filename,
               transcript: updatedVideoInfo.transcript,
+              summary: updatedVideoInfo.summary,
               date: updatedVideoInfo.date
             })
 
@@ -1601,7 +1669,8 @@ export default function App() {
       const formData = new FormData()
       formData.append('file', blob, video.filename)
       formData.append('model', 'whisper-large-v3')
-      formData.append('response_format', 'text')
+      formData.append('response_format', 'verbose_json')
+      formData.append('timestamp_granularities', 'segment')
 
       // Call Groq Whisper API
       const transcriptResponse = await tauriFetch('https://api.groq.com/openai/v1/audio/transcriptions', {
@@ -1616,17 +1685,70 @@ export default function App() {
         throw new Error(`API error: ${transcriptResponse.status}`)
       }
 
-      const transcript = await transcriptResponse.text()
+      const transcriptData = await transcriptResponse.json()
+      const transcript = transcriptData.text
 
-      // Update video with transcript
+      // Generate summary if API keys available
+      let summary = ''
+      const summaryKey = openRouterKey || apiKey
+      if (summaryKey && transcript.length > 10) {
+        const summaryApiUrl = openRouterKey
+          ? 'https://openrouter.ai/api/v1/chat/completions'
+          : 'https://api.openai.com/v1/chat/completions'
+
+        const summaryHeaders: Record<string, string> = {
+          'Authorization': `Bearer ${summaryKey}`,
+          'Content-Type': 'application/json'
+        }
+        if (openRouterKey) {
+          summaryHeaders['HTTP-Referer'] = 'https://screencast2.app'
+        }
+
+        const summaryResponse = await tauriFetch(summaryApiUrl, {
+          method: 'POST',
+          headers: summaryHeaders,
+          body: JSON.stringify({
+            model: openRouterKey ? 'anthropic/claude-3.5-haiku' : 'gpt-4o-mini',
+            messages: [
+              {
+                role: 'system',
+                content: `Summarize this video transcript following these strict rules:
+- Format as HTML (no markdown, no code blocks)
+- Maximum 2 sentences per paragraph
+- Maximum 20 words per sentence where possible
+- Default to bullet points for multi-part content
+- Bold key content (terms, actions, problems) not labels
+- Cut filler words and redundancy
+- Convert lists into bullet format
+- No hashtags, asterisks, semicolons
+- NEVER use these words: delve, embark, enlightening, esteemed, shed light, craft, imagine, realm, game-changer, unlock, discover, revolutionize, landscape, navigate, utilize, leverage, testament, robust, streamline, enhance, optimize, facilitate, empower, innovative, cutting-edge, state-of-the-art, paradigm, synergy, holistic, comprehensive, dynamic, proactive, strategic
+- Keep it brief and scannable
+- Preserve the human voice and context`
+              },
+              {
+                role: 'user',
+                content: transcript
+              }
+            ],
+            max_tokens: 300
+          })
+        })
+
+        if (summaryResponse.ok) {
+          const summaryData = await summaryResponse.json()
+          summary = summaryData.choices[0].message.content.trim()
+        }
+      }
+
+      // Update video with transcript and summary
       const finalVideos = videos.map(v =>
-        v.id === video.id ? { ...v, transcript, transcribing: false } : v
+        v.id === video.id ? { ...v, transcript, summary, transcribing: false } : v
       )
       setVideos(finalVideos)
       localStorage.setItem('sc2-videos', JSON.stringify(finalVideos))
 
-      // Show the video detail with transcript
-      setSelectedVideo({ ...video, transcript, transcribing: false })
+      // Show the video detail with transcript and summary
+      setSelectedVideo({ ...video, transcript, summary, transcribing: false })
 
     } catch (error) {
       console.error('Transcription failed:', error)
@@ -1680,14 +1802,25 @@ export default function App() {
           messages: [
             {
               role: 'system',
-              content: 'Summarize this video transcript in 2-3 concise sentences. Focus on the main points.'
+              content: `Summarize this video transcript following these strict rules:
+- Format as HTML (no markdown, no code blocks)
+- Maximum 2 sentences per paragraph
+- Maximum 20 words per sentence where possible
+- Default to bullet points for multi-part content
+- Bold key content (terms, actions, problems) not labels
+- Cut filler words and redundancy
+- Convert lists into bullet format
+- No hashtags, asterisks, semicolons
+- NEVER use these words: delve, embark, enlightening, esteemed, shed light, craft, imagine, realm, game-changer, unlock, discover, revolutionize, landscape, navigate, utilize, leverage, testament, robust, streamline, enhance, optimize, facilitate, empower, innovative, cutting-edge, state-of-the-art, paradigm, synergy, holistic, comprehensive, dynamic, proactive, strategic
+- Keep it brief and scannable
+- Preserve the human voice and context`
             },
             {
               role: 'user',
               content: video.transcript
             }
           ],
-          max_tokens: 200
+          max_tokens: 300
         })
       })
 
@@ -1828,14 +1961,6 @@ export default function App() {
             >
               {selectedVideo.transcribing ? 'Transcribing...' : selectedVideo.transcript ? 'Re-transcribe' : 'Transcribe'}
             </button>
-            {selectedVideo.transcript && (
-              <button
-                style={styles.actionButton}
-                onClick={() => summarizeVideo(selectedVideo)}
-              >
-                {selectedVideo.summary ? 'Re-summarize' : 'Summarize'}
-              </button>
-            )}
             <button
               style={{...styles.actionButton, ...styles.shareButton, ...(uploading ? styles.actionButtonDisabled : {})}}
               onClick={() => uploadToCloudflare(selectedVideo)}
@@ -1866,7 +1991,7 @@ export default function App() {
                   Copy
                 </button>
               </div>
-              <div style={styles.transcriptContent}>{selectedVideo.summary}</div>
+              <div style={styles.transcriptContent} dangerouslySetInnerHTML={{ __html: selectedVideo.summary }} />
             </div>
           )}
 
