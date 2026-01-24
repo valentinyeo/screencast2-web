@@ -120,6 +120,15 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.81',
+    date: '2026-01-24',
+    changes: [
+      { type: 'added', text: 'Keyboard shortcuts in video detail view - Spacebar (play/pause), Ctrl+D (download video), Ctrl+T (download transcript), Tab (cycle tabs), Escape (back to main)' },
+      { type: 'added', text: 'Download Transcript button in video detail sidebar with keyboard shortcut label' },
+      { type: 'improved', text: 'Keyboard shortcut labels on Open File (Ctrl+D) and Download Transcript (Ctrl+T) buttons' },
+    ]
+  },
+  {
     version: '0.1.80',
     date: '2026-01-24',
     changes: [
@@ -3158,7 +3167,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   style={styles.sidebarActionButton}
                   onClick={() => openVideo(selectedVideo)}
                 >
-                  Open File
+                  Open File <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Ctrl+D)</span>
                 </button>
                 <button
                   style={styles.sidebarActionButton}
@@ -3175,6 +3184,24 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 >
                   Copy File
                 </button>
+                {selectedVideo.transcript && (
+                  <button
+                    style={styles.sidebarActionButton}
+                    onClick={() => {
+                      const blob = new Blob([selectedVideo.transcript!], { type: 'text/plain;charset=utf-8' })
+                      const url = URL.createObjectURL(blob)
+                      const a = document.createElement('a')
+                      a.href = url
+                      a.download = `${selectedVideo.customName || selectedVideo.filename}.txt`
+                      document.body.appendChild(a)
+                      a.click()
+                      document.body.removeChild(a)
+                      URL.revokeObjectURL(url)
+                    }}
+                  >
+                    Download Transcript <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Ctrl+T)</span>
+                  </button>
+                )}
                 <button
                   style={{...styles.sidebarActionButton, ...(selectedVideo.transcribing ? styles.actionButtonDisabled : {})}}
                   onClick={() => transcribeVideo(selectedVideo)}

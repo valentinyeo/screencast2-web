@@ -86,7 +86,7 @@ See `/home/valentin/.claude/CLAUDE.md` for detailed task system documentation.
 
 ## Version Management
 
-**Current Version:** 0.1.80
+**Current Version:** 0.1.81
 
 **CRITICAL: Bump version before EVERY push!**
 

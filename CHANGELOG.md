@@ -2,6 +2,18 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.81] - 2026-01-24
+
+### Added
+- **Keyboard shortcuts in video detail view** - Added shortcuts matching the website functionality:
+  - **Spacebar**: Play/pause video (when not typing in input fields)
+  - **Ctrl+D**: Open/download video file
+  - **Ctrl+T**: Download transcript as text file
+  - **Tab**: Cycle through Summary/Transcript/Keyframes tabs (when not typing)
+  - **Escape**: Return to main screen
+- **Download Transcript button** - New button in video detail sidebar with Ctrl+T shortcut label
+- **Keyboard shortcut labels** - Added visual indicators to "Open File" button showing (Ctrl+D) and "Download Transcript" showing (Ctrl+T)
+
 ## [0.1.80] - 2026-01-24
 
 ### Improved
