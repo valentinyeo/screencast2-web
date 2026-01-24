@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.46] - 2026-01-24
+
+### Changed
+- **All-black scrollbars** - Scrollbar styling now matches pure black theme
+- **Pure black body background** - Consistent #000 background across all elements
+
 ## [0.1.45] - 2026-01-23
 
 ### Changed

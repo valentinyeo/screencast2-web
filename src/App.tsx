@@ -82,6 +82,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.46',
+    date: '2026-01-24',
+    changes: [
+      { type: 'changed', text: 'All-black scrollbars match pure black theme' },
+      { type: 'changed', text: 'Pure black body background (#000) across all elements' },
+    ]
+  },
+  {
     version: '0.1.45',
     date: '2026-01-23',
     changes: [
