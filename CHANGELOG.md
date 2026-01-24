@@ -2,6 +2,16 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.56] - 2026-01-24
+
+### Added
+- **Delete from Cloudflare** - New API endpoint and function to delete shared videos from R2 storage
+- **Separate delete controls** - Video detail view now has distinct buttons for "Delete from Cloudflare" and "Delete Local File"
+- **Enhanced clipboard copy** - After recording with auto-upload, both share link AND transcript are copied to clipboard with confirmation sound
+
+### Changed
+- **Screencast2 branding** - Fixed brand name in video page footer and title (removed space)
+
 ## [0.1.55] - 2026-01-24
 
 ### Fixed

@@ -82,6 +82,15 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.56',
+    date: '2026-01-24',
+    changes: [
+      { type: 'added', text: 'Delete from Cloudflare - new API endpoint and separate delete button' },
+      { type: 'added', text: 'Enhanced clipboard - copies both share link AND transcript with confirmation sound' },
+      { type: 'changed', text: 'Fixed Screencast2 branding (removed space) in video page' },
+    ]
+  },
+  {
     version: '0.1.55',
     date: '2026-01-24',
     changes: [
@@ -1742,9 +1751,35 @@ export default function App() {
               localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
               setVideos(updatedVideos)
 
-              // Copy link to clipboard
-              await navigator.clipboard.writeText(cloudflareUrl)
-              addLog('Link copied to clipboard!')
+              // Copy link AND transcript to clipboard
+              const clipboardContent = `${cloudflareUrl}\n\n${transcript}`
+              await navigator.clipboard.writeText(clipboardContent)
+              addLog('Share link and transcript copied to clipboard!')
+
+              // Play confirmation sound (ascending chime)
+              try {
+                const ctx = new AudioContext()
+                const gainNode = ctx.createGain()
+                gainNode.connect(ctx.destination)
+                gainNode.gain.value = 0.2
+
+                // Three ascending tones (C5, E5, G5)
+                const frequencies = [523.25, 659.25, 783.99]
+                frequencies.forEach((freq, i) => {
+                  const osc = ctx.createOscillator()
+                  osc.type = 'sine'
+                  osc.frequency.value = freq
+                  osc.connect(gainNode)
+                  const startTime = ctx.currentTime + (i * 0.1)
+                  osc.start(startTime)
+                  osc.stop(startTime + 0.15)
+                  if (i === frequencies.length - 1) {
+                    osc.onended = () => ctx.close()
+                  }
+                })
+              } catch (e) {
+                console.error('Failed to play confirmation sound:', e)
+              }
             } else {
               const errorText = await uploadResponse.text()
               addLog(`Cloudflare upload failed: ${uploadResponse.status} - ${errorText}`)
