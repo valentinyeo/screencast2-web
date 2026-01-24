@@ -2,6 +2,15 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.60] - 2026-01-24
+
+### Added
+- **Keyframes tab** - New tab alongside Summary and Transcript showing visual timeline
+- **AI-readable format** - Screenshots + transcript snippets make videos consumable by AI
+- **Click-to-seek** - Click any keyframe to jump to that moment in the video
+- **Extract Keyframes button** - Generates keyframes at 5-second intervals from video
+- **Automatic transcript matching** - Each keyframe shows relevant transcript text
+
 ## [0.1.59] - 2026-01-24
 
 ### Changed

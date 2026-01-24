@@ -63,6 +63,12 @@ type SettingsTab = 'general' | 'whatsnew' | 'debug'
 type Codec = 'av1' | 'vp9' | 'mp4'
 type Bitrate = '500000' | '1000000' | '2000000' | '4000000' | '8000000'
 
+interface Keyframe {
+  timestamp: number  // seconds
+  imageData: string  // base64 JPEG
+  transcriptText?: string  // transcript snippet for this timeframe
+}
+
 interface VideoInfo {
   id: string
   filename: string
@@ -77,10 +83,21 @@ interface VideoInfo {
   customName?: string
   codec?: string
   bitrate?: string
+  keyframes?: Keyframe[]
+  extractingKeyframes?: boolean
 }
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.60',
+    date: '2026-01-24',
+    changes: [
+      { type: 'added', text: 'Keyframes tab - visual timeline with screenshots every 5 seconds' },
+      { type: 'added', text: 'AI-readable format - screenshots + transcript make videos consumable by AI' },
+      { type: 'added', text: 'Click-to-seek - click keyframes to jump to that moment' },
+    ]
+  },
   {
     version: '0.1.59',
     date: '2026-01-24',
@@ -1351,6 +1368,12 @@ export default function App() {
     return `${mins}:${String(s).padStart(2, '0')}`
   }
 
+  const formatTimestamp = (secs: number) => {
+    const mins = Math.floor(secs / 60)
+    const s = Math.floor(secs % 60)
+    return `${mins}:${String(s).padStart(2, '0')}`
+  }
+
   const formatSize = (bytes: number) => {
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
@@ -1939,8 +1962,108 @@ export default function App() {
     }
   }
 
+  const extractKeyframes = async (video: VideoInfo) => {
+    if (!videoRef.current) {
+      alert('Video player not ready. Please try again.')
+      return
+    }
+
+    // Update video to show extracting state
+    const updatedVideos = videos.map(v =>
+      v.id === video.id ? { ...v, extractingKeyframes: true } : v
+    )
+    setVideos(updatedVideos)
+    localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
+    setSelectedVideo({ ...video, extractingKeyframes: true })
+
+    try {
+      const videoElement = videoRef.current
+      const keyframes: Keyframe[] = []
+      const canvas = document.createElement('canvas')
+      const ctx = canvas.getContext('2d')
+
+      if (!ctx) {
+        throw new Error('Could not create canvas context')
+      }
+
+      // Extract frames every 5 seconds
+      const interval = 5 // seconds
+      const duration = video.duration
+      const frameCount = Math.floor(duration / interval) + 1
+
+      // Set canvas size to video dimensions
+      canvas.width = videoElement.videoWidth
+      canvas.height = videoElement.videoHeight
+
+      for (let i = 0; i < frameCount; i++) {
+        const timestamp = i * interval
+
+        // Seek to timestamp
+        videoElement.currentTime = timestamp
+
+        // Wait for seek to complete
+        await new Promise((resolve) => {
+          videoElement.onseeked = resolve
+        })
+
+        // Draw current frame to canvas
+        ctx.drawImage(videoElement, 0, 0, canvas.width, canvas.height)
+
+        // Convert to base64 JPEG
+        const imageData = canvas.toDataURL('image/jpeg', 0.7)
+
+        // Extract relevant transcript text for this timestamp
+        let transcriptText: string | undefined
+        if (video.transcript) {
+          // Simple approach: split transcript by sentences and take a snippet
+          // In future, we can use timestamped transcript data from Groq API
+          const words = video.transcript.split(/\s+/)
+          const wordsPerSecond = words.length / duration
+          const startWord = Math.floor(timestamp * wordsPerSecond)
+          const endWord = Math.floor((timestamp + interval) * wordsPerSecond)
+          const snippet = words.slice(startWord, endWord).join(' ')
+          transcriptText = snippet.length > 150 ? snippet.substring(0, 147) + '...' : snippet
+        }
+
+        keyframes.push({
+          timestamp,
+          imageData,
+          transcriptText
+        })
+      }
+
+      // Update video with keyframes
+      const finalVideos = videos.map(v =>
+        v.id === video.id ? { ...v, keyframes, extractingKeyframes: false } : v
+      )
+      setVideos(finalVideos)
+      localStorage.setItem('sc2-videos', JSON.stringify(finalVideos))
+
+      // Update selected video
+      setSelectedVideo({ ...video, keyframes, extractingKeyframes: false })
+
+      // Switch to keyframes tab
+      setActiveTab('keyframes')
+
+      addLog(`Extracted ${keyframes.length} keyframes from ${video.filename}`)
+
+    } catch (error) {
+      console.error('Keyframe extraction failed:', error)
+      alert(`Keyframe extraction failed: ${error}`)
+
+      // Reset extracting state
+      const resetVideos = videos.map(v =>
+        v.id === video.id ? { ...v, extractingKeyframes: false } : v
+      )
+      setVideos(resetVideos)
+      localStorage.setItem('sc2-videos', JSON.stringify(resetVideos))
+      setSelectedVideo({ ...video, extractingKeyframes: false })
+    }
+  }
+
   // Video detail view (YouTube-style two-column layout)
-  const [activeTab, setActiveTab] = useState<'summary' | 'transcript'>('summary')
+  const [activeTab, setActiveTab] = useState<'summary' | 'transcript' | 'keyframes'>('summary')
+  const videoRef = useRef<HTMLVideoElement>(null)
 
   if (selectedVideo) {
     return (
@@ -1953,6 +2076,7 @@ export default function App() {
 
           <div style={styles.videoPlayerContainer}>
             <video
+              ref={videoRef}
               src={convertFileSrc(selectedVideo.path)}
               controls
               style={styles.videoPlayer}
@@ -2043,6 +2167,12 @@ export default function App() {
             >
               Transcript
             </button>
+            <button
+              style={{...styles.sidebarTab, ...(activeTab === 'keyframes' ? styles.sidebarTabActive : {})}}
+              onClick={() => setActiveTab('keyframes')}
+            >
+              Keyframes
+            </button>
           </div>
 
           {/* Tab content */}
@@ -2099,6 +2229,71 @@ export default function App() {
               </div>
             )}
 
+            {activeTab === 'keyframes' && (
+              <div>
+                {selectedVideo.keyframes && selectedVideo.keyframes.length > 0 ? (
+                  <div>
+                    <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12}}>
+                      <h3 style={{fontSize: 14, fontWeight: 600, color: '#fff', margin: 0}}>
+                        Keyframes ({selectedVideo.keyframes.length})
+                      </h3>
+                    </div>
+                    <div style={{display: 'flex', flexDirection: 'column', gap: 16}}>
+                      {selectedVideo.keyframes.map((keyframe, index) => (
+                        <div
+                          key={index}
+                          onClick={() => {
+                            if (videoRef.current) {
+                              videoRef.current.currentTime = keyframe.timestamp
+                              videoRef.current.play()
+                            }
+                          }}
+                          style={{
+                            cursor: 'pointer',
+                            borderRadius: 8,
+                            overflow: 'hidden',
+                            border: '1px solid #333',
+                            transition: 'border-color 0.2s',
+                          }}
+                          onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#555')}
+                          onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#333')}
+                        >
+                          <img
+                            src={keyframe.imageData}
+                            alt={`Keyframe at ${formatTimestamp(keyframe.timestamp)}`}
+                            style={{
+                              width: '100%',
+                              display: 'block',
+                              backgroundColor: '#000',
+                            }}
+                          />
+                          <div style={{padding: 12, backgroundColor: '#111'}}>
+                            <div style={{fontSize: 12, fontWeight: 600, color: '#1e90ff', marginBottom: 4}}>
+                              {formatTimestamp(keyframe.timestamp)}
+                            </div>
+                            {keyframe.transcriptText && (
+                              <div style={{fontSize: 12, color: '#aaa', lineHeight: 1.4}}>
+                                {keyframe.transcriptText}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : selectedVideo.extractingKeyframes ? (
+                  <div style={styles.emptyState}>
+                    <div style={styles.emptyText}>Extracting keyframes...</div>
+                  </div>
+                ) : (
+                  <div style={styles.emptyState}>
+                    <div style={styles.emptyText}>No keyframes yet</div>
+                    <div style={styles.emptyHint}>Click "Extract Keyframes" below to generate</div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Action buttons in sidebar */}
             <div style={{marginTop: 24, paddingTop: 20, borderTop: '1px solid #222'}}>
               <div style={{display: 'flex', flexDirection: 'column', gap: 8}}>
@@ -2129,6 +2324,13 @@ export default function App() {
                   disabled={selectedVideo.transcribing}
                 >
                   {selectedVideo.transcribing ? 'Transcribing...' : selectedVideo.transcript ? 'Re-transcribe' : 'Transcribe'}
+                </button>
+                <button
+                  style={{...styles.sidebarActionButton, ...(selectedVideo.extractingKeyframes ? styles.actionButtonDisabled : {})}}
+                  onClick={() => extractKeyframes(selectedVideo)}
+                  disabled={selectedVideo.extractingKeyframes}
+                >
+                  {selectedVideo.extractingKeyframes ? 'Extracting...' : selectedVideo.keyframes ? 'Re-extract Keyframes' : 'Extract Keyframes'}
                 </button>
                 <button
                   style={{...styles.sidebarActionButton, ...styles.shareButton, ...(uploading ? styles.actionButtonDisabled : {})}}
