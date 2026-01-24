@@ -60,7 +60,7 @@ function playSound(type: 'start' | 'stop'): void {
 }
 
 type RecordingState = 'idle' | 'recording' | 'paused'
-type View = 'main' | 'settings' | 'videos'
+type View = 'main' | 'settings' | 'videos' | 'screenshots'
 type SettingsTab = 'general' | 'whatsnew' | 'debug'
 type Codec = 'av1' | 'vp9' | 'mp4'
 type Bitrate = '500000' | '1000000' | '2000000' | '4000000' | '8000000'
@@ -107,8 +107,26 @@ interface VideoInfo {
   extractingTopics?: boolean
 }
 
+interface ScreenshotInfo {
+  id: string
+  filename: string
+  path: string
+  date: string
+  size: number
+  cloudflareUrl?: string
+  uploading?: boolean
+}
+
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.78',
+    date: '2026-01-24',
+    changes: [
+      { type: 'added', text: 'Screenshots view - new tab to view all captured screenshots with thumbnails, upload status, and quick actions (Copy URL, Open File, Delete)' },
+      { type: 'added', text: 'Screenshot navigation - added camera icon button in main view to access Screenshots view' },
+    ]
+  },
   {
     version: '0.1.77',
     date: '2026-01-24',
@@ -727,6 +745,7 @@ export default function App() {
   const [view, setView] = useState<View>('main')
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const [videos, setVideos] = useState<VideoInfo[]>([])
+  const [screenshots, setScreenshots] = useState<ScreenshotInfo[]>([])
   const [codec, setCodec] = useState<Codec>('av1')
   const [bitrate, setBitrate] = useState<Bitrate>('1000000')
   const [audioQuality, setAudioQuality] = useState<'basic' | 'enhanced' | 'studio'>('enhanced')
@@ -811,6 +830,18 @@ export default function App() {
         // Use setTimeout to defer parsing, allowing UI to render first
         setTimeout(() => {
           setVideos(JSON.parse(stored))
+        }, 0)
+      } catch {}
+    }
+  }, [])
+
+  // Load screenshots from localStorage
+  useEffect(() => {
+    const stored = localStorage.getItem('sc2-screenshots')
+    if (stored) {
+      try {
+        setTimeout(() => {
+          setScreenshots(JSON.parse(stored))
         }, 0)
       } catch {}
     }
@@ -1388,6 +1419,21 @@ export default function App() {
           const screenshotUrl = `https://screencast2.com/${screenshotId}.png`
           addLog(`Screenshot uploaded: ${screenshotUrl}`)
 
+          // Save screenshot metadata to localStorage
+          const filename = screenshotPath.split(/[\\/]/).pop() || 'screenshot.png'
+          const screenshotInfo: ScreenshotInfo = {
+            id: screenshotId,
+            filename,
+            path: screenshotPath,
+            date: new Date().toISOString(),
+            size: screenshotBlob.size,
+            cloudflareUrl: screenshotUrl
+          }
+
+          const updatedScreenshots = [screenshotInfo, ...screenshots]
+          setScreenshots(updatedScreenshots)
+          localStorage.setItem('sc2-screenshots', JSON.stringify(updatedScreenshots))
+
           // Focus window before clipboard write (required for clipboard API)
           const window = getCurrentWindow()
           await window.setFocus()
@@ -1417,7 +1463,7 @@ export default function App() {
       }
     })
     return () => { unlisten.then(fn => fn()) }
-  }, [saveLocation, uploadSecret])
+  }, [saveLocation, uploadSecret, screenshots])
 
   // Restart recording - discard current and start fresh
   const restartRecording = useCallback(async () => {
@@ -1683,6 +1729,53 @@ export default function App() {
     saveVideosToStorage(updated)
 
     alert(`Cleanup complete!\n\nDeleted: ${successCount} file(s)\nFailed: ${errorCount} file(s)\n\nFreed up disk space while keeping videos accessible on Cloudflare.`)
+  }
+
+  const cleanupUploadedScreenshots = async () => {
+    const uploadedScreenshots = screenshots.filter(s => s.cloudflareUrl && s.path)
+
+    if (uploadedScreenshots.length === 0) {
+      alert('No uploaded screenshots found with local files to clean up.')
+      return
+    }
+
+    // Calculate total size
+    const totalBytes = uploadedScreenshots.reduce((sum, s) => sum + s.size, 0)
+    const totalMB = (totalBytes / 1024 / 1024).toFixed(2)
+
+    const message = `This will delete ${uploadedScreenshots.length} local screenshot file(s) that have been uploaded to Cloudflare.\n\nThe screenshots will still be accessible via their Cloudflare URLs, but the local files will be permanently removed to free up ${totalMB} MB of disk space.\n\nContinue?`
+
+    if (!confirm(message)) {
+      return
+    }
+
+    let successCount = 0
+    let errorCount = 0
+    let freedBytes = 0
+
+    for (const screenshot of uploadedScreenshots) {
+      try {
+        await invoke('delete_file', { path: screenshot.path })
+        successCount++
+        freedBytes += screenshot.size
+        addLog(`Deleted local screenshot: ${screenshot.filename}`)
+      } catch (e) {
+        errorCount++
+        addLog(`Failed to delete ${screenshot.filename}: ${e}`)
+      }
+    }
+
+    // Update screenshots to remove path (mark as cloud-only)
+    const updated = screenshots.map(s =>
+      uploadedScreenshots.find(us => us.id === s.id)
+        ? { ...s, path: '' }
+        : s
+    )
+    setScreenshots(updated)
+    localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+
+    const freedMB = (freedBytes / 1024 / 1024).toFixed(2)
+    alert(`Cleanup complete!\n\nDeleted: ${successCount} file(s)\nFailed: ${errorCount} file(s)\nFreed: ${freedMB} MB\n\nScreenshots remain accessible on Cloudflare.`)
   }
 
   const renameVideo = (video: VideoInfo, newName: string) => {
@@ -3178,6 +3271,210 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
     )
   }
 
+  // Screenshots view
+  if (view === 'screenshots') {
+    return (
+      <div style={styles.settingsLayout}>
+        <main style={{...styles.content, padding: 24, width: '100%'}}>
+          <div style={styles.contentHeader}>
+            <button style={styles.backButton} onClick={() => setView('main')}>
+              ← Back
+            </button>
+            <h1 style={styles.pageTitle}>Screenshots</h1>
+          </div>
+
+          {screenshots.length === 0 ? (
+            <div style={styles.emptyState}>
+              <div style={styles.emptyIcon}>📸</div>
+              <div style={styles.emptyText}>No screenshots yet</div>
+              <div style={styles.emptyHint}>Press Ctrl+Alt+S to capture screenshot</div>
+            </div>
+          ) : (
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+              gap: 16,
+              marginTop: 24
+            }}>
+              {screenshots.map(screenshot => (
+                <div
+                  key={screenshot.id}
+                  style={{
+                    background: '#0a0a0a',
+                    border: '1px solid #222',
+                    borderRadius: 8,
+                    overflow: 'hidden',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s',
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.borderColor = '#444'
+                    e.currentTarget.style.transform = 'translateY(-2px)'
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.borderColor = '#222'
+                    e.currentTarget.style.transform = 'translateY(0)'
+                  }}
+                  onClick={() => {
+                    if (screenshot.cloudflareUrl) {
+                      window.open(screenshot.cloudflareUrl, '_blank')
+                    }
+                  }}
+                >
+                  {/* Thumbnail */}
+                  <div style={{
+                    width: '100%',
+                    height: 200,
+                    background: '#000',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    overflow: 'hidden',
+                    position: 'relative'
+                  }}>
+                    {screenshot.path ? (
+                      <img
+                        src={convertFileSrc(screenshot.path)}
+                        alt={screenshot.filename}
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'contain'
+                        }}
+                      />
+                    ) : (
+                      <span style={{ color: '#666', fontSize: 48 }}>📸</span>
+                    )}
+                    {screenshot.cloudflareUrl && (
+                      <div style={{
+                        position: 'absolute',
+                        top: 8,
+                        right: 8,
+                        background: 'rgba(0,0,0,0.8)',
+                        padding: '4px 8px',
+                        borderRadius: 4,
+                        color: '#4a9eff',
+                        fontSize: 11,
+                        fontWeight: 500
+                      }}>
+                        ☁ Uploaded
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Info */}
+                  <div style={{ padding: 12 }}>
+                    <div style={{
+                      color: '#fff',
+                      fontSize: 13,
+                      fontWeight: 500,
+                      marginBottom: 4,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap'
+                    }}>
+                      {screenshot.filename}
+                    </div>
+                    <div style={{
+                      color: '#888',
+                      fontSize: 12,
+                      marginBottom: 8
+                    }}>
+                      {formatDate(screenshot.date)} • {formatSize(screenshot.size)}
+                    </div>
+
+                    {/* Action buttons */}
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      {screenshot.cloudflareUrl && (
+                        <button
+                          style={{
+                            flex: 1,
+                            background: '#1a1a1a',
+                            border: '1px solid #333',
+                            color: '#fff',
+                            padding: '6px 12px',
+                            borderRadius: 4,
+                            cursor: 'pointer',
+                            fontSize: 12,
+                            transition: 'background 0.2s'
+                          }}
+                          onClick={async (e) => {
+                            e.stopPropagation()
+                            try {
+                              await navigator.clipboard.writeText(screenshot.cloudflareUrl!)
+                              addLog('Screenshot URL copied!')
+                            } catch (err) {
+                              addLog(`Failed to copy URL: ${err}`)
+                            }
+                          }}
+                          onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
+                          onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                        >
+                          Copy URL
+                        </button>
+                      )}
+                      <button
+                        style={{
+                          flex: 1,
+                          background: '#1a1a1a',
+                          border: '1px solid #333',
+                          color: '#fff',
+                          padding: '6px 12px',
+                          borderRadius: 4,
+                          cursor: 'pointer',
+                          fontSize: 12,
+                          transition: 'background 0.2s'
+                        }}
+                        onClick={async (e) => {
+                          e.stopPropagation()
+                          try {
+                            await invoke('open_file', { path: screenshot.path })
+                            addLog('Screenshot opened')
+                          } catch (err) {
+                            addLog(`Failed to open screenshot: ${err}`)
+                          }
+                        }}
+                        onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
+                        onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                      >
+                        Open File
+                      </button>
+                      <button
+                        style={{
+                          background: '#1a1a1a',
+                          border: '1px solid #333',
+                          color: '#ff4444',
+                          padding: '6px 12px',
+                          borderRadius: 4,
+                          cursor: 'pointer',
+                          fontSize: 12,
+                          transition: 'background 0.2s'
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          if (confirm('Delete screenshot from list? (File will remain on disk)')) {
+                            const updated = screenshots.filter(s => s.id !== screenshot.id)
+                            setScreenshots(updated)
+                            localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                            addLog('Screenshot removed from list')
+                          }
+                        }}
+                        onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
+                        onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </main>
+      </div>
+    )
+  }
+
   if (view === 'settings') {
     return (
       <div style={styles.settingsLayout}>
@@ -3412,6 +3709,30 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   />
                 </div>
               </div>
+
+              <div style={styles.settingGroup}>
+                <h3 style={styles.groupTitle}>Storage</h3>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>Clean Up Uploaded Screenshots</div>
+                    <div style={styles.settingDesc}>Delete local screenshots that have been uploaded to Cloudflare to free up disk space</div>
+                  </div>
+                  <button
+                    style={{
+                      background: '#1a1a1a',
+                      border: '1px solid #333',
+                      color: '#fff',
+                      padding: '8px 16px',
+                      borderRadius: 6,
+                      cursor: 'pointer',
+                      fontSize: 13
+                    }}
+                    onClick={cleanupUploadedScreenshots}
+                  >
+                    Clean Up
+                  </button>
+                </div>
+              </div>
             </div>
           )}
 
@@ -3541,6 +3862,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           )}
         </div>
         <div style={styles.controlsRight}>
+          <button style={styles.settingsButtonSmall} onClick={() => setView('screenshots')}>
+            📸
+          </button>
           <button style={styles.settingsButtonSmall} onClick={() => setView('settings')}>
             ⚙️
           </button>

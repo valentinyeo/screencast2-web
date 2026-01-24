@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.78] - 2026-01-24
+
+### Added
+- **Screenshots view** - New tab in the app to view all captured screenshots with thumbnails, upload status, and quick actions (Copy URL, Open File, Delete)
+- **Screenshot navigation** - Added camera icon button in main view to access Screenshots view
+
 ## [0.1.77] - 2026-01-24
 
 ### Added
