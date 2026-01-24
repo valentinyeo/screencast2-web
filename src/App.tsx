@@ -69,6 +69,12 @@ interface Keyframe {
   transcriptText?: string  // transcript snippet for this timeframe
 }
 
+interface TranscriptSegment {
+  start: number  // seconds
+  end: number    // seconds
+  text: string
+}
+
 interface VideoInfo {
   id: string
   filename: string
@@ -77,6 +83,7 @@ interface VideoInfo {
   duration: number
   size: number
   transcript?: string
+  transcriptSegments?: TranscriptSegment[]  // Timestamped segments from Groq API
   summary?: string
   transcribing?: boolean
   cloudflareUrl?: string
@@ -89,6 +96,14 @@ interface VideoInfo {
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.62',
+    date: '2026-01-24',
+    changes: [
+      { type: 'added', text: 'Clickable timestamps in transcript - jump to any moment in the video' },
+      { type: 'added', text: 'YouTube-style timestamped segments from Groq Whisper API' },
+    ]
+  },
   {
     version: '0.1.61',
     date: '2026-01-24',
@@ -1647,6 +1662,11 @@ export default function App() {
 
       const transcriptData = await transcriptResponse.json()
       const transcript = transcriptData.text
+      const transcriptSegments: TranscriptSegment[] = transcriptData.segments?.map((seg: any) => ({
+        start: seg.start,
+        end: seg.end,
+        text: seg.text
+      })) || []
       addLog(`Transcription complete: ${transcript.slice(0, 100)}...`)
 
       // Generate title from transcript using AI
@@ -1749,7 +1769,7 @@ export default function App() {
       // Update video in localStorage
       let storedVideos = JSON.parse(localStorage.getItem('sc2-videos') || '[]')
       let updatedVideos = storedVideos.map((v: VideoInfo) =>
-        v.id === videoInfo.id ? { ...v, transcript, summary, customName: customName || v.customName } : v
+        v.id === videoInfo.id ? { ...v, transcript, transcriptSegments, summary, customName: customName || v.customName } : v
       )
       localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
       setVideos(updatedVideos)
@@ -1893,6 +1913,11 @@ export default function App() {
 
       const transcriptData = await transcriptResponse.json()
       const transcript = transcriptData.text
+      const transcriptSegments: TranscriptSegment[] = transcriptData.segments?.map((seg: any) => ({
+        start: seg.start,
+        end: seg.end,
+        text: seg.text
+      })) || []
 
       // Generate summary if API keys available
       let summary = ''
@@ -1948,13 +1973,13 @@ export default function App() {
 
       // Update video with transcript and summary
       const finalVideos = videos.map(v =>
-        v.id === video.id ? { ...v, transcript, summary, transcribing: false } : v
+        v.id === video.id ? { ...v, transcript, transcriptSegments, summary, transcribing: false } : v
       )
       setVideos(finalVideos)
       localStorage.setItem('sc2-videos', JSON.stringify(finalVideos))
 
       // Show the video detail with transcript and summary
-      setSelectedVideo({ ...video, transcript, summary, transcribing: false })
+      setSelectedVideo({ ...video, transcript, transcriptSegments, summary, transcribing: false })
 
     } catch (error) {
       console.error('Transcription failed:', error)
@@ -2236,7 +2261,42 @@ export default function App() {
                         Copy
                       </button>
                     </div>
-                    <div style={{...styles.transcriptContent}}>{selectedVideo.transcript}</div>
+                    {selectedVideo.transcriptSegments && selectedVideo.transcriptSegments.length > 0 ? (
+                      <div style={styles.transcriptContent}>
+                        {selectedVideo.transcriptSegments.map((segment, index) => (
+                          <div key={index} style={{marginBottom: 12, display: 'flex', gap: 8}}>
+                            <button
+                              onClick={() => {
+                                if (videoRef.current) {
+                                  videoRef.current.currentTime = segment.start
+                                  videoRef.current.play()
+                                }
+                              }}
+                              style={{
+                                backgroundColor: 'transparent',
+                                border: 'none',
+                                color: '#1e90ff',
+                                fontSize: 12,
+                                fontFamily: 'monospace',
+                                cursor: 'pointer',
+                                padding: 0,
+                                minWidth: 55,
+                                textAlign: 'left',
+                                flexShrink: 0,
+                              }}
+                              title="Click to jump to this time"
+                            >
+                              {formatTimestamp(segment.start)}
+                            </button>
+                            <span style={{color: '#ccc', fontSize: 13, lineHeight: 1.6}}>
+                              {segment.text}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div style={styles.transcriptContent}>{selectedVideo.transcript}</div>
+                    )}
                   </div>
                 ) : selectedVideo.transcribing ? (
                   <div style={styles.emptyState}>

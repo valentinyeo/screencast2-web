@@ -2,6 +2,16 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.62] - 2026-01-24
+
+### Added
+- **Clickable timestamps in transcript** - Jump to any moment in the video by clicking timestamps
+- **YouTube-style timestamped segments** - Transcript now displays with timestamps from Groq Whisper API
+- **TranscriptSegment interface** - New data structure to store segment timing and text from API
+
+### Changed
+- **Enhanced transcript storage** - Videos now store both full text and timestamped segments for better UX
+
 ## [0.1.61] - 2026-01-24
 
 ### Fixed
