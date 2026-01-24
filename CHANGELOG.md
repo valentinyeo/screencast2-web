@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.51] - 2026-01-24
+
+### Fixed
+- **Recording beep no longer captured in video** - Both browser and FFmpeg recording modes now play the start beep 300ms before recording begins, preventing the beep sound from being included in the recorded video
+
 ## [0.1.50] - 2026-01-24
 
 ### Added

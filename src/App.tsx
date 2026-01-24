@@ -82,6 +82,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.51',
+    date: '2026-01-24',
+    changes: [
+      { type: 'fixed', text: 'Recording beep no longer captured in video - beep now plays 300ms before recording starts' },
+    ]
+  },
+  {
     version: '0.1.50',
     date: '2026-01-24',
     changes: [
@@ -835,15 +842,20 @@ export default function App() {
         invoke('set_recording_state', { recording: false }).catch(() => {})
       }
 
-      recorder.current.start(1000)
-      setState('recording')
-      setSeconds(0)
-      recordingStartTime.current = Date.now()
-      addLog('Recording started')
+      // Play beep first, then start recording after 300ms to avoid capturing beep
       playSound('start')
-      invoke('set_recording_state', { recording: true }).catch(() => {})
-      getCurrentWindow().minimize().catch(() => {})
-      timer.current = window.setInterval(() => setSeconds(s => s + 1), 1000)
+      addLog('Recording starting in 300ms...')
+
+      setTimeout(() => {
+        recorder.current!.start(1000)
+        setState('recording')
+        setSeconds(0)
+        recordingStartTime.current = Date.now()
+        addLog('Recording started')
+        invoke('set_recording_state', { recording: true }).catch(() => {})
+        getCurrentWindow().minimize().catch(() => {})
+        timer.current = window.setInterval(() => setSeconds(s => s + 1), 1000)
+      }, 300)
     } catch (e) {
       addLog(`Failed to start recording: ${e}`)
       console.error(e)
@@ -952,37 +964,42 @@ export default function App() {
 
     addLog('Starting quick record (FFmpeg full-screen)...')
 
-    try {
-      // Get save location
-      let dir = saveLocation
-      if (!dir) {
-        dir = await downloadDir()
+    // Play beep first, then start recording after 300ms to avoid capturing beep
+    playSound('start')
+    addLog('Recording starting in 300ms...')
+
+    setTimeout(async () => {
+      try {
+        // Get save location
+        let dir = saveLocation
+        if (!dir) {
+          dir = await downloadDir()
+        }
+
+        // Determine codec - use mp4 for FFmpeg as it's more reliable
+        const ffmpegCodec = codec === 'mp4' ? 'mp4' : 'webm'
+
+        const outputPath = await invoke<string>('start_ffmpeg_recording', {
+          outputDir: dir,
+          codec: ffmpegCodec,
+          bitrate: bitrate
+        })
+
+        setFfmpegRecording(true)
+        setFfmpegOutputPath(outputPath)
+        setSeconds(0)
+        recordingStartTime.current = Date.now()
+        timer.current = window.setInterval(() => setSeconds(s => s + 1), 1000)
+        addLog(`FFmpeg recording started: ${outputPath}`)
+        invoke('set_recording_state', { recording: true }).catch(() => {})
+        getCurrentWindow().minimize().catch(() => {})
+
+      } catch (e) {
+        addLog(`Failed to start FFmpeg recording: ${e}`)
+        // Fall back to browser recording
+        start()
       }
-
-      // Determine codec - use mp4 for FFmpeg as it's more reliable
-      const ffmpegCodec = codec === 'mp4' ? 'mp4' : 'webm'
-
-      const outputPath = await invoke<string>('start_ffmpeg_recording', {
-        outputDir: dir,
-        codec: ffmpegCodec,
-        bitrate: bitrate
-      })
-
-      setFfmpegRecording(true)
-      setFfmpegOutputPath(outputPath)
-      setSeconds(0)
-      recordingStartTime.current = Date.now()
-      timer.current = window.setInterval(() => setSeconds(s => s + 1), 1000)
-      addLog(`FFmpeg recording started: ${outputPath}`)
-      playSound('start')
-      invoke('set_recording_state', { recording: true }).catch(() => {})
-      getCurrentWindow().minimize().catch(() => {})
-
-    } catch (e) {
-      addLog(`Failed to start FFmpeg recording: ${e}`)
-      // Fall back to browser recording
-      start()
-    }
+    }, 300)
   }, [ffmpegAvailable, saveLocation, codec, bitrate, start])
 
   const stopQuickRecord = useCallback(async () => {
