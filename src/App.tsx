@@ -99,6 +99,21 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.68',
+    date: '2026-01-24',
+    changes: [
+      { type: 'added', text: 'Audio Quality setting - choose Basic/Enhanced/Studio processing for FFmpeg recordings' },
+      { type: 'added', text: 'Enhanced quality (recommended) - podcast-quality with professional filters' },
+    ]
+  },
+  {
+    version: '0.1.67',
+    date: '2026-01-24',
+    changes: [
+      { type: 'added', text: 'Website: Summary/Transcript/Keyframes tabs with clickable timestamps and keyframes' },
+    ]
+  },
+  {
     version: '0.1.66',
     date: '2026-01-24',
     changes: [
@@ -646,6 +661,7 @@ export default function App() {
   const [videos, setVideos] = useState<VideoInfo[]>([])
   const [codec, setCodec] = useState<Codec>('av1')
   const [bitrate, setBitrate] = useState<Bitrate>('1000000')
+  const [audioQuality, setAudioQuality] = useState<'basic' | 'enhanced' | 'studio'>('enhanced')
   const [saveLocation, setSaveLocation] = useState<string>('')
   const [apiKey, setApiKey] = useState('')
   const [openRouterKey, setOpenRouterKey] = useState('')
@@ -740,6 +756,14 @@ export default function App() {
     const stored = localStorage.getItem('sc2-bitrate') as Bitrate | null
     if (stored) {
       setBitrate(stored)
+    }
+  }, [])
+
+  // Load audio quality preference
+  useEffect(() => {
+    const stored = localStorage.getItem('sc2-audioquality')
+    if (stored === 'basic' || stored === 'enhanced' || stored === 'studio') {
+      setAudioQuality(stored)
     }
   }, [])
 
@@ -1118,7 +1142,8 @@ export default function App() {
         const outputPath = await invoke<string>('start_ffmpeg_recording', {
           outputDir: dir,
           codec: ffmpegCodec,
-          bitrate: bitrate
+          bitrate: bitrate,
+          audioQuality: audioQuality
         })
 
         setFfmpegRecording(true)
@@ -2715,6 +2740,25 @@ export default function App() {
                     <option value="2000000">2 Mbps</option>
                     <option value="4000000">4 Mbps</option>
                     <option value="8000000">8 Mbps (Highest)</option>
+                  </select>
+                </div>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>Audio Quality</div>
+                    <div style={styles.settingDesc}>Audio processing filters for microphone (FFmpeg only)</div>
+                  </div>
+                  <select
+                    style={styles.settingSelect}
+                    value={audioQuality}
+                    onChange={(e) => {
+                      const val = e.target.value as 'basic' | 'enhanced' | 'studio'
+                      setAudioQuality(val)
+                      localStorage.setItem('sc2-audioquality', val)
+                    }}
+                  >
+                    <option value="basic">Basic (Light filtering)</option>
+                    <option value="enhanced">Enhanced (Recommended - Podcast quality)</option>
+                    <option value="studio">Studio (Maximum processing)</option>
                   </select>
                 </div>
                 <div style={styles.settingCard}>

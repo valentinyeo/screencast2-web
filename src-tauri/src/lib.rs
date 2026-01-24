@@ -626,7 +626,7 @@ fn get_default_audio_device() -> Option<String> {
 
 // Start FFmpeg screen recording (full screen, no picker)
 #[tauri::command]
-fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String) -> Result<String, String> {
+fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String, audio_quality: String) -> Result<String, String> {
     // Initialize statics if needed
     let _ = FFMPEG_PROCESS.get_or_init(|| Mutex::new(None));
     let _ = FFMPEG_OUTPUT_PATH.get_or_init(|| Mutex::new(None));
@@ -691,6 +691,39 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String) ->
             "-deadline".to_string(), "good".to_string(),
             "-cpu-used".to_string(), "2".to_string(),     // Balance speed/compression
             "-row-mt".to_string(), "1".to_string(),       // Enable row-based multithreading
+        ]);
+    }
+
+    // Audio processing filters based on quality setting
+    if has_audio {
+        let audio_filter = match audio_quality.as_str() {
+            "enhanced" => {
+                // Enhanced: Professional podcast quality
+                // - Remove low rumble and harsh highs
+                // - Noise reduction
+                // - Compression to even out volume
+                // - EQ to reduce sibilance
+                // - Normalize to broadcast standards
+                "highpass=f=80,lowpass=f=8000,afftdn=nf=-25,acompressor=threshold=-20dB:ratio=4:attack=5:release=50,equalizer=f=3000:width_type=h:width=2000:g=-3,loudnorm"
+            }
+            "studio" => {
+                // Studio: Maximum processing
+                // - Aggressive noise reduction
+                // - Strong compression
+                // - De-essing for sibilance
+                // - Loudness normalization
+                "highpass=f=80,lowpass=f=8000,afftdn=nf=-30,acompressor=threshold=-22dB:ratio=6:attack=5:release=50,equalizer=f=3000:width_type=h:width=2000:g=-5,equalizer=f=6000:width_type=h:width=3000:g=-4,loudnorm"
+            }
+            "basic" | _ => {
+                // Basic: Light filtering (default)
+                // - Remove rumble and extreme highs
+                // - Gentle compression
+                "highpass=f=100,lowpass=f=7000,acompressor=threshold=-18dB:ratio=3:attack=5:release=50"
+            }
+        };
+
+        args.extend([
+            "-af".to_string(), audio_filter.to_string(),
         ]);
     }
 

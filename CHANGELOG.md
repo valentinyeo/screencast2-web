@@ -2,6 +2,21 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.68] - 2026-01-24
+
+### Added
+- **Audio Quality Setting** - Choose Basic/Enhanced/Studio audio processing for FFmpeg recordings
+- **Audio Filters** - Highpass/lowpass filters, noise reduction, compression, EQ, loudness normalization
+- **Enhanced Quality (Recommended)** - Podcast-quality audio with professional processing filters
+- **Studio Quality** - Maximum audio processing for best sound quality
+
+## [0.1.67] - 2026-01-24
+
+### Added
+- **Website: Summary/Transcript/Keyframes tabs** - Matching desktop app layout
+- **Website: Clickable timestamps** - Click transcript timestamps to seek video
+- **Website: Clickable keyframes** - Click keyframes to jump to that moment
+
 ## [0.1.66] - 2026-01-24
 
 ### Added
