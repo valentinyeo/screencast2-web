@@ -2784,7 +2784,11 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       <div style={styles.videoDetailLayout}>
         {/* Left column: Video player */}
         <div style={styles.videoColumn}>
-          <button style={{...styles.backButton, marginBottom: 16}} onClick={() => { setSelectedVideo(null); setEditingFilename(false); setView('main') }}>
+          <button
+            style={{...styles.backButton, marginBottom: 16}}
+            onClick={() => { setSelectedVideo(null); setEditingFilename(false); setView('main') }}
+            title="Back to Videos (Escape)"
+          >
             ← Back
           </button>
 
@@ -2879,18 +2883,21 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             <button
               style={{...styles.sidebarTab, ...(activeTab === 'summary' ? styles.sidebarTabActive : {})}}
               onClick={() => setActiveTab('summary')}
+              title="Summary (Tab to cycle)"
             >
               Summary
             </button>
             <button
               style={{...styles.sidebarTab, ...(activeTab === 'transcript' ? styles.sidebarTabActive : {})}}
               onClick={() => setActiveTab('transcript')}
+              title="Transcript (Tab to cycle)"
             >
               Transcript
             </button>
             <button
               style={{...styles.sidebarTab, ...(activeTab === 'keyframes' ? styles.sidebarTabActive : {})}}
               onClick={() => setActiveTab('keyframes')}
+              title="Keyframes (Tab to cycle)"
             >
               Keyframes
             </button>
@@ -3166,6 +3173,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 <button
                   style={styles.sidebarActionButton}
                   onClick={() => openVideo(selectedVideo)}
+                  title="Open File (Ctrl+D)"
                 >
                   Open File <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Ctrl+D)</span>
                 </button>
@@ -3198,6 +3206,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       document.body.removeChild(a)
                       URL.revokeObjectURL(url)
                     }}
+                    title="Download Transcript (Ctrl+T)"
                   >
                     Download Transcript <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Ctrl+T)</span>
                   </button>
