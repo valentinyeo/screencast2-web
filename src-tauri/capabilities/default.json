@@ -27,6 +27,10 @@
     "process:allow-restart",
     "global-shortcut:allow-register",
     "global-shortcut:allow-unregister",
+    "store:default",
+    "store:allow-get",
+    "store:allow-set",
+    "store:allow-save",
     {
       "identifier": "http:default",
       "allow": [

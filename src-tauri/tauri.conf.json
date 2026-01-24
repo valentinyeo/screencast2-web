@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Screencast2",
-  "version": "0.1.49",
+  "version": "0.1.50",
   "identifier": "com.screencast2.recorder",
   "build": {
     "frontendDist": "../dist",
@@ -46,7 +46,8 @@
         "installMode": "currentUser",
         "installerIcon": "icons/icon.ico",
         "headerImage": null,
-        "sidebarImage": null
+        "sidebarImage": null,
+        "deleteAppDataOnUninstall": false
       }
     },
     "shortDescription": "Lightweight screen recorder",

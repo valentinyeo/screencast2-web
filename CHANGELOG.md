@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.50] - 2026-01-24
+
+### Fixed
+- **NSIS installer now preserves app data** - Added `deleteAppDataOnUninstall: false` to prevent API key loss on reinstall
+- **Added Tauri store plugin** - Backup persistent storage system for critical settings
+
 ## [0.1.49] - 2026-01-24
 
 ### Added

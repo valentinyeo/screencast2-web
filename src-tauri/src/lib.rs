@@ -74,6 +74,37 @@ fn get_log_path_cmd() -> String {
     get_log_path().to_string_lossy().to_string()
 }
 
+// Persistent storage commands that survive app reinstalls
+#[tauri::command]
+fn get_persistent_value(app: AppHandle, key: String) -> Result<Option<String>, String> {
+    use tauri_plugin_store::StoreExt;
+
+    let store = app.store("settings.json").map_err(|e| e.to_string())?;
+
+    match store.get(&key) {
+        Some(value) => {
+            // Convert serde_json::Value to String
+            if let Some(s) = value.as_str() {
+                Ok(Some(s.to_string()))
+            } else {
+                Ok(Some(value.to_string()))
+            }
+        },
+        None => Ok(None)
+    }
+}
+
+#[tauri::command]
+fn set_persistent_value(app: AppHandle, key: String, value: String) -> Result<(), String> {
+    use tauri_plugin_store::StoreExt;
+
+    let store = app.store("settings.json").map_err(|e| e.to_string())?;
+    store.set(key, serde_json::json!(value));
+    store.save().map_err(|e| e.to_string())?;
+
+    Ok(())
+}
+
 fn check_single_instance() -> bool {
     use std::fs::OpenOptions;
     use std::io::ErrorKind;
@@ -831,6 +862,7 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_http::init())
+        .plugin(tauri_plugin_store::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             set_recording_state,
             get_recording_state,
@@ -844,6 +876,8 @@ pub fn run() {
             fix_video_seeking,
             write_log,
             get_log_path_cmd,
+            get_persistent_value,
+            set_persistent_value,
             check_ffmpeg,
             install_ffmpeg,
             start_ffmpeg_recording,

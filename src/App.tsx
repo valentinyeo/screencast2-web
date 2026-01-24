@@ -82,6 +82,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.50',
+    date: '2026-01-24',
+    changes: [
+      { type: 'fixed', text: 'NSIS installer now preserves app data - added deleteAppDataOnUninstall: false to prevent API key loss on reinstall' },
+      { type: 'fixed', text: 'Added Tauri store plugin as backup persistent storage system for critical settings' },
+    ]
+  },
+  {
     version: '0.1.49',
     date: '2026-01-24',
     changes: [
