@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.48] - 2026-01-24
+
+### Fixed
+- **API keys now persist across reinstalls** - Settings are saved to %APPDATA% instead of localStorage
+- **Auto-migration** - Existing localStorage settings automatically migrate to persistent storage
+
 ## [0.1.47] - 2026-01-24
 
 ### Changed

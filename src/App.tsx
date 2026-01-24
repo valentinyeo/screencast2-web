@@ -82,6 +82,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.48',
+    date: '2026-01-24',
+    changes: [
+      { type: 'fixed', text: 'API keys now persist across reinstalls (saved to %APPDATA%)' },
+      { type: 'fixed', text: 'Auto-migration from localStorage to persistent storage' },
+    ]
+  },
+  {
     version: '0.1.47',
     date: '2026-01-24',
     changes: [
@@ -589,6 +597,25 @@ export default function App() {
     }
   }, [])
 
+  // Save settings to persistent file (survives reinstalls)
+  const saveSettings = useCallback(async (updates: Partial<{
+    apiKey: string
+    openRouterKey: string
+    uploadSecret: string
+    codec: Codec
+    bitrate: Bitrate
+    saveLocation: string
+  }>) => {
+    try {
+      const settingsJson = await invoke<string>('read_settings').catch(() => '{}')
+      const settings = JSON.parse(settingsJson)
+      const newSettings = { ...settings, ...updates }
+      await invoke('write_settings', { settings: JSON.stringify(newSettings) })
+    } catch (e) {
+      console.error('Failed to save settings:', e)
+    }
+  }, [])
+
   // Load settings from persistent file (survives reinstalls)
   useEffect(() => {
     const loadSettings = async () => {
@@ -605,11 +632,20 @@ export default function App() {
       } catch (e) {
         // Fall back to localStorage for migration
         const stored = localStorage.getItem('sc2-groq-apikey')
-        if (stored) setApiKey(stored)
+        if (stored) {
+          setApiKey(stored)
+          saveSettings({ apiKey: stored }) // Migrate to persistent file
+        }
         const openRouter = localStorage.getItem('sc2-openrouter')
-        if (openRouter) setOpenRouterKey(openRouter)
+        if (openRouter) {
+          setOpenRouterKey(openRouter)
+          saveSettings({ openRouterKey: openRouter })
+        }
         const secret = localStorage.getItem('sc2-upload-secret')
-        if (secret) setUploadSecret(secret)
+        if (secret) {
+          setUploadSecret(secret)
+          saveSettings({ uploadSecret: secret })
+        }
       }
     }
     loadSettings()
@@ -1369,11 +1405,22 @@ export default function App() {
   }
 
   // Auto-process video: transcribe and generate title
-  // This reads from localStorage to avoid stale closures in onstop
+  // This reads from persistent file to avoid stale closures in onstop
   const autoProcessVideo = async (videoInfo: VideoInfo) => {
-    // Read API key from localStorage (not state, to avoid stale closure)
-    const storedApiKey = localStorage.getItem('sc2-groq-apikey')
-    const storedOpenRouterKey = localStorage.getItem('sc2-openrouter')
+    // Read API keys from persistent settings file
+    let storedApiKey = ''
+    let storedOpenRouterKey = ''
+
+    try {
+      const settingsJson = await invoke<string>('read_settings')
+      const settings = JSON.parse(settingsJson)
+      storedApiKey = settings.apiKey || ''
+      storedOpenRouterKey = settings.openRouterKey || ''
+    } catch (e) {
+      // Fall back to localStorage for migration
+      storedApiKey = localStorage.getItem('sc2-groq-apikey') || ''
+      storedOpenRouterKey = localStorage.getItem('sc2-openrouter') || ''
+    }
 
     if (!storedApiKey) {
       addLog('Auto-transcribe skipped: No API key configured')
@@ -2021,7 +2068,7 @@ export default function App() {
                     onChange={(e) => {
                       const val = e.target.value as Codec
                       setCodec(val)
-                      localStorage.setItem('sc2-codec', val)
+                      saveSettings({ codec: val })
                     }}
                   >
                     <option value="av1">AV1 (Recommended)</option>
@@ -2040,7 +2087,7 @@ export default function App() {
                     onChange={(e) => {
                       const val = e.target.value as Bitrate
                       setBitrate(val)
-                      localStorage.setItem('sc2-bitrate', val)
+                      saveSettings({ bitrate: val })
                     }}
                   >
                     <option value="500000">0.5 Mbps (Smallest)</option>
@@ -2132,7 +2179,7 @@ export default function App() {
                     value={apiKey}
                     onChange={(e) => {
                       setApiKey(e.target.value)
-                      localStorage.setItem('sc2-groq-apikey', e.target.value)
+                      saveSettings({ apiKey: e.target.value })
                     }}
                     placeholder="gsk_..."
                   />
@@ -2148,7 +2195,7 @@ export default function App() {
                     value={openRouterKey}
                     onChange={(e) => {
                       setOpenRouterKey(e.target.value)
-                      localStorage.setItem('sc2-openrouter', e.target.value)
+                      saveSettings({ openRouterKey: e.target.value })
                     }}
                     placeholder="sk-or-..."
                   />
@@ -2168,7 +2215,7 @@ export default function App() {
                     value={uploadSecret}
                     onChange={(e) => {
                       setUploadSecret(e.target.value)
-                      localStorage.setItem('sc2-upload-secret', e.target.value)
+                      saveSettings({ uploadSecret: e.target.value })
                     }}
                     placeholder="sc2-..."
                   />
