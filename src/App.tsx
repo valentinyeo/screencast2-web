@@ -82,6 +82,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.54',
+    date: '2026-01-24',
+    changes: [
+      { type: 'fixed', text: 'Transcription API bug - fixed timestamp_granularities parameter format (now uses array notation)' },
+    ]
+  },
+  {
     version: '0.1.53',
     date: '2026-01-24',
     changes: [
@@ -1496,7 +1503,7 @@ export default function App() {
       formData.append('file', blob, videoInfo.filename)
       formData.append('model', 'whisper-large-v3')
       formData.append('response_format', 'verbose_json')
-      formData.append('timestamp_granularities', 'segment')
+      formData.append('timestamp_granularities[]', 'segment')
 
       const transcriptResponse = await tauriFetch('https://api.groq.com/openai/v1/audio/transcriptions', {
         method: 'POST',
@@ -1715,7 +1722,7 @@ export default function App() {
       formData.append('file', blob, video.filename)
       formData.append('model', 'whisper-large-v3')
       formData.append('response_format', 'verbose_json')
-      formData.append('timestamp_granularities', 'segment')
+      formData.append('timestamp_granularities[]', 'segment')
 
       // Call Groq Whisper API
       const transcriptResponse = await tauriFetch('https://api.groq.com/openai/v1/audio/transcriptions', {

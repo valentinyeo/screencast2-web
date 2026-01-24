@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.54] - 2026-01-24
+
+### Fixed
+- **Transcription API bug** - Fixed timestamp_granularities parameter format (changed from 'segment' to array notation 'segment[]' as required by Groq API)
+
 ## [0.1.53] - 2026-01-24
 
 ### Added
