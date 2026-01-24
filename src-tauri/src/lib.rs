@@ -899,6 +899,54 @@ fn is_ffmpeg_recording() -> bool {
     false
 }
 
+// Capture screenshot of primary monitor
+#[tauri::command]
+fn capture_screenshot(output_dir: String) -> Result<String, String> {
+    // Get primary monitor bounds
+    let (x, y, width, height) = get_primary_monitor_bounds();
+
+    // Generate output filename with timestamp
+    let timestamp = chrono::Local::now().format("%s").to_string();
+    let filename = format!("SC2-{}.png", timestamp);
+    let output_path = PathBuf::from(&output_dir).join(&filename);
+    let output_str = output_path.to_string_lossy().to_string();
+
+    // Build FFmpeg command for single frame capture
+    let mut args = vec![
+        "-y".to_string(),                    // Overwrite output
+        "-f".to_string(), "gdigrab".to_string(),  // Windows screen capture
+        "-framerate".to_string(), "1".to_string(),    // Just need 1 frame
+        "-offset_x".to_string(), x.to_string(),
+        "-offset_y".to_string(), y.to_string(),
+        "-video_size".to_string(), format!("{}x{}", width, height),
+        "-i".to_string(), "desktop".to_string(),
+        "-frames:v".to_string(), "1".to_string(),    // Capture only 1 frame
+        "-q:v".to_string(), "2".to_string(),         // High quality (1-31, lower is better)
+        output_str.clone(),
+    ];
+
+    // Run FFmpeg
+    #[cfg(target_os = "windows")]
+    let status = Command::new("ffmpeg")
+        .args(&args)
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
+
+    #[cfg(not(target_os = "windows"))]
+    let status = Command::new("ffmpeg")
+        .args(&args)
+        .output()
+        .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
+
+    if status.status.success() {
+        Ok(output_str)
+    } else {
+        let stderr = String::from_utf8_lossy(&status.stderr);
+        Err(format!("FFmpeg screenshot failed: {}", stderr))
+    }
+}
+
 #[tauri::command]
 async fn fix_video_seeking(path: String) -> Result<bool, String> {
     // Run FFmpeg to remux the video and add proper seeking metadata (Cues)
@@ -986,6 +1034,7 @@ pub fn run() {
             resume_ffmpeg_recording,
             is_ffmpeg_recording,
             is_ffmpeg_paused,
+            capture_screenshot,
             read_settings,
             write_settings
         ])
@@ -1062,6 +1111,17 @@ pub fn run() {
                 // Only fire on key press, not release
                 if event.state == ShortcutState::Pressed {
                     let _ = handle_for_quick.emit("quick-record", ());
+                }
+            })?;
+
+            // Register global hotkey (Ctrl+Alt+S) - take screenshot
+            let screenshot_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyS);
+            let handle_for_screenshot = app.handle().clone();
+
+            app.global_shortcut().on_shortcut(screenshot_shortcut, move |_app, _shortcut, event| {
+                // Only fire on key press, not release
+                if event.state == ShortcutState::Pressed {
+                    let _ = handle_for_screenshot.emit("quick-screenshot", ());
                 }
             })?;
 

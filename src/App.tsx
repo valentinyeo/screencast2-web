@@ -2443,7 +2443,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       <div style={styles.videoDetailLayout}>
         {/* Left column: Video player */}
         <div style={styles.videoColumn}>
-          <button style={{...styles.backButton, marginBottom: 16}} onClick={() => { setSelectedVideo(null); setEditingFilename(false) }}>
+          <button style={{...styles.backButton, marginBottom: 16}} onClick={() => { setSelectedVideo(null); setEditingFilename(false); setView('main') }}>
             ← Back
           </button>
 

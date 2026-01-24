@@ -5,7 +5,7 @@ All notable changes to Screencast 2 will be documented in this file.
 ## [0.1.71] - 2026-01-24
 
 ### Fixed
-- **Blank screen navigation bug** - Fixed blank screen when clicking back from video detail view to main view by moving React hooks to proper position at component top level
+- **Blank screen navigation bug** - Fixed blank screen when clicking back from video detail view by resetting view state to 'main' in back button handler
 
 ## [0.1.70] - 2026-01-24
 
