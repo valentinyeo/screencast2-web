@@ -82,6 +82,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.59',
+    date: '2026-01-24',
+    changes: [
+      { type: 'changed', text: 'Added debug logging to diagnose tray icon issue' },
+    ]
+  },
+  {
     version: '0.1.58',
     date: '2026-01-24',
     changes: [

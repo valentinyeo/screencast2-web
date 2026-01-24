@@ -213,6 +213,8 @@ fn build_tray_menu(app: &AppHandle, recording: bool) -> tauri::Result<Menu<tauri
 }
 
 fn update_tray(app: &AppHandle, recording: bool) {
+    println!("[TRAY DEBUG] update_tray called, recording={}", recording);
+
     if let Some(tray) = app.tray_by_id("main") {
         if let Ok(menu) = build_tray_menu(app, recording) {
             let _ = tray.set_menu(Some(menu));
@@ -225,6 +227,7 @@ fn update_tray(app: &AppHandle, recording: bool) {
             "Screencast2"
         };
         let _ = tray.set_tooltip(Some(tooltip));
+        println!("[TRAY DEBUG] Tooltip set to: {}", tooltip);
 
         // Update icon to show recording state
         let icon_path = if recording {
@@ -232,17 +235,34 @@ fn update_tray(app: &AppHandle, recording: bool) {
         } else {
             "icons/32x32.png"
         };
+        println!("[TRAY DEBUG] Icon path: {}", icon_path);
 
         // Load and set tray icon
-        if let Ok(icon_bytes) = std::fs::read(app.path().resource_dir().unwrap().join(icon_path)) {
-            // Decode PNG to RGBA
-            if let Ok(img) = image::load_from_memory(&icon_bytes) {
-                let rgba = img.to_rgba8();
-                let (width, height) = rgba.dimensions();
-                let icon = Image::new_owned(rgba.into_raw(), width, height);
-                let _ = tray.set_icon(Some(icon));
+        let resource_dir = app.path().resource_dir().unwrap();
+        let full_icon_path = resource_dir.join(icon_path);
+        println!("[TRAY DEBUG] Full icon path: {:?}", full_icon_path);
+
+        match std::fs::read(&full_icon_path) {
+            Ok(icon_bytes) => {
+                println!("[TRAY DEBUG] Icon file read successfully, {} bytes", icon_bytes.len());
+                match image::load_from_memory(&icon_bytes) {
+                    Ok(img) => {
+                        let rgba = img.to_rgba8();
+                        let (width, height) = rgba.dimensions();
+                        println!("[TRAY DEBUG] Image decoded: {}x{}", width, height);
+                        let icon = Image::new_owned(rgba.into_raw(), width, height);
+                        match tray.set_icon(Some(icon)) {
+                            Ok(_) => println!("[TRAY DEBUG] Icon set successfully!"),
+                            Err(e) => println!("[TRAY DEBUG] Failed to set icon: {:?}", e),
+                        }
+                    }
+                    Err(e) => println!("[TRAY DEBUG] Failed to decode image: {:?}", e),
+                }
             }
+            Err(e) => println!("[TRAY DEBUG] Failed to read icon file: {:?}", e),
         }
+    } else {
+        println!("[TRAY DEBUG] Tray not found!");
     }
 }
 

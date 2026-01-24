@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.59] - 2026-01-24
+
+### Changed
+- **Debug logging for tray icon** - Added detailed console logs to diagnose why recording icon doesn't show
+
 ## [0.1.58] - 2026-01-24
 
 ### Fixed
