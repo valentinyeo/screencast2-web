@@ -391,6 +391,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       border-radius: 6px;
       outline: none;
       transition: border-color 0.1s;
+      resize: vertical;
+      min-height: 42px;
     }
 
     .chat-input::placeholder {
@@ -512,14 +514,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           <div class="video-meta">${new Date(meta.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}${fileSize ? ` • ${fileSize}` : ''}</div>
         </div>
         <div class="video-actions">
-          <a href="/video/${id}?download=${encodeURIComponent(meta.filename)}" class="download-btn" aria-label="Download video">
+          <a href="/video/${id}?download=${encodeURIComponent(meta.filename)}" class="download-btn" aria-label="Download video (Ctrl+D)">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/></svg>
-            Video
+            Video <span style="opacity: 0.5; font-size: 0.65rem;">(Ctrl+D)</span>
           </a>
           ${meta.transcript ? `
-          <button type="button" class="download-btn" id="download-transcript" aria-label="Download transcript as text file">
+          <button type="button" class="download-btn" id="download-transcript" aria-label="Download transcript as text file (Ctrl+T)">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/></svg>
-            Transcript
+            Transcript <span style="opacity: 0.5; font-size: 0.65rem;">(Ctrl+T)</span>
           </button>
           ` : ''}
         </div>
@@ -589,7 +591,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             <div class="chat-input-area">
               <form class="chat-form" id="chat-form">
                 <label for="chat-input" class="visually-hidden" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0);">Ask about the video</label>
-                <input type="text" class="chat-input" id="chat-input" name="message" placeholder="Ask about the video..." autocomplete="off">
+                <textarea class="chat-input" id="chat-input" name="message" placeholder="Ask about the video..." autocomplete="off" rows="1"></textarea>
                 <button type="submit" class="chat-submit" id="chat-submit">Send</button>
               </form>
             </div>
@@ -617,18 +619,30 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const tabs = document.querySelectorAll('.panel-tab');
     const panes = document.querySelectorAll('.tab-pane');
 
+    function switchToTab(tabElement) {
+      tabs.forEach(t => {
+        t.classList.remove('active');
+        t.setAttribute('aria-selected', 'false');
+      });
+      panes.forEach(p => p.classList.remove('active'));
+
+      tabElement.classList.add('active');
+      tabElement.setAttribute('aria-selected', 'true');
+      const paneId = tabElement.getAttribute('aria-controls');
+      document.getElementById(paneId).classList.add('active');
+
+      // Auto-focus chat input when switching to chat tab
+      if (paneId === 'chat-pane') {
+        setTimeout(() => {
+          const chatInput = document.getElementById('chat-input');
+          if (chatInput) chatInput.focus();
+        }, 100);
+      }
+    }
+
     tabs.forEach(tab => {
       tab.addEventListener('click', () => {
-        tabs.forEach(t => {
-          t.classList.remove('active');
-          t.setAttribute('aria-selected', 'false');
-        });
-        panes.forEach(p => p.classList.remove('active'));
-
-        tab.classList.add('active');
-        tab.setAttribute('aria-selected', 'true');
-        const paneId = tab.getAttribute('aria-controls');
-        document.getElementById(paneId).classList.add('active');
+        switchToTab(tab);
       });
     });
 
@@ -691,6 +705,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return div.innerHTML;
     }
 
+    // Chat input: Enter to send, Shift+Enter for newline
+    chatInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        chatForm.dispatchEvent(new Event('submit'));
+      }
+    });
+
     chatForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const message = chatInput.value.trim();
@@ -698,6 +720,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
       addMessage('user', message);
       chatInput.value = '';
+      chatInput.style.height = 'auto'; // Reset height after send
       chatSubmit.disabled = true;
       addTypingIndicator();
 
@@ -735,6 +758,86 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       } finally {
         chatSubmit.disabled = false;
         chatInput.focus();
+      }
+    });
+
+    // Auto-resize textarea as user types
+    chatInput.addEventListener('input', () => {
+      chatInput.style.height = 'auto';
+      chatInput.style.height = chatInput.scrollHeight + 'px';
+    });
+
+    // Global keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+      // Ignore shortcuts when typing in chat input (except Ctrl+ shortcuts)
+      const isTypingInChat = e.target === chatInput;
+
+      // Spacebar: Play/Pause (Task #41)
+      if (e.code === 'Space' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && !isTypingInChat) {
+        e.preventDefault();
+        if (player.paused) {
+          player.play();
+        } else {
+          player.pause();
+        }
+      }
+
+      // Tab: Cycle through tabs (Task #43)
+      if (e.code === 'Tab' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && !isTypingInChat) {
+        e.preventDefault();
+        const tabsArray = Array.from(tabs);
+        const currentIndex = tabsArray.findIndex(t => t.classList.contains('active'));
+        const nextIndex = (currentIndex + 1) % tabsArray.length;
+        switchToTab(tabsArray[nextIndex]);
+      }
+
+      // Ctrl+D: Download video (Task #42)
+      if (e.ctrlKey && e.key === 'd' && !e.shiftKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        const videoDownloadBtn = document.querySelector('.download-btn[href^="/video/"]');
+        if (videoDownloadBtn) {
+          videoDownloadBtn.click();
+        }
+      }
+
+      // Ctrl+T: Download transcript (Task #42)
+      if (e.ctrlKey && e.key === 't' && !e.shiftKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        const downloadTranscriptBtn = document.getElementById('download-transcript');
+        if (downloadTranscriptBtn) {
+          downloadTranscriptBtn.click();
+        }
+      }
+
+      // Ctrl+Q: Refocus chat input
+      if (e.ctrlKey && e.key === 'q') {
+        e.preventDefault();
+        const chatTab = document.getElementById('chat-tab');
+        const chatPane = document.getElementById('chat-pane');
+
+        // Switch to chat tab if not already active
+        if (!chatPane.classList.contains('active')) {
+          switchToTab(chatTab);
+        } else {
+          // Already on chat tab, just focus input
+          chatInput.focus();
+        }
+      }
+
+      // Ctrl+Shift+O: Toggle AI chat panel (open/close)
+      if (e.ctrlKey && e.shiftKey && e.key === 'O') {
+        e.preventDefault();
+        const chatTab = document.getElementById('chat-tab');
+        const chatPane = document.getElementById('chat-pane');
+
+        if (chatPane.classList.contains('active')) {
+          // Chat is open, switch to summary tab
+          const summaryTab = document.getElementById('summary-tab');
+          switchToTab(summaryTab);
+        } else {
+          // Chat is closed, open it
+          switchToTab(chatTab);
+        }
       }
     });
 
