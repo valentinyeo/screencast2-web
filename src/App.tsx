@@ -110,6 +110,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.71',
+    date: '2026-01-24',
+    changes: [
+      { type: 'fixed', text: 'Blank screen navigation bug - fixed blank screen when clicking back from video detail view to main view' },
+    ]
+  },
+  {
     version: '0.1.70',
     date: '2026-01-24',
     changes: [
@@ -704,6 +711,8 @@ export default function App() {
   const [tempFilename, setTempFilename] = useState('')
   const [uploading, setUploading] = useState(false)
   const [debugLogs, setDebugLogs] = useState<string[]>([])
+  const [activeTab, setActiveTab] = useState<'summary' | 'transcript' | 'keyframes'>('summary')
+  const plyrRef = useRef<any>(null)
 
   const addLog = (message: string) => {
     const timestamp = new Date().toLocaleTimeString()
@@ -1987,10 +1996,16 @@ export default function App() {
 
   // Extract topics from transcript using AI
   const extractTopics = async (video: VideoInfo) => {
+    console.log('[extractTopics] Starting topic extraction for:', video.filename)
+
     if (!video.transcript || !video.transcriptSegments) {
+      console.log('[extractTopics] Missing transcript or segments')
       alert('Please transcribe the video first')
       return
     }
+
+    console.log('[extractTopics] Transcript length:', video.transcript.length)
+    console.log('[extractTopics] Segments count:', video.transcriptSegments.length)
 
     // Update video to show extracting state
     const updatedVideos = videos.map(v =>
@@ -2018,11 +2033,13 @@ export default function App() {
 
       const topicKey = storedOpenRouterKey || storedApiKey
       if (!topicKey) {
+        console.log('[extractTopics] No API key found')
         alert('Please set your OpenRouter or Groq API key in Settings first')
         setView('settings')
         return
       }
 
+      console.log('[extractTopics] Using API:', storedOpenRouterKey ? 'OpenRouter' : 'Groq')
       addLog('Extracting topics from transcript...')
 
       const apiUrl = storedOpenRouterKey
@@ -2042,6 +2059,7 @@ export default function App() {
         .map(seg => `[${formatTimestamp(seg.start)}] ${seg.text}`)
         .join('\n')
 
+      console.log('[extractTopics] Sending API request to:', apiUrl)
       const response = await tauriFetch(apiUrl, {
         method: 'POST',
         headers,
@@ -2079,43 +2097,51 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       })
 
       if (!response.ok) {
+        const errorText = await response.text()
+        console.error('[extractTopics] API error:', response.status, errorText)
         throw new Error(`Topic extraction API error: ${response.status}`)
       }
 
       const data = await response.json()
+      console.log('[extractTopics] API response:', data)
       const content = data.choices[0].message.content.trim()
+      console.log('[extractTopics] Raw content:', content)
 
       // Parse JSON response
       let topics: TopicCluster[] = []
       try {
         // Remove markdown code blocks if present
         const jsonContent = content.replace(/```json\n?/g, '').replace(/```\n?/g, '')
+        console.log('[extractTopics] Cleaned JSON:', jsonContent)
         topics = JSON.parse(jsonContent)
+        console.log('[extractTopics] Parsed topics:', topics)
       } catch (e) {
+        console.error('[extractTopics] JSON parse error:', e)
+        console.error('[extractTopics] Failed content:', content)
         throw new Error('Failed to parse topic extraction response')
       }
 
       // Cluster keyframes and transcript for each topic
-      if (video.keyframes) {
-        topics = topics.map(topic => {
-          // Find keyframes in this topic's time range
-          const topicKeyframes = video.keyframes?.filter(
-            kf => kf.timestamp >= topic.startTime && kf.timestamp <= topic.endTime
-          )
+      console.log('[extractTopics] Clustering keyframes and transcript...')
+      topics = topics.map(topic => {
+        // Find keyframes in this topic's time range (if keyframes exist)
+        const topicKeyframes = video.keyframes?.filter(
+          kf => kf.timestamp >= topic.startTime && kf.timestamp <= topic.endTime
+        )
 
-          // Get transcript text for this topic
-          const topicTranscript = video.transcriptSegments
-            ?.filter(seg => seg.start >= topic.startTime && seg.start <= topic.endTime)
-            .map(seg => seg.text)
-            .join(' ')
+        // Get transcript text for this topic
+        const topicTranscript = video.transcriptSegments
+          ?.filter(seg => seg.start >= topic.startTime && seg.start <= topic.endTime)
+          .map(seg => seg.text)
+          .join(' ')
 
-          return {
-            ...topic,
-            keyframes: topicKeyframes,
-            transcriptText: topicTranscript
-          }
-        })
-      }
+        return {
+          ...topic,
+          keyframes: topicKeyframes,
+          transcriptText: topicTranscript
+        }
+      })
+      console.log('[extractTopics] Final topics with clusters:', topics)
 
       // Update video with topics (in memory only)
       const finalVideos = videos.map(v =>
@@ -2141,6 +2167,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       // Switch to keyframes tab to show topics
       setActiveTab('keyframes')
 
+      console.log('[extractTopics] Success! Extracted', topics.length, 'topics')
       addLog(`Extracted ${topics.length} topics from ${video.filename}`)
 
     } catch (error) {
@@ -2403,9 +2430,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
   }
 
   // Video detail view (YouTube-style two-column layout)
-  const [activeTab, setActiveTab] = useState<'summary' | 'transcript' | 'keyframes'>('summary')
-  const plyrRef = useRef<any>(null)
-
   // Plyr configuration
   const plyrOptions = {
     controls: ['play-large', 'play', 'progress', 'current-time', 'mute', 'volume', 'settings', 'fullscreen'],
@@ -2834,9 +2858,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   {selectedVideo.extractingKeyframes ? 'Extracting...' : selectedVideo.keyframes ? 'Re-extract Keyframes' : 'Extract Keyframes'}
                 </button>
                 <button
-                  style={{...styles.sidebarActionButton, ...(selectedVideo.extractingTopics ? styles.actionButtonDisabled : {})}}
+                  style={{...styles.sidebarActionButton, ...(selectedVideo.extractingTopics || !selectedVideo.transcript ? styles.actionButtonDisabled : {})}}
                   onClick={() => extractTopics(selectedVideo)}
-                  disabled={selectedVideo.extractingTopics || !selectedVideo.keyframes}
+                  disabled={selectedVideo.extractingTopics || !selectedVideo.transcript}
                 >
                   {selectedVideo.extractingTopics ? 'Extracting...' : selectedVideo.topics ? 'Re-extract Topics' : 'Extract Topics'}
                 </button>
