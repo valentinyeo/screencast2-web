@@ -110,6 +110,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.74',
+    date: '2026-01-24',
+    changes: [
+      { type: 'changed', text: 'Silent screenshot confirmation - removed alert dialog, now shows temporary checkmark in tray icon for 2 seconds' },
+      { type: 'changed', text: 'Screenshot workflow is now fully silent and non-intrusive' },
+    ]
+  },
+  {
     version: '0.1.73',
     date: '2026-01-24',
     changes: [
@@ -1376,10 +1384,9 @@ export default function App() {
           await navigator.clipboard.writeText(screenshotUrl)
           addLog('Screenshot URL copied to clipboard!')
 
-          // Show notification
-          alert(`Screenshot uploaded!\nURL copied to clipboard:\n${screenshotUrl}`)
-
-          playSound('stop') // Play success sound
+          // Play success sound and show tray icon confirmation
+          playSound('stop')
+          await invoke('show_tray_success')
         } else {
           const errorText = await uploadResponse.text()
           addLog(`Screenshot upload failed: ${errorText}`)

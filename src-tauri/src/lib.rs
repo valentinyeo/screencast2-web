@@ -278,6 +278,32 @@ fn get_recording_state() -> bool {
 }
 
 #[tauri::command]
+fn show_tray_success(app: AppHandle) {
+    // Change tray icon to success icon
+    if let Some(tray) = app.tray_by_id("main") {
+        let resource_dir = app.path().resource_dir().unwrap();
+        let icon_path = resource_dir.join("icons/32x32_success.png");
+
+        if let Ok(icon_bytes) = std::fs::read(&icon_path) {
+            if let Ok(img) = image::load_from_memory(&icon_bytes) {
+                let rgba = img.to_rgba8();
+                let (width, height) = rgba.dimensions();
+                let icon = Image::new_owned(rgba.into_raw(), width, height);
+                let _ = tray.set_icon(Some(icon));
+
+                // Revert to normal icon after 2 seconds
+                let app_handle = app.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    let recording = RECORDING.load(Ordering::SeqCst);
+                    update_tray(&app_handle, recording);
+                });
+            }
+        }
+    }
+}
+
+#[tauri::command]
 fn open_folder(path: String) {
     #[cfg(target_os = "windows")]
     {
@@ -1013,6 +1039,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             set_recording_state,
             get_recording_state,
+            show_tray_success,
             open_folder,
             open_file,
             get_version,

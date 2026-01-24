@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.74] - 2026-01-24
+
+### Changed
+- **Silent screenshot confirmation** - Removed alert dialog, now shows temporary checkmark in tray icon (2 seconds)
+- Screenshot workflow is now fully silent: Ctrl+Alt+S → capture → upload → copy URL → play sound → show checkmark → done
+
 ## [0.1.73] - 2026-01-24
 
 ### Fixed
