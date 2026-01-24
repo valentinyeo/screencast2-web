@@ -545,6 +545,16 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         </div>
 
         <div class="tab-pane" id="transcript-pane" role="tabpanel" aria-labelledby="transcript-tab">
+          ${meta.transcript
+            ? `<div style="position: sticky; top: 0; background: #0a0a0a; padding: 12px 16px; border-bottom: 1px solid #222; display: flex; justify-content: space-between; align-items: center; z-index: 10;">
+                <h3 style="font-size: 0.75rem; font-weight: 600; color: #fff; margin: 0; text-transform: uppercase; letter-spacing: 0.5px;">Transcript</h3>
+                <button id="copy-transcript-btn" class="download-btn" style="padding: 5px 10px; font-size: 0.7rem;" title="Copy Transcript to Clipboard (Ctrl+Shift+C)">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                  <span id="copy-transcript-text">Copy</span> <span style="opacity: 0.5; font-size: 0.6rem;">(Ctrl+Shift+C)</span>
+                </button>
+              </div>`
+            : ''
+          }
           ${meta.transcriptSegments && meta.transcriptSegments.length > 0
             ? `<div class="transcript-text">${meta.transcriptSegments.map((seg, idx) => {
                 const minutes = Math.floor(seg.start / 60);
@@ -800,6 +810,15 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         }
       }
 
+      // Ctrl+Shift+C: Copy transcript to clipboard
+      if (e.ctrlKey && e.shiftKey && e.key === 'C' && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        const copyTranscriptBtn = document.getElementById('copy-transcript-btn');
+        if (copyTranscriptBtn) {
+          copyTranscriptBtn.click();
+        }
+      }
+
       // Ctrl+T: Download transcript (Task #42)
       if (e.ctrlKey && e.key === 't' && !e.shiftKey && !e.altKey && !e.metaKey) {
         e.preventDefault();
@@ -840,6 +859,26 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         }
       }
     });
+
+    // Copy transcript to clipboard
+    const copyTranscriptBtn = document.getElementById('copy-transcript-btn');
+    if (copyTranscriptBtn && transcript) {
+      copyTranscriptBtn.addEventListener('click', () => {
+        navigator.clipboard.writeText(transcript).then(() => {
+          const textSpan = document.getElementById('copy-transcript-text');
+          if (textSpan) {
+            const originalText = textSpan.textContent;
+            textSpan.textContent = 'Copied!';
+            setTimeout(() => {
+              textSpan.textContent = originalText;
+            }, 2000);
+          }
+        }).catch(err => {
+          console.error('Failed to copy transcript:', err);
+          alert('Failed to copy transcript to clipboard');
+        });
+      });
+    }
 
     // Transcript download
     const downloadTranscriptBtn = document.getElementById('download-transcript');

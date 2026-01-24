@@ -2,6 +2,16 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.83] - 2026-01-24
+
+### Added
+- **Copy Transcript buttons** - New "Copy Transcript" buttons in three locations:
+  - **Video list view**: Icon button (📝) next to each video with transcript, shows tooltip with Ctrl+Shift+C shortcut
+  - **Video detail view**: Full button in sidebar with Ctrl+Shift+C shortcut label
+  - **Website video page**: Copy button in transcript tab header with visual feedback
+- **Ctrl+Shift+C keyboard shortcut** - Works in video detail view and website to copy transcript to clipboard
+- **Visual feedback** - Buttons show "✓" or "Copied!" briefly after successful copy
+
 ## [0.1.82] - 2026-01-24
 
 ### Fixed

@@ -120,6 +120,15 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.83',
+    date: '2026-01-24',
+    changes: [
+      { type: 'added', text: 'Copy Transcript buttons - new buttons in video list view (📝 icon), video detail sidebar, and website transcript tab to quickly copy transcript to clipboard' },
+      { type: 'added', text: 'Ctrl+Shift+C keyboard shortcut - copy transcript to clipboard in video detail view and website' },
+      { type: 'added', text: 'Visual feedback - buttons show "✓" or "Copied!" briefly after successful copy' },
+    ]
+  },
+  {
     version: '0.1.82',
     date: '2026-01-24',
     changes: [
@@ -2746,6 +2755,20 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         openVideo(selectedVideo)
       }
 
+      // Ctrl+Shift+C: Copy transcript to clipboard
+      if (e.ctrlKey && e.shiftKey && e.key === 'C' && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        if (selectedVideo.transcript) {
+          navigator.clipboard.writeText(selectedVideo.transcript).then(() => {
+            addLog('Transcript copied to clipboard!')
+            alert('Transcript copied to clipboard!')
+          }).catch(err => {
+            addLog(`Failed to copy transcript: ${err}`)
+            alert(`Failed to copy transcript: ${err}`)
+          })
+        }
+      }
+
       // Ctrl+T: Download transcript as text file
       if (e.ctrlKey && e.key === 't' && !e.shiftKey && !e.altKey && !e.metaKey) {
         e.preventDefault()
@@ -3199,23 +3222,41 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   Copy File
                 </button>
                 {selectedVideo.transcript && (
-                  <button
-                    style={styles.sidebarActionButton}
-                    onClick={() => {
-                      const blob = new Blob([selectedVideo.transcript!], { type: 'text/plain;charset=utf-8' })
-                      const url = URL.createObjectURL(blob)
-                      const a = document.createElement('a')
-                      a.href = url
-                      a.download = `${selectedVideo.customName || selectedVideo.filename}.txt`
-                      document.body.appendChild(a)
-                      a.click()
-                      document.body.removeChild(a)
-                      URL.revokeObjectURL(url)
-                    }}
-                    title="Download Transcript (Ctrl+T)"
-                  >
-                    Download Transcript <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Ctrl+T)</span>
-                  </button>
+                  <>
+                    <button
+                      style={styles.sidebarActionButton}
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(selectedVideo.transcript!);
+                          addLog('Transcript copied to clipboard!');
+                          alert('Transcript copied to clipboard!');
+                        } catch (err) {
+                          addLog(`Failed to copy transcript: ${err}`);
+                          alert(`Failed to copy transcript: ${err}`);
+                        }
+                      }}
+                      title="Copy Transcript to Clipboard (Ctrl+Shift+C)"
+                    >
+                      Copy Transcript <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Ctrl+Shift+C)</span>
+                    </button>
+                    <button
+                      style={styles.sidebarActionButton}
+                      onClick={() => {
+                        const blob = new Blob([selectedVideo.transcript!], { type: 'text/plain;charset=utf-8' })
+                        const url = URL.createObjectURL(blob)
+                        const a = document.createElement('a')
+                        a.href = url
+                        a.download = `${selectedVideo.customName || selectedVideo.filename}.txt`
+                        document.body.appendChild(a)
+                        a.click()
+                        document.body.removeChild(a)
+                        URL.revokeObjectURL(url)
+                      }}
+                      title="Download Transcript (Ctrl+T)"
+                    >
+                      Download Transcript <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Ctrl+T)</span>
+                    </button>
+                  </>
                 )}
                 <button
                   style={{...styles.sidebarActionButton, ...(selectedVideo.transcribing ? styles.actionButtonDisabled : {})}}
@@ -3357,6 +3398,27 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     >
                       📋
                     </button>
+                    {video.transcript && (
+                      <button
+                        style={styles.actionIconButton}
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          try {
+                            await navigator.clipboard.writeText(video.transcript!);
+                            const btn = e.currentTarget;
+                            const originalText = btn.textContent;
+                            btn.textContent = '✓';
+                            setTimeout(() => { btn.textContent = originalText; }, 1000);
+                            addLog('Transcript copied to clipboard!');
+                          } catch (err) {
+                            addLog(`Failed to copy transcript: ${err}`);
+                          }
+                        }}
+                        title="Copy Transcript (Ctrl+Shift+C)"
+                      >
+                        📝
+                      </button>
+                    )}
                     {video.cloudflareUrl && (
                       <button
                         style={styles.actionIconButton}
