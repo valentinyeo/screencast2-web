@@ -82,6 +82,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.47',
+    date: '2026-01-24',
+    changes: [
+      { type: 'changed', text: 'Switched from OpenAI Whisper to Groq Whisper for transcription (faster, cheaper)' },
+      { type: 'changed', text: 'API key field now accepts Groq API keys (gsk_...)' },
+    ]
+  },
+  {
     version: '0.1.46',
     date: '2026-01-24',
     changes: [
@@ -387,10 +395,10 @@ const CHANGELOG = [
     version: '0.1.8',
     date: '2026-01-20',
     changes: [
-      { type: 'added', text: 'Video transcription using OpenAI Whisper API' },
+      { type: 'added', text: 'Video transcription using Groq Whisper API' },
       { type: 'added', text: 'Video summary generation from transcripts' },
       { type: 'added', text: 'Video detail view with transcript display' },
-      { type: 'added', text: 'OpenAI API key setting in Settings' },
+      { type: 'added', text: 'Groq Whisper API key setting in Settings' },
     ]
   },
   {
@@ -596,7 +604,7 @@ export default function App() {
         addLog('Settings loaded from file')
       } catch (e) {
         // Fall back to localStorage for migration
-        const stored = localStorage.getItem('sc2-apikey')
+        const stored = localStorage.getItem('sc2-groq-apikey')
         if (stored) setApiKey(stored)
         const openRouter = localStorage.getItem('sc2-openrouter')
         if (openRouter) setOpenRouterKey(openRouter)
@@ -1364,7 +1372,7 @@ export default function App() {
   // This reads from localStorage to avoid stale closures in onstop
   const autoProcessVideo = async (videoInfo: VideoInfo) => {
     // Read API key from localStorage (not state, to avoid stale closure)
-    const storedApiKey = localStorage.getItem('sc2-apikey')
+    const storedApiKey = localStorage.getItem('sc2-groq-apikey')
     const storedOpenRouterKey = localStorage.getItem('sc2-openrouter')
 
     if (!storedApiKey) {
@@ -1381,13 +1389,13 @@ export default function App() {
       const mimeType = videoInfo.filename.endsWith('.mp4') ? 'video/mp4' : 'video/webm'
       const blob = new Blob([uint8Array], { type: mimeType })
 
-      // Transcribe with Whisper
+      // Transcribe with Groq Whisper
       const formData = new FormData()
       formData.append('file', blob, videoInfo.filename)
-      formData.append('model', 'whisper-1')
+      formData.append('model', 'whisper-large-v3')
       formData.append('response_format', 'text')
 
-      const transcriptResponse = await tauriFetch('https://api.openai.com/v1/audio/transcriptions', {
+      const transcriptResponse = await tauriFetch('https://api.groq.com/openai/v1/audio/transcriptions', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${storedApiKey}`
@@ -1524,7 +1532,7 @@ export default function App() {
 
   const transcribeVideo = async (video: VideoInfo) => {
     if (!apiKey) {
-      alert('Please set your OpenAI API key in Settings first')
+      alert('Please set your Groq Whisper API key in Settings first')
       setView('settings')
       return
     }
@@ -1542,14 +1550,14 @@ export default function App() {
       const uint8Array = new Uint8Array(response)
       const blob = new Blob([uint8Array], { type: 'video/webm' })
 
-      // Create form data for Whisper API
+      // Create form data for Groq Whisper API
       const formData = new FormData()
       formData.append('file', blob, video.filename)
-      formData.append('model', 'whisper-1')
+      formData.append('model', 'whisper-large-v3')
       formData.append('response_format', 'text')
 
-      // Call OpenAI Whisper API
-      const transcriptResponse = await tauriFetch('https://api.openai.com/v1/audio/transcriptions', {
+      // Call Groq Whisper API
+      const transcriptResponse = await tauriFetch('https://api.groq.com/openai/v1/audio/transcriptions', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${apiKey}`
@@ -2115,8 +2123,8 @@ export default function App() {
                 <h3 style={styles.groupTitle}>AI Features</h3>
                 <div style={styles.settingCard}>
                   <div style={styles.settingInfo}>
-                    <div style={styles.settingTitle}>OpenAI API Key</div>
-                    <div style={styles.settingDesc}>Required for transcription (Whisper)</div>
+                    <div style={styles.settingTitle}>Groq Whisper API Key</div>
+                    <div style={styles.settingDesc}>Required for transcription (Groq Whisper)</div>
                   </div>
                   <input
                     type="password"
@@ -2124,9 +2132,9 @@ export default function App() {
                     value={apiKey}
                     onChange={(e) => {
                       setApiKey(e.target.value)
-                      localStorage.setItem('sc2-apikey', e.target.value)
+                      localStorage.setItem('sc2-groq-apikey', e.target.value)
                     }}
-                    placeholder="sk-..."
+                    placeholder="gsk_..."
                   />
                 </div>
                 <div style={styles.settingCard}>

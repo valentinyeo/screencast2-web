@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.47] - 2026-01-24
+
+### Changed
+- **Switched to Groq Whisper** - Transcription now uses Groq's Whisper API (faster and cheaper than OpenAI)
+- **Groq API key field** - Settings now accept Groq API keys (gsk_...) instead of OpenAI keys
+
 ## [0.1.46] - 2026-01-24
 
 ### Changed
