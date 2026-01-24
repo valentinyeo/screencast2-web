@@ -82,6 +82,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.55',
+    date: '2026-01-24',
+    changes: [
+      { type: 'fixed', text: 'Transcription API bug - fixed timestamp_granularities parameter format (now uses array notation)' },
+      { type: 'fixed', text: 'Build failure - fixed Tauri Image API compatibility issue with new image decoder' },
+    ]
+  },
+  {
     version: '0.1.54',
     date: '2026-01-24',
     changes: [
@@ -1450,6 +1458,64 @@ export default function App() {
     }
   }
 
+  const deleteFromCloudflare = async (video: VideoInfo) => {
+    if (!uploadSecret) {
+      addLog('ERROR: Missing upload secret')
+      alert('Please set your Upload Secret in Settings first')
+      setView('settings')
+      return
+    }
+
+    if (!video.cloudflareUrl) {
+      alert('This video is not shared on Cloudflare')
+      return
+    }
+
+    if (!confirm(`Delete "${video.customName || video.filename}" from Cloudflare?\n\nThis will remove the video from screencast2.com but keep the local copy.`)) {
+      return
+    }
+
+    setUploading(true)
+    addLog(`Deleting from Cloudflare: ${video.filename}`)
+
+    try {
+      const apiUrl = 'https://screencast2.com/api/delete'
+      const deleteResponse = await tauriFetch(apiUrl, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${uploadSecret}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ id: video.id })
+      })
+
+      if (!deleteResponse.ok) {
+        const errorText = await deleteResponse.text()
+        throw new Error(`HTTP ${deleteResponse.status}: ${errorText}`)
+      }
+
+      addLog('Successfully deleted from Cloudflare')
+
+      // Remove cloudflareUrl from video info
+      const updated = videos.map(v =>
+        v.id === video.id ? { ...v, cloudflareUrl: undefined } : v
+      )
+      setVideos(updated)
+      localStorage.setItem('sc2-videos', JSON.stringify(updated))
+
+      if (selectedVideo?.id === video.id) {
+        setSelectedVideo({ ...selectedVideo, cloudflareUrl: undefined })
+      }
+
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : 'Unknown error'
+      addLog(`Delete failed: ${errMsg}`)
+      alert(`Failed to delete from Cloudflare: ${errMsg}`)
+    } finally {
+      setUploading(false)
+    }
+  }
+
   const pickSaveLocation = async () => {
     try {
       const selected = await open({
@@ -1934,15 +2000,24 @@ export default function App() {
             >
               {uploading ? 'Uploading...' : selectedVideo.cloudflareUrl ? 'Re-share' : 'Share to Cloudflare'}
             </button>
+            {selectedVideo.cloudflareUrl && (
+              <button
+                style={{...styles.actionButton, ...styles.deleteButton, ...(uploading ? styles.actionButtonDisabled : {})}}
+                onClick={() => deleteFromCloudflare(selectedVideo)}
+                disabled={uploading}
+              >
+                Delete from Cloudflare
+              </button>
+            )}
             <button
               style={{...styles.actionButton, ...styles.deleteButton}}
               onClick={() => {
-                if (confirm('Delete this video? This will remove the file from disk.')) {
+                if (confirm('Delete local file? This will remove the video from your computer.')) {
                   deleteVideo(selectedVideo, true)
                 }
               }}
             >
-              Delete
+              Delete Local File
             </button>
           </div>
 

@@ -235,7 +235,11 @@ fn update_tray(app: &AppHandle, recording: bool) {
 
         // Load and set tray icon
         if let Ok(icon_bytes) = std::fs::read(app.path().resource_dir().unwrap().join(icon_path)) {
-            if let Ok(icon) = Image::from_bytes(&icon_bytes) {
+            // Decode PNG to RGBA
+            if let Ok(img) = image::load_from_memory(&icon_bytes) {
+                let rgba = img.to_rgba8();
+                let (width, height) = rgba.dimensions();
+                let icon = Image::new_owned(rgba.into_raw(), width, height);
                 let _ = tray.set_icon(Some(icon));
             }
         }

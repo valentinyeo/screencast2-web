@@ -49,7 +49,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#000">
-  <title>${meta.filename} - Screencast 2</title>
+  <title>${meta.filename} - Screencast2</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -485,7 +485,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       </div>
 
       <footer class="footer">
-        Recorded with <a href="https://github.com/valentinyeo/screencast2-tauri">Screencast 2</a>
+        Recorded with <a href="https://github.com/valentinyeo/screencast2-tauri">Screencast2</a>
       </footer>
     </aside>
   </div>

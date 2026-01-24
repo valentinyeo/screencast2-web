@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.55] - 2026-01-24
+
+### Fixed
+- **Transcription API bug** - Fixed timestamp_granularities parameter format (changed from 'segment' to array notation 'segment[]' as required by Groq API)
+- **Build failure** - Fixed Tauri Image API compatibility issue (Image::from_bytes replaced with image crate decoder + Image::new_owned)
+
 ## [0.1.54] - 2026-01-24
 
 ### Fixed
