@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.58] - 2026-01-24
+
+### Fixed
+- **Recording tray icon** - Fixed recording state icon not showing by adding it to bundled resources
+
 ## [0.1.57] - 2026-01-24
 
 ### Changed

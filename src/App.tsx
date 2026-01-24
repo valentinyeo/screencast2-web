@@ -82,6 +82,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.58',
+    date: '2026-01-24',
+    changes: [
+      { type: 'fixed', text: 'Recording tray icon now displays correctly when recording' },
+    ]
+  },
+  {
     version: '0.1.57',
     date: '2026-01-24',
     changes: [
