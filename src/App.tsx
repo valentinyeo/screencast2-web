@@ -97,6 +97,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.64',
+    date: '2026-01-24',
+    changes: [
+      { type: 'fixed', text: 'Video title generation - added error handling and increased token limit' },
+    ]
+  },
+  {
     version: '0.1.63',
     date: '2026-01-24',
     changes: [
@@ -1680,42 +1687,49 @@ export default function App() {
       let customName = ''
       const titleKey = storedOpenRouterKey || storedApiKey
       if (titleKey && transcript.length > 10) {
-        addLog('Generating title from transcript...')
-        const titleApiUrl = storedOpenRouterKey
-          ? 'https://openrouter.ai/api/v1/chat/completions'
-          : 'https://api.openai.com/v1/chat/completions'
+        try {
+          addLog('Generating title from transcript...')
+          const titleApiUrl = storedOpenRouterKey
+            ? 'https://openrouter.ai/api/v1/chat/completions'
+            : 'https://api.openai.com/v1/chat/completions'
 
-        const titleHeaders: Record<string, string> = {
-          'Authorization': `Bearer ${titleKey}`,
-          'Content-Type': 'application/json'
-        }
-        if (storedOpenRouterKey) {
-          titleHeaders['HTTP-Referer'] = 'https://screencast2.app'
-        }
+          const titleHeaders: Record<string, string> = {
+            'Authorization': `Bearer ${titleKey}`,
+            'Content-Type': 'application/json'
+          }
+          if (storedOpenRouterKey) {
+            titleHeaders['HTTP-Referer'] = 'https://screencast2.app'
+          }
 
-        const titleResponse = await tauriFetch(titleApiUrl, {
-          method: 'POST',
-          headers: titleHeaders,
-          body: JSON.stringify({
-            model: storedOpenRouterKey ? 'anthropic/claude-3.5-haiku' : 'gpt-4o-mini',
-            messages: [
-              {
-                role: 'system',
-                content: 'Generate a short, descriptive title (3-6 words) for this video based on its transcript. Return ONLY the title, no quotes or explanation.'
-              },
-              {
-                role: 'user',
-                content: transcript.slice(0, 2000) // Limit context
-              }
-            ],
-            max_tokens: 30
+          const titleResponse = await tauriFetch(titleApiUrl, {
+            method: 'POST',
+            headers: titleHeaders,
+            body: JSON.stringify({
+              model: storedOpenRouterKey ? 'anthropic/claude-3.5-haiku' : 'gpt-4o-mini',
+              messages: [
+                {
+                  role: 'system',
+                  content: 'Generate a short, descriptive title (3-6 words) for this video based on its transcript. Return ONLY the title, no quotes or explanation.'
+                },
+                {
+                  role: 'user',
+                  content: transcript.slice(0, 2000) // Limit context
+                }
+              ],
+              max_tokens: 50 // Increased from 30 to prevent cutoff
+            })
           })
-        })
 
-        if (titleResponse.ok) {
-          const titleData = await titleResponse.json()
-          customName = titleData.choices[0].message.content.trim()
-          addLog(`Generated title: ${customName}`)
+          if (titleResponse.ok) {
+            const titleData = await titleResponse.json()
+            customName = titleData.choices[0].message.content.trim()
+            addLog(`Generated title: ${customName}`)
+          } else {
+            const errorText = await titleResponse.text()
+            addLog(`Title generation failed (${titleResponse.status}): ${errorText}`)
+          }
+        } catch (error) {
+          addLog(`Title generation error: ${error}`)
         }
       }
 

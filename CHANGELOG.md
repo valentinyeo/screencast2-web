@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.64] - 2026-01-24
+
+### Fixed
+- **Video title generation** - Added error handling and increased max_tokens from 30 to 50
+- **Title generation logging** - Now logs errors when title generation fails for easier debugging
+
 ## [0.1.63] - 2026-01-24
 
 ### Fixed
