@@ -48,41 +48,57 @@ git add . && git commit -m "v0.1.X: description" && git push
 gh run watch
 ```
 
-**CRITICAL: After successful build, ALWAYS run `/swap` to install the new version.** The user needs the new exe available immediately - never skip this step.
-
 Do NOT suggest `cargo build` or `cargo check` - Rust is not installed locally.
 
-## Local Helper MCP (VPS → Windows Push)
+## Hot Reload After Build (CRITICAL)
 
-**Only use if Claude Code is running on the VPS (headless Linux server).**
+**After EVERY successful GitHub Actions build, you MUST push the new exe to Windows:**
 
-If Claude Code is running directly on Windows, skip this and use local file operations instead.
+### If running on VPS (Linux):
 
-To check: Run `uname -s` - if it returns "Linux", you're on the VPS and should use local-helper.
+1. Check connection: `mcp__local-helper__local_status`
+2. Get the run ID from the Actions build (e.g., from `gh run list` or the URL)
+3. Use `local_gh_run_download` to download artifacts directly to Windows:
+   ```
+   mcp__local-helper__local_gh_run_download({
+     repo: "valentinyeo/screencast2",
+     runId: "21305969577",
+     path: "C:\\Users\\valen\\Downloads\\sc2-build"
+   })
+   ```
+4. Tell user: "New version downloaded to Downloads/sc2-build. Copy exe to install location and restart."
 
-**Available tools (VPS only):**
-- `mcp__local-helper__local_status` - Check if Windows is connected
-- `mcp__local-helper__local_write_file` - Push **small** text files to Windows
-- `mcp__local-helper__local_read_file` - Read files from Windows
-- `mcp__local-helper__local_list_dir` - List directories on Windows
-- `mcp__local-helper__local_gh_download` - Download GitHub release artifacts to Windows (PREFERRED for exe files)
+**DO NOT use base64 encoding or local_write_file for large files - it will crash the session!**
 
-**⚠️ CRITICAL: DO NOT use base64 encoding or `local_write_file` for large files (exe, installers) - it will crash the session!**
+**NOTE:** `local_gh_run_download` is for GitHub Actions artifacts. `local_gh_download` is for GitHub Releases (tagged versions).
 
-**Allowed paths on Windows:**
-- `C:\Users\valen\AppData\Local` (where Screencast 2 is installed)
-- `C:\Users\valen\Downloads` (staging area for builds)
+### If running on Windows:
 
-**Usage for downloading builds:**
-```
-Use mcp__local-helper__local_gh_download:
-  - repo: "valentinyeo/screencast2"
-  - tag: "latest"
-  - pattern: "*.exe"
-  - path: "C:\\Users\\valen\\Downloads"
-```
+Run `/swap` to replace the exe locally.
 
-**If Windows agent is not connected:** Tell user to run `local-helper.exe` from Downloads folder.
+---
+
+## Local Helper MCP Reference
+
+**Available when Claude Code runs on VPS (check: `uname -s` returns "Linux")**
+
+| Tool | Purpose |
+|------|---------|
+| `local_status` | Check if Windows agent is connected |
+| `local_gh_run_download` | Download GitHub Actions artifacts (for CI builds) |
+| `local_gh_download` | Download GitHub Releases (for tagged versions) |
+| `local_read_file` | Read files from Windows |
+| `local_list_dir` | List directories on Windows |
+| `local_write_file` | Write small text files (NOT for large binaries!) |
+
+**For CI/CD builds, use `local_gh_run_download`. Never base64 encode large files!**
+
+**Allowed paths:**
+- `C:\Users\valen\AppData\Local` (Screencast 2 install location)
+- `C:\Users\valen\Downloads`
+- `C:\Users\valen\Documents\GitHub`
+
+**If not connected:** Tell user to run `local-helper.exe` from `C:\Users\valen\AppData\Local\WindowsBridge\`
 
 ## Architecture
 
