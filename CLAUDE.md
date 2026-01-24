@@ -175,10 +175,12 @@ pages/              # Cloudflare Pages for video sharing
 ### Video Sharing (Cloudflare R2)
 
 - **Cloudflare Account**: Yeo UX (`7865043d9ae730882b77f3d5d670c158`)
+- **Production URL**: `screencast2.com/{id}` (custom domain)
+- **Fallback URL**: `screencast2.pages.dev/{id}`
 - Videos uploaded to R2 bucket via `pages/functions/api/upload.ts`
-- Shared at `screencast2.pages.dev/{id}`
-- Metadata (transcript, summary) stored as `{id}.json`
-- **Deploy**: `CLOUDFLARE_ACCOUNT_ID=7865043d9ae730882b77f3d5d670c158 npx wrangler pages deploy public --project-name screencast2 --branch main`
+- Metadata (transcript, summary, keyframes) stored as `{id}.json`
+- **Deploy**: `cd pages && CLOUDFLARE_ACCOUNT_ID=7865043d9ae730882b77f3d5d670c158 npx wrangler pages deploy public --project-name screencast2 --branch main`
+- **Note**: Wrangler deployment URLs (like `fc500eb8.screencast2.pages.dev`) are temporary preview URLs - use `screencast2.com` for production
 
 ## Key Commands (Rust)
 
