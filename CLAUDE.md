@@ -81,20 +81,27 @@ Do NOT suggest `cargo build` or `cargo check` - Rust is not installed locally.
 ### If running on VPS (Linux):
 
 1. Check connection: `mcp__local-helper__local_status`
-2. Get the run ID from the Actions build (e.g., from `gh run list` or the URL)
-3. Use `local_gh_run_download` to download artifacts directly to Windows:
+2. Get the run ID: `gh run list -L 1 --repo valentinyeo/screencast2`
+3. Download artifacts to Windows:
    ```
    mcp__local-helper__local_gh_run_download({
      repo: "valentinyeo/screencast2",
-     runId: "21305969577",
+     runId: "<run-id>",
      path: "C:\\Users\\valen\\Downloads\\sc2-build"
    })
    ```
-4. Tell user: "New version downloaded to Downloads/sc2-build. Copy exe to install location and restart."
+4. Swap the exe (stop, replace, restart):
+   ```
+   mcp__local-helper__local_swap_exe({
+     processName: "Screencast 2",
+     sourcePath: "C:\\Users\\valen\\Downloads\\sc2-build\\windows-build\\screencast2.exe",
+     destPath: "C:\\Users\\valen\\AppData\\Local\\Screencast 2\\screencast2.exe"
+   })
+   ```
+
+This is fully automatic - no manual steps needed!
 
 **DO NOT use base64 encoding or local_write_file for large files - it will crash the session!**
-
-**NOTE:** `local_gh_run_download` is for GitHub Actions artifacts. `local_gh_download` is for GitHub Releases (tagged versions).
 
 ### If running on Windows:
 
@@ -110,6 +117,7 @@ Run `/swap` to replace the exe locally.
 |------|---------|
 | `local_status` | Check if Windows agent is connected |
 | `local_gh_run_download` | Download GitHub Actions artifacts (for CI builds) |
+| `local_swap_exe` | Stop app, replace exe, restart (use after download) |
 | `local_gh_download` | Download GitHub Releases (for tagged versions) |
 | `local_read_file` | Read files from Windows |
 | `local_list_dir` | List directories on Windows |
