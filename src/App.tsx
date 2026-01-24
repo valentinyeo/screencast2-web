@@ -5,7 +5,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { downloadDir } from '@tauri-apps/api/path'
 import { open } from '@tauri-apps/plugin-dialog'
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
-import Plyr from 'plyr-react'
+import { Plyr } from 'plyr-react'
 import 'plyr-react/plyr.css'
 
 // Generate short unique ID (5 chars = 916M possibilities)
