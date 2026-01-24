@@ -9,6 +9,7 @@ use std::os::windows::process::CommandExt;
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 use tauri::{
+    image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{TrayIconBuilder, TrayIconEvent, MouseButton},
     AppHandle, Emitter, Manager, RunEvent, WindowEvent,
@@ -224,6 +225,20 @@ fn update_tray(app: &AppHandle, recording: bool) {
             "Screencast2"
         };
         let _ = tray.set_tooltip(Some(tooltip));
+
+        // Update icon to show recording state
+        let icon_path = if recording {
+            "icons/32x32_recording.png"
+        } else {
+            "icons/32x32.png"
+        };
+
+        // Load and set tray icon
+        if let Ok(icon_bytes) = std::fs::read(app.path().resource_dir().unwrap().join(icon_path)) {
+            if let Ok(icon) = Image::from_bytes(&icon_bytes) {
+                let _ = tray.set_icon(Some(icon));
+            }
+        }
     }
 }
 

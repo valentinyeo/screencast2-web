@@ -82,6 +82,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.53',
+    date: '2026-01-24',
+    changes: [
+      { type: 'added', text: 'Recording state tray icon - icon changes to red when recording' },
+    ]
+  },
+  {
     version: '0.1.52',
     date: '2026-01-24',
     changes: [
@@ -1700,7 +1707,8 @@ export default function App() {
       // Read video file as blob
       const response = await invoke<number[]>('read_file_bytes', { path: video.path })
       const uint8Array = new Uint8Array(response)
-      const blob = new Blob([uint8Array], { type: 'video/webm' })
+      const mimeType = video.filename.endsWith('.mp4') ? 'video/mp4' : 'video/webm'
+      const blob = new Blob([uint8Array], { type: mimeType })
 
       // Create form data for Groq Whisper API
       const formData = new FormData()

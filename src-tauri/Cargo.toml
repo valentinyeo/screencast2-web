@@ -1,6 +1,6 @@
 [package]
 name = "screencast2"
-version = "0.1.52"
+version = "0.1.53"
 description = "Lightweight screen recorder"
 edition = "2021"
 

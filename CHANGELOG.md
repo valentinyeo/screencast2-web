@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.53] - 2026-01-24
+
+### Added
+- **Recording state tray icon** - Tray icon now changes to a red recording indicator when actively recording, making it easy to see recording status at a glance
+
 ## [0.1.52] - 2026-01-24
 
 ### Changed
