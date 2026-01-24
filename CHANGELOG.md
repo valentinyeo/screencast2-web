@@ -2,6 +2,17 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.77] - 2026-01-24
+
+### Added
+- **Clean Up Uploaded Files** - New button in Videos view to delete local files that have been uploaded to Cloudflare, freeing up disk space while keeping videos accessible online
+
+### Improved
+- **App loading performance** - Optimized initial video list loading with lazy parsing to make the app start faster
+
+### Fixed
+- **Screenshot clipboard race condition** - Added 100ms delay after window focus and wrapped clipboard write in try-catch to prevent "Document is not focused" error
+
 ## [0.1.74] - 2026-01-24
 
 ### Changed

@@ -42,11 +42,51 @@ TaskGet <id>      # Get details on task
 TaskUpdate <id>   # Mark in_progress or completed
 ```
 
+### Task Naming Conventions
+
+**ALL tasks MUST have a prefix indicating which part of the app they affect.**
+
+Use granular prefixes to make it clear where the work happens:
+
+**Frontend (Desktop App):**
+- `DESKTOP/RECORDING` - Recording logic (start/stop, browser-based, FFmpeg)
+- `DESKTOP/SCREENSHOT` - Screenshot capture functionality
+- `DESKTOP/VIDEO-LIST` - Video list view and management
+- `DESKTOP/VIDEO-DETAIL` - Individual video detail page
+- `DESKTOP/SETTINGS` - Settings screen and preferences
+- `DESKTOP/UPLOAD` - Upload logic and progress
+- `DESKTOP/TRAY` - System tray menu and icons
+- `DESKTOP/UI` - General UI/UX improvements
+
+**Backend (Rust):**
+- `BACKEND/RECORDING` - FFmpeg recording, audio/video capture
+- `BACKEND/HOTKEYS` - Global keyboard shortcuts
+- `BACKEND/FILES` - File I/O operations
+- `BACKEND/TRAY` - Tray menu state and icons
+- `BACKEND/FFMPEG` - FFmpeg integration
+
+**Website (Cloudflare Pages):**
+- `WEBSITE/VIDEO-PAGE` - Public video viewing page
+- `WEBSITE/ADMIN` - Admin dashboard
+- `WEBSITE/EMBED` - oEmbed and embedding features
+
+**API (Cloudflare Functions):**
+- `API/UPLOAD` - R2 upload endpoint
+- `API/STREAMING` - Video streaming logic
+- `API/METADATA` - Metadata storage/retrieval
+
+**Examples:**
+- ✅ `DESKTOP/VIDEO-LIST: Add cleanup button for Cloudflare videos`
+- ✅ `BACKEND/RECORDING: Fix audio quality settings`
+- ✅ `WEBSITE/VIDEO-PAGE: Add keyframes timeline`
+- ❌ `Add cleanup button` (too vague)
+- ❌ `DESKTOP: Fix bug` (not granular enough)
+
 See `/home/valentin/.claude/CLAUDE.md` for detailed task system documentation.
 
 ## Version Management
 
-**Current Version:** 0.1.74
+**Current Version:** 0.1.77
 
 **CRITICAL: Bump version before EVERY push!**
 

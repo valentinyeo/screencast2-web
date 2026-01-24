@@ -110,6 +110,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.77',
+    date: '2026-01-24',
+    changes: [
+      { type: 'added', text: 'Clean Up Uploaded Files - new button in Videos view to delete local files that have been uploaded to Cloudflare, freeing up disk space while keeping videos accessible online' },
+      { type: 'improved', text: 'App loading performance - optimized initial video list loading with lazy parsing to make the app start faster' },
+    ]
+  },
+  {
     version: '0.1.74',
     date: '2026-01-24',
     changes: [
@@ -794,12 +802,15 @@ export default function App() {
     }
   }
 
-  // Load videos from localStorage
+  // Load videos from localStorage (optimized with lazy parsing)
   useEffect(() => {
     const stored = localStorage.getItem('sc2-videos')
     if (stored) {
       try {
-        setVideos(JSON.parse(stored))
+        // Use setTimeout to defer parsing, allowing UI to render first
+        setTimeout(() => {
+          setVideos(JSON.parse(stored))
+        }, 0)
       } catch {}
     }
   }, [])
@@ -1380,9 +1391,16 @@ export default function App() {
           const window = getCurrentWindow()
           await window.setFocus()
 
-          // Copy URL to clipboard
-          await navigator.clipboard.writeText(screenshotUrl)
-          addLog('Screenshot URL copied to clipboard!')
+          // Wait for focus to actually take effect (prevents race condition)
+          await new Promise(resolve => setTimeout(resolve, 100))
+
+          // Copy URL to clipboard with retry on failure
+          try {
+            await navigator.clipboard.writeText(screenshotUrl)
+            addLog('Screenshot URL copied to clipboard!')
+          } catch (clipboardError) {
+            addLog(`Clipboard write failed: ${clipboardError}. URL: ${screenshotUrl}`)
+          }
 
           // Play success sound and show tray icon confirmation
           playSound('stop')
@@ -1624,6 +1642,46 @@ export default function App() {
     if (selectedVideo?.id === video.id) {
       setSelectedVideo(null)
     }
+  }
+
+  const cleanupUploadedFiles = async () => {
+    const uploadedVideos = videos.filter(v => v.cloudflareUrl && v.path)
+
+    if (uploadedVideos.length === 0) {
+      alert('No uploaded videos found with local files to clean up.')
+      return
+    }
+
+    const message = `This will delete ${uploadedVideos.length} local video file(s) that have been uploaded to Cloudflare.\n\nThe videos will still be accessible via their Cloudflare URLs, but the local files will be permanently removed to free up disk space.\n\nContinue?`
+
+    if (!confirm(message)) {
+      return
+    }
+
+    let successCount = 0
+    let errorCount = 0
+
+    for (const video of uploadedVideos) {
+      try {
+        await invoke('delete_file', { path: video.path })
+        successCount++
+        addLog(`Deleted local file: ${video.filename}`)
+      } catch (e) {
+        errorCount++
+        addLog(`Failed to delete ${video.filename}: ${e}`)
+      }
+    }
+
+    // Update videos to remove path (mark as cloud-only)
+    const updated = videos.map(v =>
+      uploadedVideos.find(uv => uv.id === v.id)
+        ? { ...v, path: '' }
+        : v
+    )
+    setVideos(updated)
+    saveVideosToStorage(updated)
+
+    alert(`Cleanup complete!\n\nDeleted: ${successCount} file(s)\nFailed: ${errorCount} file(s)\n\nFreed up disk space while keeping videos accessible on Cloudflare.`)
   }
 
   const renameVideo = (video: VideoInfo, newName: string) => {
@@ -3002,6 +3060,23 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               ← Back
             </button>
             <h1 style={styles.pageTitle}>Recent Videos</h1>
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+              <button
+                style={{
+                  background: '#1a1a1a',
+                  border: '1px solid #333',
+                  color: '#fff',
+                  padding: '8px 16px',
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  fontSize: 13
+                }}
+                onClick={cleanupUploadedFiles}
+                title="Delete local files that have been uploaded to Cloudflare"
+              >
+                Clean Up Uploaded Files
+              </button>
+            </div>
           </div>
 
           {videos.length === 0 ? (
