@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.63] - 2026-01-24
+
+### Fixed
+- **Keyframe localStorage quota error** - Keyframes no longer saved to localStorage (kept in memory only) to avoid QuotaExceededError
+
 ## [0.1.62] - 2026-01-24
 
 ### Added

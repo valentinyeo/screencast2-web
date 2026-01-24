@@ -97,6 +97,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.63',
+    date: '2026-01-24',
+    changes: [
+      { type: 'fixed', text: 'Keyframe localStorage quota error - no longer persisted to avoid QuotaExceededError' },
+    ]
+  },
+  {
     version: '0.1.62',
     date: '2026-01-24',
     changes: [
@@ -2000,7 +2007,7 @@ export default function App() {
       v.id === video.id ? { ...v, extractingKeyframes: true } : v
     )
     setVideos(updatedVideos)
-    localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
+    // Don't save extractingKeyframes to localStorage (temporary state only)
     setSelectedVideo({ ...video, extractingKeyframes: true })
 
     try {
@@ -2079,12 +2086,19 @@ export default function App() {
       // Clean up blob URL
       URL.revokeObjectURL(blobUrl)
 
-      // Update video with keyframes
+      // Update video with keyframes (in memory only)
       const finalVideos = videos.map(v =>
         v.id === video.id ? { ...v, keyframes, extractingKeyframes: false } : v
       )
       setVideos(finalVideos)
-      localStorage.setItem('sc2-videos', JSON.stringify(finalVideos))
+
+      // Save to localStorage WITHOUT keyframes (to avoid quota exceeded error)
+      // Keyframes are kept in React state but not persisted
+      const videosForStorage = finalVideos.map(v => {
+        const { keyframes: _, extractingKeyframes: __, ...rest } = v
+        return rest
+      })
+      localStorage.setItem('sc2-videos', JSON.stringify(videosForStorage))
 
       // Update selected video
       setSelectedVideo({ ...video, keyframes, extractingKeyframes: false })
@@ -2098,12 +2112,11 @@ export default function App() {
       console.error('Keyframe extraction failed:', error)
       alert(`Keyframe extraction failed: ${error}`)
 
-      // Reset extracting state
+      // Reset extracting state (in memory only)
       const resetVideos = videos.map(v =>
         v.id === video.id ? { ...v, extractingKeyframes: false } : v
       )
       setVideos(resetVideos)
-      localStorage.setItem('sc2-videos', JSON.stringify(resetVideos))
       setSelectedVideo({ ...video, extractingKeyframes: false })
     }
   }
