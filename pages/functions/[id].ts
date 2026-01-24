@@ -50,6 +50,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#000">
   <title>${meta.filename} - Screencast2</title>
+  <link rel="stylesheet" href="https://cdn.plyr.io/3.7.8/plyr.css" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -94,6 +95,19 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       max-height: 100%;
       width: 100%;
       height: auto;
+    }
+
+    /* Plyr dark theme overrides */
+    .plyr--video {
+      background: #000;
+    }
+
+    .plyr__control--overlaid {
+      background: rgba(255, 255, 255, 0.9);
+    }
+
+    .plyr__control--overlaid:hover {
+      background: rgba(255, 255, 255, 1);
     }
 
     .video-info {
@@ -427,7 +441,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   <div class="layout">
     <main class="video-section">
       <div class="video-wrapper">
-        <video controls>
+        <video id="player" controls playsinline>
           <source src="/video/${id}" type="video/${actualVideoKey.endsWith('.mp4') ? 'mp4' : 'webm'}">
           Your browser does not support the video tag.
         </video>
@@ -490,7 +504,16 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     </aside>
   </div>
 
+  <script src="https://cdn.plyr.io/3.7.8/plyr.js"></script>
   <script>
+    // Initialize Plyr
+    const player = new Plyr('#player', {
+      controls: ['play-large', 'play', 'progress', 'current-time', 'mute', 'volume', 'settings', 'fullscreen'],
+      settings: ['speed'],
+      speed: { selected: 1, options: [0.5, 0.75, 1, 1.25, 1.5, 2] },
+      keyboard: { focused: true, global: false }
+    });
+
     // Tab switching
     const tabs = document.querySelectorAll('.panel-tab');
     const panes = document.querySelectorAll('.tab-pane');

@@ -2,6 +2,13 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.66] - 2026-01-24
+
+### Added
+- **Plyr video player** - Integrated Plyr in both desktop app and website for better playback controls
+- **Playback speed controls** - Added 0.5x, 0.75x, 1x, 1.25x, 1.5x, 2x speed options
+- **Keyboard shortcuts** - Space to play/pause, arrow keys for seeking
+
 ## [0.1.65] - 2026-01-24
 
 ### Fixed

@@ -5,6 +5,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { downloadDir } from '@tauri-apps/api/path'
 import { open } from '@tauri-apps/plugin-dialog'
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
+import Plyr from 'plyr-react'
+import 'plyr-react/plyr.css'
 
 // Generate short unique ID (5 chars = 916M possibilities)
 function generateShortId(): string {
@@ -96,6 +98,13 @@ interface VideoInfo {
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.66',
+    date: '2026-01-24',
+    changes: [
+      { type: 'added', text: 'Plyr video player - better playback controls with speed options and keyboard shortcuts' },
+    ]
+  },
   {
     version: '0.1.65',
     date: '2026-01-24',
@@ -2154,7 +2163,15 @@ export default function App() {
 
   // Video detail view (YouTube-style two-column layout)
   const [activeTab, setActiveTab] = useState<'summary' | 'transcript' | 'keyframes'>('summary')
-  const videoRef = useRef<HTMLVideoElement>(null)
+  const plyrRef = useRef<any>(null)
+
+  // Plyr configuration
+  const plyrOptions = {
+    controls: ['play-large', 'play', 'progress', 'current-time', 'mute', 'volume', 'settings', 'fullscreen'],
+    settings: ['speed'],
+    speed: { selected: 1, options: [0.5, 0.75, 1, 1.25, 1.5, 2] },
+    keyboard: { focused: true, global: false }
+  }
 
   if (selectedVideo) {
     return (
@@ -2166,11 +2183,18 @@ export default function App() {
           </button>
 
           <div style={styles.videoPlayerContainer}>
-            <video
-              ref={videoRef}
-              src={convertFileSrc(selectedVideo.path)}
-              controls
-              style={styles.videoPlayer}
+            <Plyr
+              ref={plyrRef}
+              source={{
+                type: 'video',
+                sources: [
+                  {
+                    src: convertFileSrc(selectedVideo.path),
+                    type: 'video/webm'
+                  }
+                ]
+              }}
+              options={plyrOptions}
             />
           </div>
 
@@ -2311,9 +2335,9 @@ export default function App() {
                           <div key={index} style={{marginBottom: 12, display: 'flex', gap: 8}}>
                             <button
                               onClick={() => {
-                                if (videoRef.current) {
-                                  videoRef.current.currentTime = segment.start
-                                  videoRef.current.play()
+                                if (plyrRef.current?.plyr) {
+                                  plyrRef.current.plyr.currentTime = segment.start
+                                  plyrRef.current.plyr.play()
                                 }
                               }}
                               style={{
@@ -2369,9 +2393,9 @@ export default function App() {
                         <div
                           key={index}
                           onClick={() => {
-                            if (videoRef.current) {
-                              videoRef.current.currentTime = keyframe.timestamp
-                              videoRef.current.play()
+                            if (plyrRef.current?.plyr) {
+                              plyrRef.current.plyr.currentTime = keyframe.timestamp
+                              plyrRef.current.plyr.play()
                             }
                           }}
                           style={{
