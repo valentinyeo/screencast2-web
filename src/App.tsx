@@ -82,6 +82,15 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.57',
+    date: '2026-01-24',
+    changes: [
+      { type: 'changed', text: 'YouTube-style two-column layout - video player on left, tabbed sidebar on right' },
+      { type: 'changed', text: 'Summary and Transcript now in separate tabs' },
+      { type: 'changed', text: 'Action buttons moved to sidebar below tabs' },
+    ]
+  },
+  {
     version: '0.1.56',
     date: '2026-01-24',
     changes: [
@@ -1916,15 +1925,28 @@ export default function App() {
     }
   }
 
-  // Video detail view (shows transcript/summary)
+  // Video detail view (YouTube-style two-column layout)
+  const [activeTab, setActiveTab] = useState<'summary' | 'transcript'>('summary')
+
   if (selectedVideo) {
     return (
-      <div style={styles.settingsLayout}>
-        <main style={{...styles.content, padding: 24, width: '100%'}}>
-          <div style={styles.contentHeader}>
-            <button style={styles.backButton} onClick={() => { setSelectedVideo(null); setEditingFilename(false) }}>
-              ← Back
-            </button>
+      <div style={styles.videoDetailLayout}>
+        {/* Left column: Video player */}
+        <div style={styles.videoColumn}>
+          <button style={{...styles.backButton, marginBottom: 16}} onClick={() => { setSelectedVideo(null); setEditingFilename(false) }}>
+            ← Back
+          </button>
+
+          <div style={styles.videoPlayerContainer}>
+            <video
+              src={convertFileSrc(selectedVideo.path)}
+              controls
+              style={styles.videoPlayer}
+            />
+          </div>
+
+          {/* Title below video */}
+          <div style={{marginTop: 16}}>
             {editingFilename ? (
               <input
                 type="text"
@@ -1951,7 +1973,7 @@ export default function App() {
               />
             ) : (
               <h1
-                style={{...styles.pageTitle, cursor: 'pointer'}}
+                style={{...styles.videoDetailTitle, cursor: 'pointer'}}
                 onClick={() => {
                   setTempFilename(selectedVideo.customName || selectedVideo.filename)
                   setEditingFilename(true)
@@ -1961,15 +1983,6 @@ export default function App() {
                 {selectedVideo.customName || selectedVideo.filename}
               </h1>
             )}
-          </div>
-
-          {/* Video Player */}
-          <div style={styles.videoPlayerContainer}>
-            <video
-              src={convertFileSrc(selectedVideo.path)}
-              controls
-              style={styles.videoPlayer}
-            />
           </div>
 
           <div style={styles.videoDetailMeta}>
@@ -1998,101 +2011,141 @@ export default function App() {
               </button>
             </div>
           )}
+        </div>
 
-          <div style={styles.videoDetailActions}>
+        {/* Right column: Tabs and actions */}
+        <div style={styles.sidebarColumn}>
+          {/* Tabs */}
+          <div style={styles.sidebarTabs}>
             <button
-              style={styles.actionButton}
-              onClick={() => openVideo(selectedVideo)}
+              style={{...styles.sidebarTab, ...(activeTab === 'summary' ? styles.sidebarTabActive : {})}}
+              onClick={() => setActiveTab('summary')}
             >
-              Open File
+              Summary
             </button>
             <button
-              style={styles.actionButton}
-              onClick={async () => {
-                try {
-                  await invoke('copy_file_to_clipboard', { path: selectedVideo.path })
-                  addLog('File copied to clipboard!')
-                  alert('File copied to clipboard! You can now paste it into email, Slack, etc.')
-                } catch (e) {
-                  addLog(`Failed to copy file: ${e}`)
-                  alert(`Failed to copy file: ${e}`)
-                }
-              }}
+              style={{...styles.sidebarTab, ...(activeTab === 'transcript' ? styles.sidebarTabActive : {})}}
+              onClick={() => setActiveTab('transcript')}
             >
-              Copy File
-            </button>
-            <button
-              style={{...styles.actionButton, ...(selectedVideo.transcribing ? styles.actionButtonDisabled : {})}}
-              onClick={() => transcribeVideo(selectedVideo)}
-              disabled={selectedVideo.transcribing}
-            >
-              {selectedVideo.transcribing ? 'Transcribing...' : selectedVideo.transcript ? 'Re-transcribe' : 'Transcribe'}
-            </button>
-            <button
-              style={{...styles.actionButton, ...styles.shareButton, ...(uploading ? styles.actionButtonDisabled : {})}}
-              onClick={() => uploadToCloudflare(selectedVideo)}
-              disabled={uploading}
-            >
-              {uploading ? 'Uploading...' : selectedVideo.cloudflareUrl ? 'Re-share' : 'Share to Cloudflare'}
-            </button>
-            {selectedVideo.cloudflareUrl && (
-              <button
-                style={{...styles.actionButton, ...styles.deleteButton, ...(uploading ? styles.actionButtonDisabled : {})}}
-                onClick={() => deleteFromCloudflare(selectedVideo)}
-                disabled={uploading}
-              >
-                Delete from Cloudflare
-              </button>
-            )}
-            <button
-              style={{...styles.actionButton, ...styles.deleteButton}}
-              onClick={() => {
-                if (confirm('Delete local file? This will remove the video from your computer.')) {
-                  deleteVideo(selectedVideo, true)
-                }
-              }}
-            >
-              Delete Local File
+              Transcript
             </button>
           </div>
 
-          {selectedVideo.summary && (
-            <div style={styles.transcriptSection}>
-              <div style={styles.transcriptHeader}>
-                <h3 style={styles.transcriptTitle}>Summary</h3>
+          {/* Tab content */}
+          <div style={styles.sidebarContent}>
+            {activeTab === 'summary' && (
+              <div>
+                {selectedVideo.summary ? (
+                  <div>
+                    <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12}}>
+                      <h3 style={{fontSize: 14, fontWeight: 600, color: '#fff', margin: 0}}>Summary</h3>
+                      <button
+                        style={styles.copyButton}
+                        onClick={() => copyToClipboard(selectedVideo.summary!)}
+                      >
+                        Copy
+                      </button>
+                    </div>
+                    <div style={{...styles.transcriptContent, marginBottom: 20}} dangerouslySetInnerHTML={{ __html: selectedVideo.summary }} />
+                  </div>
+                ) : (
+                  <div style={styles.emptyState}>
+                    <div style={styles.emptyText}>No summary yet</div>
+                    <div style={styles.emptyHint}>Summaries are auto-generated after transcription</div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'transcript' && (
+              <div>
+                {selectedVideo.transcript ? (
+                  <div>
+                    <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12}}>
+                      <h3 style={{fontSize: 14, fontWeight: 600, color: '#fff', margin: 0}}>Transcript</h3>
+                      <button
+                        style={styles.copyButton}
+                        onClick={() => copyToClipboard(selectedVideo.transcript!)}
+                      >
+                        Copy
+                      </button>
+                    </div>
+                    <div style={{...styles.transcriptContent}}>{selectedVideo.transcript}</div>
+                  </div>
+                ) : selectedVideo.transcribing ? (
+                  <div style={styles.emptyState}>
+                    <div style={styles.emptyText}>Transcribing...</div>
+                  </div>
+                ) : (
+                  <div style={styles.emptyState}>
+                    <div style={styles.emptyText}>No transcript yet</div>
+                    <div style={styles.emptyHint}>Click "Transcribe" below to generate</div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Action buttons in sidebar */}
+            <div style={{marginTop: 24, paddingTop: 20, borderTop: '1px solid #222'}}>
+              <div style={{display: 'flex', flexDirection: 'column', gap: 8}}>
                 <button
-                  style={styles.copyButton}
-                  onClick={() => copyToClipboard(selectedVideo.summary!)}
+                  style={styles.sidebarActionButton}
+                  onClick={() => openVideo(selectedVideo)}
                 >
-                  Copy
+                  Open File
+                </button>
+                <button
+                  style={styles.sidebarActionButton}
+                  onClick={async () => {
+                    try {
+                      await invoke('copy_file_to_clipboard', { path: selectedVideo.path })
+                      addLog('File copied to clipboard!')
+                      alert('File copied to clipboard! You can now paste it into email, Slack, etc.')
+                    } catch (e) {
+                      addLog(`Failed to copy file: ${e}`)
+                      alert(`Failed to copy file: ${e}`)
+                    }
+                  }}
+                >
+                  Copy File
+                </button>
+                <button
+                  style={{...styles.sidebarActionButton, ...(selectedVideo.transcribing ? styles.actionButtonDisabled : {})}}
+                  onClick={() => transcribeVideo(selectedVideo)}
+                  disabled={selectedVideo.transcribing}
+                >
+                  {selectedVideo.transcribing ? 'Transcribing...' : selectedVideo.transcript ? 'Re-transcribe' : 'Transcribe'}
+                </button>
+                <button
+                  style={{...styles.sidebarActionButton, ...styles.shareButton, ...(uploading ? styles.actionButtonDisabled : {})}}
+                  onClick={() => uploadToCloudflare(selectedVideo)}
+                  disabled={uploading}
+                >
+                  {uploading ? 'Uploading...' : selectedVideo.cloudflareUrl ? 'Re-share' : 'Share to Cloudflare'}
+                </button>
+                {selectedVideo.cloudflareUrl && (
+                  <button
+                    style={{...styles.sidebarActionButton, ...styles.deleteButton, ...(uploading ? styles.actionButtonDisabled : {})}}
+                    onClick={() => deleteFromCloudflare(selectedVideo)}
+                    disabled={uploading}
+                  >
+                    Delete from Cloudflare
+                  </button>
+                )}
+                <button
+                  style={{...styles.sidebarActionButton, ...styles.deleteButton}}
+                  onClick={() => {
+                    if (confirm('Delete local file? This will remove the video from your computer.')) {
+                      deleteVideo(selectedVideo, true)
+                    }
+                  }}
+                >
+                  Delete Local File
                 </button>
               </div>
-              <div style={styles.transcriptContent} dangerouslySetInnerHTML={{ __html: selectedVideo.summary }} />
             </div>
-          )}
-
-          {selectedVideo.transcript && (
-            <div style={styles.transcriptSection}>
-              <div style={styles.transcriptHeader}>
-                <h3 style={styles.transcriptTitle}>Transcript</h3>
-                <button
-                  style={styles.copyButton}
-                  onClick={() => copyToClipboard(selectedVideo.transcript!)}
-                >
-                  Copy
-                </button>
-              </div>
-              <div style={styles.transcriptContent}>{selectedVideo.transcript}</div>
-            </div>
-          )}
-
-          {!selectedVideo.transcript && !selectedVideo.transcribing && (
-            <div style={styles.emptyState}>
-              <div style={styles.emptyText}>No transcript yet</div>
-              <div style={styles.emptyHint}>Click "Transcribe" to generate a transcript</div>
-            </div>
-          )}
-        </main>
+          </div>
+        </div>
       </div>
     )
   }
@@ -3200,23 +3253,87 @@ const styles: { [key: string]: React.CSSProperties } = {
     justifyContent: 'center'
   },
 
-  // Video detail view
+  // Video detail view - YouTube-style two-column layout
+  videoDetailLayout: {
+    display: 'flex',
+    height: '100vh',
+    background: '#000',
+    overflow: 'hidden'
+  },
+  videoColumn: {
+    flex: 1,
+    padding: 24,
+    overflowY: 'auto' as const,
+    minWidth: 0
+  },
+  sidebarColumn: {
+    width: 400,
+    flexShrink: 0,
+    background: '#0a0a0a',
+    borderLeft: '1px solid #222',
+    display: 'flex',
+    flexDirection: 'column' as const
+  },
+  sidebarTabs: {
+    display: 'flex',
+    borderBottom: '1px solid #222',
+    background: '#000'
+  },
+  sidebarTab: {
+    flex: 1,
+    padding: '12px 16px',
+    fontSize: 11,
+    fontWeight: 600,
+    color: '#666',
+    background: 'none',
+    border: 'none',
+    cursor: 'pointer',
+    textTransform: 'uppercase' as const,
+    letterSpacing: 0.5
+  },
+  sidebarTabActive: {
+    color: '#fff',
+    borderBottom: '2px solid #fff',
+    marginBottom: -1
+  },
+  sidebarContent: {
+    flex: 1,
+    overflowY: 'auto' as const,
+    padding: 16
+  },
+  sidebarActionButton: {
+    background: '#1a1a1a',
+    border: 'none',
+    borderRadius: 6,
+    color: '#fff',
+    padding: '10px 16px',
+    fontSize: 13,
+    cursor: 'pointer',
+    fontWeight: 500,
+    width: '100%',
+    textAlign: 'left' as const
+  },
   videoPlayerContainer: {
     width: '100%',
-    maxWidth: 640,
-    marginBottom: 20,
     borderRadius: 8,
     overflow: 'hidden',
     background: '#000'
   },
   videoPlayer: {
     width: '100%',
-    maxHeight: 360,
+    maxHeight: '60vh',
     display: 'block'
+  },
+  videoDetailTitle: {
+    fontSize: 18,
+    fontWeight: 600,
+    color: '#fff',
+    margin: 0
   },
   videoDetailMeta: {
     fontSize: 13,
     color: '#888',
+    marginTop: 8,
     marginBottom: 20
   },
   videoDetailActions: {

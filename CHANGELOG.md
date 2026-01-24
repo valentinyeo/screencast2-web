@@ -2,6 +2,13 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.57] - 2026-01-24
+
+### Changed
+- **YouTube-style video detail layout** - Redesigned video detail view with two-column layout: video player on left, tabbed sidebar (Summary/Transcript) on right
+- **Tabbed sidebar** - Summary and Transcript now in separate tabs in the right sidebar instead of stacked vertically
+- **Action buttons in sidebar** - All video actions (transcribe, share, delete) moved to sidebar below tabs
+
 ## [0.1.56] - 2026-01-24
 
 ### Added
