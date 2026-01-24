@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.80] - 2026-01-24
+
+### Improved
+- **Screenshot button labels** - Keyboard shortcuts now shown directly in button labels (Copy URL (C), Open File (O), × (Del)) for better discoverability
+
 ## [0.1.79] - 2026-01-24
 
 ### Added

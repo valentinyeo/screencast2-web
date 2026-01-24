@@ -120,6 +120,13 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.80',
+    date: '2026-01-24',
+    changes: [
+      { type: 'improved', text: 'Screenshot button labels - keyboard shortcuts now shown directly in button labels (Copy URL (C), Open File (O), × (Del)) for better discoverability' },
+    ]
+  },
+  {
     version: '0.1.79',
     date: '2026-01-24',
     changes: [
@@ -2694,6 +2701,75 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
     keyboard: { focused: true, global: false }
   }
 
+  // Keyboard shortcuts for video detail view
+  useEffect(() => {
+    if (!selectedVideo) return
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Ignore shortcuts when editing filename
+      if (editingFilename) return
+
+      // Spacebar: Play/Pause video (when not typing)
+      if (e.code === 'Space' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        const target = e.target as HTMLElement
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+          e.preventDefault()
+          if (plyrRef.current?.plyr) {
+            if (plyrRef.current.plyr.paused) {
+              plyrRef.current.plyr.play()
+            } else {
+              plyrRef.current.plyr.pause()
+            }
+          }
+        }
+      }
+
+      // Ctrl+D: Download video file
+      if (e.ctrlKey && e.key === 'd' && !e.shiftKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        openVideo(selectedVideo)
+      }
+
+      // Ctrl+T: Download transcript as text file
+      if (e.ctrlKey && e.key === 't' && !e.shiftKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        if (selectedVideo.transcript) {
+          const blob = new Blob([selectedVideo.transcript], { type: 'text/plain;charset=utf-8' })
+          const url = URL.createObjectURL(blob)
+          const a = document.createElement('a')
+          a.href = url
+          a.download = `${selectedVideo.customName || selectedVideo.filename}.txt`
+          document.body.appendChild(a)
+          a.click()
+          document.body.removeChild(a)
+          URL.revokeObjectURL(url)
+        }
+      }
+
+      // Tab: Cycle through Summary/Transcript/Keyframes tabs (when not typing)
+      if (e.code === 'Tab' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        const target = e.target as HTMLElement
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+          e.preventDefault()
+          const tabs: Array<'summary' | 'transcript' | 'keyframes'> = ['summary', 'transcript', 'keyframes']
+          const currentIndex = tabs.indexOf(activeTab)
+          const nextIndex = (currentIndex + 1) % tabs.length
+          setActiveTab(tabs[nextIndex])
+        }
+      }
+
+      // Escape: Return to main screen
+      if (e.key === 'Escape') {
+        setSelectedVideo(null)
+        setEditingFilename(false)
+        setView('main')
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [selectedVideo, editingFilename, activeTab])
+
   if (selectedVideo) {
     return (
       <div style={styles.videoDetailLayout}>
@@ -3479,7 +3555,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
                           title="Copy URL (C)"
                         >
-                          Copy URL
+                          Copy URL (C)
                         </button>
                       )}
                       <button
@@ -3507,7 +3583,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
                         title="Open File (O)"
                       >
-                        Open File
+                        Open File (O)
                       </button>
                       <button
                         style={{
@@ -3533,7 +3609,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
                         title="Delete (Delete)"
                       >
-                        ×
+                        × (Del)
                       </button>
                     </div>
                   </div>
