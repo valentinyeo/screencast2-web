@@ -1558,7 +1558,7 @@ export default function App() {
       addLog(`File read: ${(blob.size / 1024 / 1024).toFixed(2)} MB, type: ${mimeType}`)
 
       // Prepare metadata (strip keyframes from topics to keep payload small)
-      const safeTopics = video.topics?.map(t => {
+      const safeTopics = video.topics?.map((t: TopicCluster) => {
         const { keyframes: _, ...restTopic } = t
         return restTopic
       })
@@ -1890,7 +1890,7 @@ export default function App() {
             const fileBlob = new Blob([fileUint8Array], { type: fileMimeType })
 
             // Prepare metadata (strip keyframes from topics)
-            const safeTopics = updatedVideoInfo.topics?.map(t => {
+            const safeTopics = updatedVideoInfo.topics?.map((t: TopicCluster) => {
               const { keyframes: _, ...restTopic } = t
               return restTopic
             })
@@ -2120,7 +2120,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       const videosForStorage = finalVideos.map(v => {
         const { keyframes: _, extractingKeyframes: __, topics: topicsToSave, ...rest } = v
         // Save topics but strip keyframes from them
-        const safeTopics = topicsToSave?.map(t => {
+        const safeTopics = topicsToSave?.map((t: TopicCluster) => {
           const { keyframes: _k, ...restTopic } = t
           return restTopic
         })
