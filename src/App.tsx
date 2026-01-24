@@ -110,6 +110,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.70',
+    date: '2026-01-24',
+    changes: [
+      { type: 'added', text: 'Website: Video file size display - shows file size below video title on screencast2.com' },
+    ]
+  },
+  {
     version: '0.1.69',
     date: '2026-01-24',
     changes: [

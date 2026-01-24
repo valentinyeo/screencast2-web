@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.70] - 2026-01-24
+
+### Added
+- **Website: Video file size display** - Shows file size below video title on screencast2.com
+
 ## [0.1.69] - 2026-01-24
 
 ### Added

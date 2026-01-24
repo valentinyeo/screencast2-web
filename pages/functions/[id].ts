@@ -35,7 +35,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   // Check if video exists
   const videoKey = `${id}.webm`;
-  const videoHead = await context.env.VIDEOS.head(videoKey);
+  let videoHead = await context.env.VIDEOS.head(videoKey);
 
   // Try mp4 if webm doesn't exist
   let actualVideoKey = videoKey;
@@ -43,8 +43,22 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const mp4Head = await context.env.VIDEOS.head(`${id}.mp4`);
     if (mp4Head) {
       actualVideoKey = `${id}.mp4`;
+      videoHead = mp4Head;
     }
   }
+
+  // Format file size for display
+  const formatFileSize = (bytes: number): string => {
+    if (bytes < 1024 * 1024) {
+      return `${(bytes / 1024).toFixed(1)} KB`;
+    } else if (bytes < 1024 * 1024 * 1024) {
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    } else {
+      return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    }
+  };
+
+  const fileSize = videoHead?.size ? formatFileSize(videoHead.size) : null;
 
   // Escape for HTML
   const escapeHtml = (str: string) => str
@@ -481,7 +495,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       <div class="video-info">
         <div class="video-info-left">
           <h1 class="video-title">${meta.filename}</h1>
-          <div class="video-meta">${new Date(meta.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</div>
+          <div class="video-meta">${new Date(meta.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}${fileSize ? ` • ${fileSize}` : ''}</div>
         </div>
         <div class="video-actions">
           <a href="/video/${id}?download=${encodeURIComponent(meta.filename)}" class="download-btn" aria-label="Download video">
