@@ -12,11 +12,25 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     return new Response('Video not found', { status: 404 });
   }
 
+  interface TranscriptSegment {
+    start: number;
+    end: number;
+    text: string;
+  }
+
+  interface Keyframe {
+    timestamp: number;
+    imageData: string;
+    transcriptText?: string;
+  }
+
   const meta = await metaObj.json() as {
     filename: string;
     transcript?: string;
     summary?: string;
     date: string;
+    transcriptSegments?: TranscriptSegment[];
+    keyframes?: Keyframe[];
   };
 
   // Check if video exists
@@ -31,6 +45,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       actualVideoKey = `${id}.mp4`;
     }
   }
+
+  // Escape for HTML
+  const escapeHtml = (str: string) => str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
 
   // Escape transcript for safe embedding in JS
   const escapeForJS = (str: string) => str
@@ -108,6 +130,16 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     .plyr__control--overlaid:hover {
       background: rgba(255, 255, 255, 1);
+    }
+
+    /* Keyframe hover effect */
+    .keyframe-item:hover {
+      background: #222 !important;
+    }
+
+    /* Timestamp button hover */
+    .timestamp-btn:hover {
+      text-decoration: underline;
     }
 
     .video-info {
@@ -468,15 +500,54 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     <aside class="transcript-panel">
       <nav class="panel-tabs" role="tablist">
-        <button class="panel-tab active" role="tab" aria-selected="true" aria-controls="transcript-pane" id="transcript-tab">Transcript</button>
+        <button class="panel-tab active" role="tab" aria-selected="true" aria-controls="summary-pane" id="summary-tab">Summary</button>
+        <button class="panel-tab" role="tab" aria-selected="false" aria-controls="transcript-pane" id="transcript-tab">Transcript</button>
+        <button class="panel-tab" role="tab" aria-selected="false" aria-controls="keyframes-pane" id="keyframes-tab">Keyframes</button>
         <button class="panel-tab" role="tab" aria-selected="false" aria-controls="chat-pane" id="chat-tab">Chat</button>
       </nav>
 
       <div class="panel-content">
-        <div class="tab-pane active" id="transcript-pane" role="tabpanel" aria-labelledby="transcript-tab">
-          ${meta.transcript
-            ? `<div class="transcript-text">${meta.transcript}</div>`
-            : `<div class="empty-state">No transcript available for this video.</div>`
+        <div class="tab-pane active" id="summary-pane" role="tabpanel" aria-labelledby="summary-tab">
+          ${meta.summary
+            ? `<div class="transcript-text" style="line-height: 1.6;">${meta.summary}</div>`
+            : `<div class="empty-state">No summary available for this video.</div>`
+          }
+        </div>
+
+        <div class="tab-pane" id="transcript-pane" role="tabpanel" aria-labelledby="transcript-tab">
+          ${meta.transcriptSegments && meta.transcriptSegments.length > 0
+            ? `<div class="transcript-text">${meta.transcriptSegments.map((seg, idx) => {
+                const minutes = Math.floor(seg.start / 60);
+                const seconds = Math.floor(seg.start % 60);
+                const timestamp = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+                return `<div style="margin-bottom: 12px; display: flex; gap: 8px;">
+                  <button class="timestamp-btn" data-time="${seg.start}" style="background: transparent; border: none; color: #1e90ff; cursor: pointer; font-size: 0.8125rem; padding: 0; text-decoration: none; flex-shrink: 0;">${timestamp}</button>
+                  <span style="color: #999;">${escapeHtml(seg.text)}</span>
+                </div>`;
+              }).join('')}</div>`
+            : meta.transcript
+              ? `<div class="transcript-text">${escapeHtml(meta.transcript)}</div>`
+              : `<div class="empty-state">No transcript available for this video.</div>`
+          }
+        </div>
+
+        <div class="tab-pane" id="keyframes-pane" role="tabpanel" aria-labelledby="keyframes-tab">
+          ${meta.keyframes && meta.keyframes.length > 0
+            ? `<div style="padding: 16px; display: flex; flex-direction: column; gap: 16px;">
+                ${meta.keyframes.map((kf, idx) => {
+                  const minutes = Math.floor(kf.timestamp / 60);
+                  const seconds = Math.floor(kf.timestamp % 60);
+                  const timestamp = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+                  return `<div class="keyframe-item" data-time="${kf.timestamp}" style="cursor: pointer; border-radius: 8px; overflow: hidden; background: #1a1a1a; transition: background 0.1s;">
+                    <img src="${kf.imageData}" alt="Keyframe at ${timestamp}" style="width: 100%; display: block; border-bottom: 1px solid #222;">
+                    <div style="padding: 10px;">
+                      <div style="font-size: 0.75rem; color: #1e90ff; margin-bottom: 4px;">${timestamp}</div>
+                      ${kf.transcriptText ? `<div style="font-size: 0.75rem; color: #999; line-height: 1.4;">${escapeHtml(kf.transcriptText)}</div>` : ''}
+                    </div>
+                  </div>`;
+                }).join('')}
+              </div>`
+            : `<div class="empty-state">No keyframes available for this video.</div>`
           }
         </div>
 
@@ -530,6 +601,28 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         tab.setAttribute('aria-selected', 'true');
         const paneId = tab.getAttribute('aria-controls');
         document.getElementById(paneId).classList.add('active');
+      });
+    });
+
+    // Timestamp click handlers
+    document.querySelectorAll('.timestamp-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const time = parseFloat(btn.getAttribute('data-time'));
+        if (player && !isNaN(time)) {
+          player.currentTime = time;
+          player.play();
+        }
+      });
+    });
+
+    // Keyframe click handlers
+    document.querySelectorAll('.keyframe-item').forEach(item => {
+      item.addEventListener('click', () => {
+        const time = parseFloat(item.getAttribute('data-time'));
+        if (player && !isNaN(time)) {
+          player.currentTime = time;
+          player.play();
+        }
       });
     });
 
