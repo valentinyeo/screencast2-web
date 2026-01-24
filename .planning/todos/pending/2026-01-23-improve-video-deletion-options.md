@@ -3,8 +3,7 @@ created: 2026-01-23T11:48
 title: Improve video deletion options with separate controls
 area: ui
 files:
-  - src/index.html
-  - src/main.js
+  - src/App.tsx
 ---
 
 ## Problem

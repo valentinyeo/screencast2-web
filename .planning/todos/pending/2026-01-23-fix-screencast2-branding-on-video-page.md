@@ -3,7 +3,7 @@ created: 2026-01-23T11:50
 title: Fix Screencast2 branding on video page
 area: ui
 files:
-  - TBD
+  - pages/functions/[id].ts
 ---
 
 ## Problem

@@ -3,8 +3,8 @@ created: 2026-01-23T11:45
 title: Add admin access to desktop settings screen
 area: ui
 files:
-  - src/index.html
-  - src/main.js
+  - src/App.tsx
+  - src-tauri/src/lib.rs
 ---
 
 ## Problem
