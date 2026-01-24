@@ -110,6 +110,14 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.72',
+    date: '2026-01-24',
+    changes: [
+      { type: 'added', text: 'Screenshot hotkey (Ctrl+Alt+S) - instantly capture and upload screenshots to screencast2.com/{id}.png' },
+      { type: 'added', text: 'Screenshot auto-upload - screenshots automatically upload and copy URL to clipboard' },
+    ]
+  },
+  {
     version: '0.1.71',
     date: '2026-01-24',
     changes: [
@@ -1305,6 +1313,74 @@ export default function App() {
     })
     return () => { unlisten.then(fn => fn()) }
   }, [state, ffmpegRecording, startQuickRecord, stopQuickRecord])
+
+  // Listen for quick-screenshot event (Ctrl+Alt+S hotkey)
+  useEffect(() => {
+    const unlisten = listen('quick-screenshot', async () => {
+      try {
+        addLog('Screenshot hotkey triggered')
+
+        // Capture screenshot using FFmpeg
+        const screenshotPath = await invoke<string>('capture_screenshot', {
+          outputDir: saveLocation
+        })
+
+        addLog(`Screenshot captured: ${screenshotPath}`)
+        playSound('start') // Play notification sound
+
+        // Generate short ID for screenshot
+        const screenshotId = generateShortId()
+
+        // Read screenshot file
+        const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
+        const screenshotBlob = new Blob([new Uint8Array(screenshotBytes)], { type: 'image/png' })
+
+        // Upload to Cloudflare
+        if (!uploadSecret) {
+          addLog('ERROR: Missing upload secret for screenshot upload')
+          alert('Please set your Upload Secret in Settings to upload screenshots')
+          return
+        }
+
+        const formData = new FormData()
+        formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
+        formData.append('id', screenshotId)
+
+        const apiUrl = 'https://screencast2.com/api/upload-screenshot'
+        addLog(`Uploading screenshot to: ${apiUrl}`)
+
+        const uploadResponse = await tauriFetch(apiUrl, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${uploadSecret}`
+          },
+          body: formData
+        })
+
+        if (uploadResponse.ok) {
+          const screenshotUrl = `https://screencast2.com/${screenshotId}.png`
+          addLog(`Screenshot uploaded: ${screenshotUrl}`)
+
+          // Copy URL to clipboard
+          await navigator.clipboard.writeText(screenshotUrl)
+          addLog('Screenshot URL copied to clipboard!')
+
+          // Show notification
+          alert(`Screenshot uploaded!\nURL copied to clipboard:\n${screenshotUrl}`)
+
+          playSound('stop') // Play success sound
+        } else {
+          const errorText = await uploadResponse.text()
+          addLog(`Screenshot upload failed: ${errorText}`)
+          alert('Screenshot upload failed. Check logs for details.')
+        }
+      } catch (e) {
+        addLog(`Screenshot failed: ${e}`)
+        alert(`Screenshot failed: ${e}`)
+      }
+    })
+    return () => { unlisten.then(fn => fn()) }
+  }, [saveLocation, uploadSecret])
 
   // Restart recording - discard current and start fresh
   const restartRecording = useCallback(async () => {

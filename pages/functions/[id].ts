@@ -6,6 +6,20 @@ interface Env {
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const id = context.params.id as string;
 
+  // Check if requesting a screenshot (direct PNG file)
+  if (id.endsWith('.png')) {
+    const screenshot = await context.env.VIDEOS.get(id);
+    if (!screenshot) {
+      return new Response('Screenshot not found', { status: 404 });
+    }
+    return new Response(screenshot.body, {
+      headers: {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'public, max-age=31536000'
+      }
+    });
+  }
+
   // Fetch metadata
   const metaObj = await context.env.VIDEOS.get(`${id}.json`);
   if (!metaObj) {

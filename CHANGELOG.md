@@ -2,6 +2,13 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.72] - 2026-01-24
+
+### Added
+- **Screenshot hotkey (Ctrl+Alt+S)** - Instantly capture primary screen and upload to screencast2.com/{id}.png
+- **Screenshot upload API** - Upload and share screenshots with direct PNG URLs
+- **Screenshot auto-upload** - Screenshots automatically upload and copy URL to clipboard
+
 ## [0.1.71] - 2026-01-24
 
 ### Fixed
