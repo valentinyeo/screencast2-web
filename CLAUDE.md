@@ -20,6 +20,30 @@ When changing encoding settings, always start with the **most aggressive** (smal
 - **Audio (AAC)**: Use 32-48kbps minimum
 - Only increase quality if users report specific issues
 
+## 📋 Shared Task List
+
+This project uses Claude Code's Task system for multi-session coordination.
+
+**Task List ID:** `91927f39-11a6-46db-b6cf-9d1c2638c1ef` (13 tasks: backend, API, UI)
+
+**Start Claude with this task list:**
+```bash
+claude-sc2    # Uses alias from ~/.bashrc
+# or
+CLAUDE_CODE_TASK_LIST_ID=91927f39-11a6-46db-b6cf-9d1c2638c1ef claude
+```
+
+All Claude sessions on this project will share the same tasks and see real-time updates. Subagents automatically inherit the parent session's task list.
+
+**View tasks:**
+```bash
+TaskList          # See all tasks
+TaskGet <id>      # Get details on task
+TaskUpdate <id>   # Mark in_progress or completed
+```
+
+See `/home/valentin/.claude/CLAUDE.md` for detailed task system documentation.
+
 ## Version Management
 
 **Current Version:** 0.1.50

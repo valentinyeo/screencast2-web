@@ -46,8 +46,7 @@
         "installMode": "currentUser",
         "installerIcon": "icons/icon.ico",
         "headerImage": null,
-        "sidebarImage": null,
-        "deleteAppDataOnUninstall": false
+        "sidebarImage": null
       }
     },
     "shortDescription": "Lightweight screen recorder",
