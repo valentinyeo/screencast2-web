@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.82] - 2026-01-24
+
+### Fixed
+- **CRITICAL: Video detail back button** - Fixed blank screen bug when clicking back or pressing Escape from video detail view. The app now correctly returns to the previous view (video list) instead of switching to the main view.
+
 ## [0.1.81] - 2026-01-24
 
 ### Added

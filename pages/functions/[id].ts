@@ -503,7 +503,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   <div class="layout">
     <main class="video-section">
       <div class="video-wrapper">
-        <video id="player" controls playsinline>
+        <video id="player" controls playsinline title="Video player (Spacebar to play/pause)">
           <source src="/video/${id}" type="video/${actualVideoKey.endsWith('.mp4') ? 'mp4' : 'webm'}">
           Your browser does not support the video tag.
         </video>
@@ -514,12 +514,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           <div class="video-meta">${new Date(meta.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}${fileSize ? ` • ${fileSize}` : ''}</div>
         </div>
         <div class="video-actions">
-          <a href="/video/${id}?download=${encodeURIComponent(meta.filename)}" class="download-btn" aria-label="Download video (Ctrl+D)">
+          <a href="/video/${id}?download=${encodeURIComponent(meta.filename)}" class="download-btn" aria-label="Download video (Ctrl+D)" title="Download Video (Ctrl+D)">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/></svg>
             Video <span style="opacity: 0.5; font-size: 0.65rem;">(Ctrl+D)</span>
           </a>
           ${meta.transcript ? `
-          <button type="button" class="download-btn" id="download-transcript" aria-label="Download transcript as text file (Ctrl+T)">
+          <button type="button" class="download-btn" id="download-transcript" aria-label="Download transcript as text file (Ctrl+T)" title="Download Transcript (Ctrl+T)">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/></svg>
             Transcript <span style="opacity: 0.5; font-size: 0.65rem;">(Ctrl+T)</span>
           </button>
@@ -530,10 +530,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     <aside class="transcript-panel">
       <nav class="panel-tabs" role="tablist">
-        <button class="panel-tab active" role="tab" aria-selected="true" aria-controls="summary-pane" id="summary-tab">Summary</button>
-        <button class="panel-tab" role="tab" aria-selected="false" aria-controls="transcript-pane" id="transcript-tab">Transcript</button>
-        <button class="panel-tab" role="tab" aria-selected="false" aria-controls="keyframes-pane" id="keyframes-tab">Keyframes</button>
-        <button class="panel-tab" role="tab" aria-selected="false" aria-controls="chat-pane" id="chat-tab">Chat</button>
+        <button class="panel-tab active" role="tab" aria-selected="true" aria-controls="summary-pane" id="summary-tab" title="Summary (Tab to cycle)">Summary</button>
+        <button class="panel-tab" role="tab" aria-selected="false" aria-controls="transcript-pane" id="transcript-tab" title="Transcript (Tab to cycle)">Transcript</button>
+        <button class="panel-tab" role="tab" aria-selected="false" aria-controls="keyframes-pane" id="keyframes-tab" title="Keyframes (Tab to cycle)">Keyframes</button>
+        <button class="panel-tab" role="tab" aria-selected="false" aria-controls="chat-pane" id="chat-tab" title="Chat (Tab to cycle, Ctrl+Shift+O to toggle)">Chat</button>
       </nav>
 
       <div class="panel-content">
@@ -591,8 +591,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             <div class="chat-input-area">
               <form class="chat-form" id="chat-form">
                 <label for="chat-input" class="visually-hidden" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0);">Ask about the video</label>
-                <textarea class="chat-input" id="chat-input" name="message" placeholder="Ask about the video..." autocomplete="off" rows="1"></textarea>
-                <button type="submit" class="chat-submit" id="chat-submit">Send</button>
+                <textarea class="chat-input" id="chat-input" name="message" placeholder="Ask about the video..." autocomplete="off" rows="1" title="Type message (Enter to send, Shift+Enter for new line, Ctrl+Q to focus)"></textarea>
+                <button type="submit" class="chat-submit" id="chat-submit" title="Send message (Enter)">Send</button>
               </form>
             </div>
           </div>

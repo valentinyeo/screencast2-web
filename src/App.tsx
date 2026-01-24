@@ -120,6 +120,13 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.82',
+    date: '2026-01-24',
+    changes: [
+      { type: 'fixed', text: 'CRITICAL: Video detail back button - fixed blank screen bug when clicking back or pressing Escape from video detail view. App now correctly returns to the previous view (video list) instead of switching to main view' },
+    ]
+  },
+  {
     version: '0.1.81',
     date: '2026-01-24',
     changes: [
@@ -2767,11 +2774,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         }
       }
 
-      // Escape: Return to main screen
+      // Escape: Return to previous view
       if (e.key === 'Escape') {
         setSelectedVideo(null)
         setEditingFilename(false)
-        setView('main')
       }
     }
 
@@ -2786,7 +2792,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         <div style={styles.videoColumn}>
           <button
             style={{...styles.backButton, marginBottom: 16}}
-            onClick={() => { setSelectedVideo(null); setEditingFilename(false); setView('main') }}
+            onClick={() => { setSelectedVideo(null); setEditingFilename(false) }}
             title="Back to Videos (Escape)"
           >
             ← Back
