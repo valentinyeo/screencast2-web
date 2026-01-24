@@ -90,6 +90,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.61',
+    date: '2026-01-24',
+    changes: [
+      { type: 'fixed', text: 'Keyframe extraction CORS error - loads video as blob to avoid security issue' },
+    ]
+  },
+  {
     version: '0.1.60',
     date: '2026-01-24',
     changes: [
@@ -1963,11 +1970,6 @@ export default function App() {
   }
 
   const extractKeyframes = async (video: VideoInfo) => {
-    if (!videoRef.current) {
-      alert('Video player not ready. Please try again.')
-      return
-    }
-
     // Update video to show extracting state
     const updatedVideos = videos.map(v =>
       v.id === video.id ? { ...v, extractingKeyframes: true } : v
@@ -1977,7 +1979,24 @@ export default function App() {
     setSelectedVideo({ ...video, extractingKeyframes: true })
 
     try {
-      const videoElement = videoRef.current
+      // Load video file as blob to avoid CORS/tainted canvas issues
+      const fileBytes = await invoke<number[]>('read_file_bytes', { path: video.path })
+      const uint8Array = new Uint8Array(fileBytes)
+      const mimeType = video.filename.endsWith('.mp4') ? 'video/mp4' : 'video/webm'
+      const blob = new Blob([uint8Array], { type: mimeType })
+      const blobUrl = URL.createObjectURL(blob)
+
+      // Create a temporary video element for extraction
+      const videoElement = document.createElement('video')
+      videoElement.src = blobUrl
+      videoElement.preload = 'auto'
+
+      // Wait for video to load
+      await new Promise((resolve, reject) => {
+        videoElement.onloadedmetadata = resolve
+        videoElement.onerror = reject
+      })
+
       const keyframes: Keyframe[] = []
       const canvas = document.createElement('canvas')
       const ctx = canvas.getContext('2d')
@@ -2031,6 +2050,9 @@ export default function App() {
           transcriptText
         })
       }
+
+      // Clean up blob URL
+      URL.revokeObjectURL(blobUrl)
 
       // Update video with keyframes
       const finalVideos = videos.map(v =>

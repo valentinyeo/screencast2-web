@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.61] - 2026-01-24
+
+### Fixed
+- **Keyframe extraction CORS error** - Now loads video as blob to avoid tainted canvas security error
+
 ## [0.1.60] - 2026-01-24
 
 ### Added
