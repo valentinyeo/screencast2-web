@@ -62,13 +62,25 @@ To check: Run `uname -s` - if it returns "Linux", you're on the VPS and should u
 
 **Available tools (VPS only):**
 - `mcp__local-helper__local_status` - Check if Windows is connected
-- `mcp__local-helper__local_write_file` - Push files to Windows (use `binary: true` for exe files)
+- `mcp__local-helper__local_write_file` - Push **small** text files to Windows
 - `mcp__local-helper__local_read_file` - Read files from Windows
 - `mcp__local-helper__local_list_dir` - List directories on Windows
+- `mcp__local-helper__local_gh_download` - Download GitHub release artifacts to Windows (PREFERRED for exe files)
+
+**⚠️ CRITICAL: DO NOT use base64 encoding or `local_write_file` for large files (exe, installers) - it will crash the session!**
 
 **Allowed paths on Windows:**
 - `C:\Users\valen\AppData\Local` (where Screencast 2 is installed)
 - `C:\Users\valen\Downloads` (staging area for builds)
+
+**Usage for downloading builds:**
+```
+Use mcp__local-helper__local_gh_download:
+  - repo: "valentinyeo/screencast2"
+  - tag: "latest"
+  - pattern: "*.exe"
+  - path: "C:\\Users\\valen\\Downloads"
+```
 
 **If Windows agent is not connected:** Tell user to run `local-helper.exe` from Downloads folder.
 
