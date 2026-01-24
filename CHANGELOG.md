@@ -2,6 +2,17 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.69] - 2026-01-24
+
+### Added
+- **AI-Driven Topic Clustering** - Videos are now organized by topics instead of flat timeline
+- **Extract Topics Button** - Analyze transcript to identify distinct themes and chapters
+- **Topic-Based Keyframes View** - Keyframes grouped by topic with title, description, and transcript
+- **Clickable Topic Headers** - Jump to specific sections in the video
+
+### Changed
+- **Keyframes Tab** - Now shows topics when available, falls back to flat view otherwise
+
 ## [0.1.68] - 2026-01-24
 
 ### Added

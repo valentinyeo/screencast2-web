@@ -77,6 +77,15 @@ interface TranscriptSegment {
   text: string
 }
 
+interface TopicCluster {
+  title: string
+  description: string
+  startTime: number  // seconds
+  endTime: number    // seconds
+  keyframes?: Keyframe[]  // Keyframes in this topic's time range
+  transcriptText?: string  // Combined transcript for this topic
+}
+
 interface VideoInfo {
   id: string
   filename: string
@@ -94,10 +103,23 @@ interface VideoInfo {
   bitrate?: string
   keyframes?: Keyframe[]
   extractingKeyframes?: boolean
+  topics?: TopicCluster[]
+  extractingTopics?: boolean
 }
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.69',
+    date: '2026-01-24',
+    changes: [
+      { type: 'added', text: 'AI-driven topic clustering - videos are now organized by topics instead of flat timeline' },
+      { type: 'added', text: 'Extract Topics button - analyze transcript to identify distinct themes and chapters' },
+      { type: 'added', text: 'Topic-based keyframes view - keyframes grouped by topic with title, description, and transcript' },
+      { type: 'added', text: 'Clickable topic headers - jump to specific sections in the video' },
+      { type: 'changed', text: 'Keyframes tab now shows topics when available, falls back to flat view otherwise' },
+    ]
+  },
   {
     version: '0.1.68',
     date: '2026-01-24',
@@ -1535,11 +1557,18 @@ export default function App() {
       const blob = new Blob([uint8Array], { type: mimeType })
       addLog(`File read: ${(blob.size / 1024 / 1024).toFixed(2)} MB, type: ${mimeType}`)
 
-      // Prepare metadata
+      // Prepare metadata (strip keyframes from topics to keep payload small)
+      const safeTopics = video.topics?.map(t => {
+        const { keyframes: _, ...restTopic } = t
+        return restTopic
+      })
+
       const metadata = JSON.stringify({
         filename: video.customName || video.filename,
         transcript: video.transcript,
+        transcriptSegments: video.transcriptSegments,
         summary: video.summary,
+        topics: safeTopics,
         date: video.date
       })
 
@@ -1860,11 +1889,18 @@ export default function App() {
             const fileMimeType = updatedVideoInfo.filename.endsWith('.mp4') ? 'video/mp4' : 'video/webm'
             const fileBlob = new Blob([fileUint8Array], { type: fileMimeType })
 
-            // Prepare metadata
+            // Prepare metadata (strip keyframes from topics)
+            const safeTopics = updatedVideoInfo.topics?.map(t => {
+              const { keyframes: _, ...restTopic } = t
+              return restTopic
+            })
+
             const metadata = JSON.stringify({
               filename: updatedVideoInfo.customName || updatedVideoInfo.filename,
               transcript: updatedVideoInfo.transcript,
+              transcriptSegments: updatedVideoInfo.transcriptSegments,
               summary: updatedVideoInfo.summary,
+              topics: safeTopics,
               date: updatedVideoInfo.date
             })
 
@@ -1939,6 +1975,179 @@ export default function App() {
 
     } catch (error) {
       addLog(`Auto-transcribe error: ${error}`)
+    }
+  }
+
+  // Extract topics from transcript using AI
+  const extractTopics = async (video: VideoInfo) => {
+    if (!video.transcript || !video.transcriptSegments) {
+      alert('Please transcribe the video first')
+      return
+    }
+
+    // Update video to show extracting state
+    const updatedVideos = videos.map(v =>
+      v.id === video.id ? { ...v, extractingTopics: true } : v
+    )
+    setVideos(updatedVideos)
+    if (selectedVideo?.id === video.id) {
+      setSelectedVideo({ ...video, extractingTopics: true })
+    }
+
+    try {
+      // Read API keys from persistent settings file
+      let storedOpenRouterKey = ''
+      let storedApiKey = ''
+
+      try {
+        const settingsJson = await invoke<string>('read_settings')
+        const settings = JSON.parse(settingsJson)
+        storedOpenRouterKey = settings.openRouterKey || ''
+        storedApiKey = settings.apiKey || ''
+      } catch (e) {
+        storedOpenRouterKey = openRouterKey
+        storedApiKey = apiKey
+      }
+
+      const topicKey = storedOpenRouterKey || storedApiKey
+      if (!topicKey) {
+        alert('Please set your OpenRouter or Groq API key in Settings first')
+        setView('settings')
+        return
+      }
+
+      addLog('Extracting topics from transcript...')
+
+      const apiUrl = storedOpenRouterKey
+        ? 'https://openrouter.ai/api/v1/chat/completions'
+        : 'https://api.openai.com/v1/chat/completions'
+
+      const headers: Record<string, string> = {
+        'Authorization': `Bearer ${topicKey}`,
+        'Content-Type': 'application/json'
+      }
+      if (storedOpenRouterKey) {
+        headers['HTTP-Referer'] = 'https://screencast2.app'
+      }
+
+      // Build transcript with timestamps
+      const transcriptWithTimestamps = video.transcriptSegments
+        .map(seg => `[${formatTimestamp(seg.start)}] ${seg.text}`)
+        .join('\n')
+
+      const response = await tauriFetch(apiUrl, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: storedOpenRouterKey ? 'anthropic/claude-3.5-haiku' : 'gpt-4o-mini',
+          messages: [
+            {
+              role: 'system',
+              content: `Analyze this video transcript and identify distinct topics or chapters. For each topic:
+- Title: Short, descriptive (3-6 words)
+- Description: One clear sentence explaining what happens in this section
+- Start time: When the topic begins (in seconds)
+- End time: When the topic ends (in seconds)
+
+Return ONLY a valid JSON array with this structure:
+[
+  {
+    "title": "Topic Title",
+    "description": "What this section covers",
+    "startTime": 0,
+    "endTime": 90
+  }
+]
+
+Keep topics meaningful - don't create too many small segments. Aim for 3-7 topics for most videos.`
+            },
+            {
+              role: 'user',
+              content: transcriptWithTimestamps
+            }
+          ],
+          max_tokens: 1000,
+          temperature: 0.3
+        })
+      })
+
+      if (!response.ok) {
+        throw new Error(`Topic extraction API error: ${response.status}`)
+      }
+
+      const data = await response.json()
+      const content = data.choices[0].message.content.trim()
+
+      // Parse JSON response
+      let topics: TopicCluster[] = []
+      try {
+        // Remove markdown code blocks if present
+        const jsonContent = content.replace(/```json\n?/g, '').replace(/```\n?/g, '')
+        topics = JSON.parse(jsonContent)
+      } catch (e) {
+        throw new Error('Failed to parse topic extraction response')
+      }
+
+      // Cluster keyframes and transcript for each topic
+      if (video.keyframes) {
+        topics = topics.map(topic => {
+          // Find keyframes in this topic's time range
+          const topicKeyframes = video.keyframes?.filter(
+            kf => kf.timestamp >= topic.startTime && kf.timestamp <= topic.endTime
+          )
+
+          // Get transcript text for this topic
+          const topicTranscript = video.transcriptSegments
+            ?.filter(seg => seg.start >= topic.startTime && seg.start <= topic.endTime)
+            .map(seg => seg.text)
+            .join(' ')
+
+          return {
+            ...topic,
+            keyframes: topicKeyframes,
+            transcriptText: topicTranscript
+          }
+        })
+      }
+
+      // Update video with topics (in memory only)
+      const finalVideos = videos.map(v =>
+        v.id === video.id ? { ...v, topics, extractingTopics: false } : v
+      )
+      setVideos(finalVideos)
+
+      // Save to localStorage WITHOUT keyframes (to avoid quota exceeded error)
+      const videosForStorage = finalVideos.map(v => {
+        const { keyframes: _, extractingKeyframes: __, topics: topicsToSave, ...rest } = v
+        // Save topics but strip keyframes from them
+        const safeTopics = topicsToSave?.map(t => {
+          const { keyframes: _k, ...restTopic } = t
+          return restTopic
+        })
+        return { ...rest, topics: safeTopics }
+      })
+      localStorage.setItem('sc2-videos', JSON.stringify(videosForStorage))
+
+      // Update selected video
+      setSelectedVideo({ ...video, topics, extractingTopics: false })
+
+      // Switch to keyframes tab to show topics
+      setActiveTab('keyframes')
+
+      addLog(`Extracted ${topics.length} topics from ${video.filename}`)
+
+    } catch (error) {
+      console.error('Topic extraction failed:', error)
+      addLog(`Topic extraction error: ${error}`)
+
+      // Reset extracting state
+      const resetVideos = videos.map(v =>
+        v.id === video.id ? { ...v, extractingTopics: false } : v
+      )
+      setVideos(resetVideos)
+      if (selectedVideo?.id === video.id) {
+        setSelectedVideo({ ...video, extractingTopics: false })
+      }
     }
   }
 
@@ -2406,7 +2615,117 @@ export default function App() {
 
             {activeTab === 'keyframes' && (
               <div>
-                {selectedVideo.keyframes && selectedVideo.keyframes.length > 0 ? (
+                {/* Show topics if they exist */}
+                {selectedVideo.topics && selectedVideo.topics.length > 0 ? (
+                  <div>
+                    <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12}}>
+                      <h3 style={{fontSize: 14, fontWeight: 600, color: '#fff', margin: 0}}>
+                        Topics ({selectedVideo.topics.length})
+                      </h3>
+                    </div>
+                    <div style={{display: 'flex', flexDirection: 'column', gap: 24}}>
+                      {selectedVideo.topics.map((topic, topicIndex) => (
+                        <div key={topicIndex} style={{
+                          borderRadius: 8,
+                          border: '1px solid #333',
+                          overflow: 'hidden',
+                          backgroundColor: '#0a0a0a'
+                        }}>
+                          {/* Topic header */}
+                          <div
+                            style={{
+                              padding: 12,
+                              backgroundColor: '#111',
+                              borderBottom: '1px solid #222',
+                              cursor: 'pointer'
+                            }}
+                            onClick={() => {
+                              if (plyrRef.current?.plyr) {
+                                plyrRef.current.plyr.currentTime = topic.startTime
+                                plyrRef.current.plyr.play()
+                              }
+                            }}
+                          >
+                            <div style={{fontSize: 13, fontWeight: 600, color: '#1e90ff', marginBottom: 4}}>
+                              {formatTimestamp(topic.startTime)} - {formatTimestamp(topic.endTime)}
+                            </div>
+                            <div style={{fontSize: 14, fontWeight: 600, color: '#fff', marginBottom: 4}}>
+                              {topic.title}
+                            </div>
+                            <div style={{fontSize: 12, color: '#aaa', lineHeight: 1.4}}>
+                              {topic.description}
+                            </div>
+                          </div>
+
+                          {/* Keyframes for this topic */}
+                          {topic.keyframes && topic.keyframes.length > 0 && (
+                            <div style={{
+                              display: 'grid',
+                              gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))',
+                              gap: 8,
+                              padding: 12
+                            }}>
+                              {topic.keyframes.map((keyframe, kfIndex) => (
+                                <div
+                                  key={kfIndex}
+                                  onClick={() => {
+                                    if (plyrRef.current?.plyr) {
+                                      plyrRef.current.plyr.currentTime = keyframe.timestamp
+                                      plyrRef.current.plyr.play()
+                                    }
+                                  }}
+                                  style={{
+                                    cursor: 'pointer',
+                                    borderRadius: 4,
+                                    overflow: 'hidden',
+                                    border: '1px solid #222',
+                                    transition: 'border-color 0.2s',
+                                  }}
+                                  onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#555')}
+                                  onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#222')}
+                                >
+                                  <img
+                                    src={keyframe.imageData}
+                                    alt={`${formatTimestamp(keyframe.timestamp)}`}
+                                    style={{
+                                      width: '100%',
+                                      display: 'block',
+                                      backgroundColor: '#000',
+                                      aspectRatio: '16/9'
+                                    }}
+                                  />
+                                  <div style={{padding: 6, backgroundColor: '#0d0d0d'}}>
+                                    <div style={{fontSize: 10, fontWeight: 600, color: '#1e90ff'}}>
+                                      {formatTimestamp(keyframe.timestamp)}
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {/* Transcript for this topic */}
+                          {topic.transcriptText && (
+                            <div style={{
+                              padding: 12,
+                              borderTop: '1px solid #222',
+                              fontSize: 12,
+                              color: '#aaa',
+                              lineHeight: 1.6
+                            }}>
+                              {topic.transcriptText}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : selectedVideo.extractingTopics ? (
+                  <div style={styles.emptyState}>
+                    <div style={styles.emptyText}>Extracting topics...</div>
+                  </div>
+                ) : selectedVideo.keyframes && selectedVideo.keyframes.length > 0 ? (
+                  /* Fallback to flat keyframes view if no topics */
                   <div>
                     <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12}}>
                       <h3 style={{fontSize: 14, fontWeight: 600, color: '#fff', margin: 0}}>
@@ -2463,7 +2782,7 @@ export default function App() {
                 ) : (
                   <div style={styles.emptyState}>
                     <div style={styles.emptyText}>No keyframes yet</div>
-                    <div style={styles.emptyHint}>Click "Extract Keyframes" below to generate</div>
+                    <div style={styles.emptyHint}>Extract keyframes first, then generate topics</div>
                   </div>
                 )}
               </div>
@@ -2506,6 +2825,13 @@ export default function App() {
                   disabled={selectedVideo.extractingKeyframes}
                 >
                   {selectedVideo.extractingKeyframes ? 'Extracting...' : selectedVideo.keyframes ? 'Re-extract Keyframes' : 'Extract Keyframes'}
+                </button>
+                <button
+                  style={{...styles.sidebarActionButton, ...(selectedVideo.extractingTopics ? styles.actionButtonDisabled : {})}}
+                  onClick={() => extractTopics(selectedVideo)}
+                  disabled={selectedVideo.extractingTopics || !selectedVideo.keyframes}
+                >
+                  {selectedVideo.extractingTopics ? 'Extracting...' : selectedVideo.topics ? 'Re-extract Topics' : 'Extract Topics'}
                 </button>
                 <button
                   style={{...styles.sidebarActionButton, ...styles.shareButton, ...(uploading ? styles.actionButtonDisabled : {})}}
