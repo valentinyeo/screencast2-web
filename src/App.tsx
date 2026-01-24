@@ -82,6 +82,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.52',
+    date: '2026-01-24',
+    changes: [
+      { type: 'changed', text: 'Default save location changed to Videos/Screencast2 folder (instead of Downloads)' },
+    ]
+  },
+  {
     version: '0.1.51',
     date: '2026-01-24',
     changes: [
@@ -618,8 +625,13 @@ export default function App() {
     if (stored) {
       setSaveLocation(stored)
     } else {
-      // Default to Downloads folder
-      downloadDir().then(dir => setSaveLocation(dir)).catch(() => {})
+      // Default to Videos/Screencast2 folder
+      invoke<string>('get_default_save_dir')
+        .then(dir => setSaveLocation(dir))
+        .catch(() => {
+          // Fallback to Downloads if Videos folder not available
+          downloadDir().then(dir => setSaveLocation(dir)).catch(() => {})
+        })
     }
   }, [])
 

@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.52] - 2026-01-24
+
+### Changed
+- **Default save location changed to Videos/Screencast2** - New installations and users without a custom save location will now default to the Videos/Screencast2 folder instead of Downloads
+
 ## [0.1.51] - 2026-01-24
 
 ### Fixed

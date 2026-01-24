@@ -283,6 +283,33 @@ fn delete_file(path: String) -> Result<bool, String> {
     }
 }
 
+// Get default save directory (Videos/Screencast2)
+#[tauri::command]
+fn get_default_save_dir() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        // Get Videos folder path from USERPROFILE\Videos
+        let user_profile = std::env::var("USERPROFILE").map_err(|e| e.to_string())?;
+        let videos_dir = PathBuf::from(user_profile).join("Videos").join("Screencast2");
+
+        // Create directory if it doesn't exist
+        std::fs::create_dir_all(&videos_dir).map_err(|e| e.to_string())?;
+
+        Ok(videos_dir.to_string_lossy().to_string())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        // For non-Windows, use HOME/Videos/Screencast2
+        let home = std::env::var("HOME").map_err(|e| e.to_string())?;
+        let videos_dir = PathBuf::from(home).join("Videos").join("Screencast2");
+
+        // Create directory if it doesn't exist
+        std::fs::create_dir_all(&videos_dir).map_err(|e| e.to_string())?;
+
+        Ok(videos_dir.to_string_lossy().to_string())
+    }
+}
+
 // Get settings file path (in AppData, survives reinstalls)
 fn get_settings_path() -> PathBuf {
     #[cfg(target_os = "windows")]
@@ -872,6 +899,7 @@ pub fn run() {
             read_file_bytes,
             get_file_size,
             delete_file,
+            get_default_save_dir,
             copy_file_to_clipboard,
             fix_video_seeking,
             write_log,
