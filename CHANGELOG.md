@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.73] - 2026-01-24
+
+### Fixed
+- **Screenshot clipboard error** - Fixed clipboard write failure by focusing window before copying URL
+
 ## [0.1.72] - 2026-01-24
 
 ### Added

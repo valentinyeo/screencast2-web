@@ -110,6 +110,13 @@ interface VideoInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.73',
+    date: '2026-01-24',
+    changes: [
+      { type: 'fixed', text: 'Screenshot clipboard error - fixed "Document is not focused" error by focusing window before copying URL' },
+    ]
+  },
+  {
     version: '0.1.72',
     date: '2026-01-24',
     changes: [
@@ -1360,6 +1367,10 @@ export default function App() {
         if (uploadResponse.ok) {
           const screenshotUrl = `https://screencast2.com/${screenshotId}.png`
           addLog(`Screenshot uploaded: ${screenshotUrl}`)
+
+          // Focus window before clipboard write (required for clipboard API)
+          const window = getCurrentWindow()
+          await window.setFocus()
 
           // Copy URL to clipboard
           await navigator.clipboard.writeText(screenshotUrl)
