@@ -120,6 +120,16 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.79',
+    date: '2026-01-24',
+    changes: [
+      { type: 'added', text: 'Keyboard navigation in Screenshots view - Tab key cycles through screenshot cards and buttons' },
+      { type: 'added', text: 'Escape key to return to main screen from Screenshots view' },
+      { type: 'added', text: 'Keyboard shortcuts for screenshot actions: C (copy URL), O (open file), Delete (remove from list)' },
+      { type: 'added', text: 'All keyboard shortcuts shown in button tooltips' },
+    ]
+  },
+  {
     version: '0.1.78',
     date: '2026-01-24',
     changes: [
@@ -3273,6 +3283,17 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
 
   // Screenshots view
   if (view === 'screenshots') {
+    // Add keyboard navigation for Escape key
+    useEffect(() => {
+      const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          setView('main')
+        }
+      }
+      window.addEventListener('keydown', handleKeyDown)
+      return () => window.removeEventListener('keydown', handleKeyDown)
+    }, [])
+
     return (
       <div style={styles.settingsLayout}>
         <main style={{...styles.content, padding: 24, width: '100%'}}>
@@ -3299,6 +3320,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               {screenshots.map(screenshot => (
                 <div
                   key={screenshot.id}
+                  tabIndex={0}
                   style={{
                     background: '#0a0a0a',
                     border: '1px solid #222',
@@ -3315,9 +3337,55 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     e.currentTarget.style.borderColor = '#222'
                     e.currentTarget.style.transform = 'translateY(0)'
                   }}
+                  onFocus={(e) => {
+                    e.currentTarget.style.borderColor = '#444'
+                    e.currentTarget.style.transform = 'translateY(-2px)'
+                  }}
+                  onBlur={(e) => {
+                    e.currentTarget.style.borderColor = '#222'
+                    e.currentTarget.style.transform = 'translateY(0)'
+                  }}
                   onClick={() => {
                     if (screenshot.cloudflareUrl) {
                       window.open(screenshot.cloudflareUrl, '_blank')
+                    }
+                  }}
+                  onKeyDown={async (e) => {
+                    // Enter key - open URL
+                    if (e.key === 'Enter' && screenshot.cloudflareUrl) {
+                      window.open(screenshot.cloudflareUrl, '_blank')
+                    }
+                    // C key - copy URL
+                    else if (e.key === 'c' || e.key === 'C') {
+                      if (screenshot.cloudflareUrl) {
+                        e.preventDefault()
+                        try {
+                          await navigator.clipboard.writeText(screenshot.cloudflareUrl)
+                          addLog('Screenshot URL copied!')
+                        } catch (err) {
+                          addLog(`Failed to copy URL: ${err}`)
+                        }
+                      }
+                    }
+                    // O key - open file
+                    else if (e.key === 'o' || e.key === 'O') {
+                      e.preventDefault()
+                      try {
+                        await invoke('open_file', { path: screenshot.path })
+                        addLog('Screenshot opened')
+                      } catch (err) {
+                        addLog(`Failed to open screenshot: ${err}`)
+                      }
+                    }
+                    // Delete key - remove from list
+                    else if (e.key === 'Delete') {
+                      e.preventDefault()
+                      if (confirm('Delete screenshot from list? (File will remain on disk)')) {
+                        const updated = screenshots.filter(s => s.id !== screenshot.id)
+                        setScreenshots(updated)
+                        localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                        addLog('Screenshot removed from list')
+                      }
                     }
                   }}
                 >
@@ -3409,6 +3477,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           }}
                           onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
                           onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                          title="Copy URL (C)"
                         >
                           Copy URL
                         </button>
@@ -3436,6 +3505,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         }}
                         onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
                         onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                        title="Open File (O)"
                       >
                         Open File
                       </button>
@@ -3461,6 +3531,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         }}
                         onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
                         onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                        title="Delete (Delete)"
                       >
                         ×
                       </button>

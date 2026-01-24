@@ -2,6 +2,17 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.79] - 2026-01-24
+
+### Added
+- **Keyboard navigation in Screenshots view** - Added Tab key to cycle through screenshot cards and buttons
+- **Escape key to return to main screen** - Press Escape in Screenshots view to quickly go back to main view
+- **Keyboard shortcuts for screenshot actions**:
+  - Press **C** to copy URL of focused screenshot
+  - Press **O** to open file in default image viewer
+  - Press **Delete** to remove screenshot from list
+  - All shortcuts shown in button tooltips
+
 ## [0.1.78] - 2026-01-24
 
 ### Added
