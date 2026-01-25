@@ -2,6 +2,13 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.90] - 2026-01-25
+
+### Added
+- **Microphone selector** - Prominent dropdown next to Record button to choose audio input device
+- **No Audio option** - Record screen without microphone for silent recordings
+- Mic preference saved and restored between sessions
+
 ## [0.1.89] - 2026-01-25
 
 ### Improved

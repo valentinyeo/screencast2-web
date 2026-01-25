@@ -120,6 +120,15 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.90',
+    date: '2026-01-25',
+    changes: [
+      { type: 'added', text: 'Microphone selector - prominent dropdown next to Record button to choose audio input device' },
+      { type: 'added', text: 'No Audio option - record screen without microphone' },
+      { type: 'improved', text: 'Mic preference saved and restored between sessions' },
+    ]
+  },
+  {
     version: '0.1.89',
     date: '2026-01-25',
     changes: [
@@ -840,6 +849,8 @@ export default function App() {
   const [ffmpegRecording, setFfmpegRecording] = useState(false)
   const [, setFfmpegOutputPath] = useState<string | null>(null)
   const [uploadSecret, setUploadSecret] = useState('')
+  const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([])
+  const [selectedMic, setSelectedMic] = useState<string>('default')
   const [selectedVideo, setSelectedVideo] = useState<VideoInfo | null>(null)
   const [editingFilename, setEditingFilename] = useState(false)
   const [tempFilename, setTempFilename] = useState('')
@@ -900,6 +911,31 @@ export default function App() {
       setFfmpegAvailable(available)
       addLog(`FFmpeg available: ${available}`)
     }).catch(() => setFfmpegAvailable(false))
+  }, [])
+
+  // Enumerate microphones
+  useEffect(() => {
+    const enumerateMics = async () => {
+      try {
+        // Request permission first to get device labels
+        await navigator.mediaDevices.getUserMedia({ audio: true }).then(s => s.getTracks().forEach(t => t.stop()))
+        const devices = await navigator.mediaDevices.enumerateDevices()
+        const mics = devices.filter(d => d.kind === 'audioinput')
+        setMicrophones(mics)
+        // Load saved preference
+        const savedMic = localStorage.getItem('sc2-microphone')
+        if (savedMic && mics.some(m => m.deviceId === savedMic)) {
+          setSelectedMic(savedMic)
+        }
+        addLog(`Found ${mics.length} microphone(s)`)
+      } catch (e) {
+        addLog(`Could not enumerate microphones: ${e}`)
+      }
+    }
+    enumerateMics()
+    // Re-enumerate when devices change
+    navigator.mediaDevices.addEventListener('devicechange', enumerateMics)
+    return () => navigator.mediaDevices.removeEventListener('devicechange', enumerateMics)
   }, [])
 
   // Install FFmpeg via winget
@@ -1081,13 +1117,21 @@ export default function App() {
         }
       }
 
-      // Try mic
-      try {
-        const mic = await navigator.mediaDevices.getUserMedia({ audio: true })
-        mic.getAudioTracks().forEach(t => stream.current!.addTrack(t))
-        addLog('Microphone added to recording')
-      } catch (micErr) {
-        addLog(`Microphone not available: ${micErr}`)
+      // Try mic (use selected microphone)
+      if (selectedMic !== 'none') {
+        try {
+          const micConstraints = selectedMic === 'default'
+            ? { audio: true }
+            : { audio: { deviceId: { exact: selectedMic } } }
+          const mic = await navigator.mediaDevices.getUserMedia(micConstraints)
+          mic.getAudioTracks().forEach(t => stream.current!.addTrack(t))
+          const micName = microphones.find(m => m.deviceId === selectedMic)?.label || 'default'
+          addLog(`Microphone added: ${micName}`)
+        } catch (micErr) {
+          addLog(`Microphone not available: ${micErr}`)
+        }
+      } else {
+        addLog('Recording without microphone (muted)')
       }
 
       chunks.current = []
@@ -1230,7 +1274,7 @@ export default function App() {
       recorder.current = null
       chunks.current = null
     }
-  }, [codec, bitrate, saveLocation, videos, seconds])
+  }, [codec, bitrate, saveLocation, videos, seconds, selectedMic, microphones])
 
   const stopRecording = useCallback(() => {
     addLog('Stopping recording...')
@@ -4170,6 +4214,37 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             </>
           ) : (
             <>
+              {/* Microphone selector */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginRight: 8 }}>
+                <span style={{ fontSize: 16 }}>🎤</span>
+                <select
+                  value={selectedMic}
+                  onChange={(e) => {
+                    setSelectedMic(e.target.value)
+                    localStorage.setItem('sc2-microphone', e.target.value)
+                  }}
+                  style={{
+                    background: '#1a1a1a',
+                    border: '1px solid #333',
+                    borderRadius: 6,
+                    color: '#fff',
+                    padding: '6px 10px',
+                    fontSize: 13,
+                    minWidth: 150,
+                    maxWidth: 200,
+                    cursor: 'pointer'
+                  }}
+                  title="Select microphone for recording"
+                >
+                  <option value="default">Default Mic</option>
+                  <option value="none">🔇 No Audio</option>
+                  {microphones.filter(m => m.deviceId !== 'default').map(mic => (
+                    <option key={mic.deviceId} value={mic.deviceId}>
+                      {mic.label || `Microphone ${mic.deviceId.slice(0, 8)}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <button
                 onClick={ffmpegAvailable ? startQuickRecord : start}
                 style={styles.recordButtonSmall}
