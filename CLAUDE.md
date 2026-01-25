@@ -134,7 +134,7 @@ Do NOT suggest `cargo build` or `cargo check` - Rust is not installed locally.
    ```
    mcp__local-helper__local_swap_exe({
      processName: "screencast2",
-     sourcePath: "C:\\Users\\valen\\Downloads\\sc2-build\\windows-x64\\screencast2.exe",
+     sourcePath: "C:\\Users\\valen\\Downloads\\sc2-build\\windows-build\\screencast2.exe",
      destPath: "C:\\Users\\valen\\AppData\\Local\\Screencast 2\\screencast2.exe"
    })
    ```
