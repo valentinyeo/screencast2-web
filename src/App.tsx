@@ -120,6 +120,14 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.89',
+    date: '2026-01-25',
+    changes: [
+      { type: 'improved', text: 'Unified Clean Up button - now cleans both videos AND screenshots in one click' },
+      { type: 'removed', text: 'Removed separate screenshot cleanup from Settings (consolidated into main Clean Up button)' },
+    ]
+  },
+  {
     version: '0.1.85',
     date: '2026-01-25',
     changes: [
@@ -1784,91 +1792,92 @@ export default function App() {
     }
   }
 
+  // Unified cleanup for both videos and screenshots
   const cleanupUploadedFiles = async () => {
     const uploadedVideos = videos.filter(v => v.cloudflareUrl && v.path)
+    const uploadedScreenshots = screenshots.filter(s => s.cloudflareUrl && s.path)
 
-    if (uploadedVideos.length === 0) {
-      alert('No uploaded videos found with local files to clean up.')
+    if (uploadedVideos.length === 0 && uploadedScreenshots.length === 0) {
+      alert('No uploaded files found with local copies to clean up.')
       return
     }
 
-    const message = `This will delete ${uploadedVideos.length} local video file(s) that have been uploaded to Cloudflare.\n\nThe videos will still be accessible via their Cloudflare URLs, but the local files will be permanently removed to free up disk space.\n\nContinue?`
+    // Build message showing what will be cleaned
+    const parts = []
+    if (uploadedVideos.length > 0) {
+      parts.push(`${uploadedVideos.length} video(s)`)
+    }
+    if (uploadedScreenshots.length > 0) {
+      const screenshotBytes = uploadedScreenshots.reduce((sum, s) => sum + s.size, 0)
+      const screenshotMB = (screenshotBytes / 1024 / 1024).toFixed(1)
+      parts.push(`${uploadedScreenshots.length} screenshot(s) (${screenshotMB} MB)`)
+    }
+
+    const message = `This will delete local files that have been uploaded to Cloudflare:\n\n• ${parts.join('\n• ')}\n\nFiles will remain accessible via their Cloudflare URLs.\n\nContinue?`
 
     if (!confirm(message)) {
       return
     }
 
-    let successCount = 0
-    let errorCount = 0
+    let videoSuccess = 0
+    let videoError = 0
+    let screenshotSuccess = 0
+    let screenshotError = 0
 
+    // Delete videos
     for (const video of uploadedVideos) {
       try {
         await invoke('delete_file', { path: video.path })
-        successCount++
+        videoSuccess++
         addLog(`Deleted local file: ${video.filename}`)
       } catch (e) {
-        errorCount++
+        videoError++
         addLog(`Failed to delete ${video.filename}: ${e}`)
       }
     }
 
-    // Update videos to remove path (mark as cloud-only)
-    const updated = videos.map(v =>
-      uploadedVideos.find(uv => uv.id === v.id)
-        ? { ...v, path: '' }
-        : v
-    )
-    setVideos(updated)
-    saveVideosToStorage(updated)
-
-    alert(`Cleanup complete!\n\nDeleted: ${successCount} file(s)\nFailed: ${errorCount} file(s)\n\nFreed up disk space while keeping videos accessible on Cloudflare.`)
-  }
-
-  const cleanupUploadedScreenshots = async () => {
-    const uploadedScreenshots = screenshots.filter(s => s.cloudflareUrl && s.path)
-
-    if (uploadedScreenshots.length === 0) {
-      alert('No uploaded screenshots found with local files to clean up.')
-      return
-    }
-
-    // Calculate total size
-    const totalBytes = uploadedScreenshots.reduce((sum, s) => sum + s.size, 0)
-    const totalMB = (totalBytes / 1024 / 1024).toFixed(2)
-
-    const message = `This will delete ${uploadedScreenshots.length} local screenshot file(s) that have been uploaded to Cloudflare.\n\nThe screenshots will still be accessible via their Cloudflare URLs, but the local files will be permanently removed to free up ${totalMB} MB of disk space.\n\nContinue?`
-
-    if (!confirm(message)) {
-      return
-    }
-
-    let successCount = 0
-    let errorCount = 0
-    let freedBytes = 0
-
+    // Delete screenshots
     for (const screenshot of uploadedScreenshots) {
       try {
         await invoke('delete_file', { path: screenshot.path })
-        successCount++
-        freedBytes += screenshot.size
+        screenshotSuccess++
         addLog(`Deleted local screenshot: ${screenshot.filename}`)
       } catch (e) {
-        errorCount++
+        screenshotError++
         addLog(`Failed to delete ${screenshot.filename}: ${e}`)
       }
     }
 
-    // Update screenshots to remove path (mark as cloud-only)
-    const updated = screenshots.map(s =>
-      uploadedScreenshots.find(us => us.id === s.id)
-        ? { ...s, path: '' }
-        : s
-    )
-    setScreenshots(updated)
-    localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+    // Update videos to remove path (mark as cloud-only)
+    if (uploadedVideos.length > 0) {
+      const updatedVideos = videos.map(v =>
+        uploadedVideos.find(uv => uv.id === v.id)
+          ? { ...v, path: '' }
+          : v
+      )
+      setVideos(updatedVideos)
+      saveVideosToStorage(updatedVideos)
+    }
 
-    const freedMB = (freedBytes / 1024 / 1024).toFixed(2)
-    alert(`Cleanup complete!\n\nDeleted: ${successCount} file(s)\nFailed: ${errorCount} file(s)\nFreed: ${freedMB} MB\n\nScreenshots remain accessible on Cloudflare.`)
+    // Update screenshots to remove path (mark as cloud-only)
+    if (uploadedScreenshots.length > 0) {
+      const updatedScreenshots = screenshots.map(s =>
+        uploadedScreenshots.find(us => us.id === s.id)
+          ? { ...s, path: '' }
+          : s
+      )
+      setScreenshots(updatedScreenshots)
+      localStorage.setItem('sc2-screenshots', JSON.stringify(updatedScreenshots))
+    }
+
+    // Build result message
+    const totalSuccess = videoSuccess + screenshotSuccess
+    const totalError = videoError + screenshotError
+    const resultParts = []
+    if (videoSuccess > 0) resultParts.push(`${videoSuccess} video(s)`)
+    if (screenshotSuccess > 0) resultParts.push(`${screenshotSuccess} screenshot(s)`)
+
+    alert(`Cleanup complete!\n\nDeleted: ${resultParts.join(', ')}\n${totalError > 0 ? `Failed: ${totalError} file(s)\n` : ''}\nFiles remain accessible on Cloudflare.`)
   }
 
   const renameVideo = (video: VideoInfo, newName: string) => {
@@ -4048,29 +4057,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 </div>
               </div>
 
-              <div style={styles.settingGroup}>
-                <h3 style={styles.groupTitle}>Storage</h3>
-                <div style={styles.settingCard}>
-                  <div style={styles.settingInfo}>
-                    <div style={styles.settingTitle}>Clean Up Uploaded Screenshots</div>
-                    <div style={styles.settingDesc}>Delete local screenshots that have been uploaded to Cloudflare to free up disk space</div>
-                  </div>
-                  <button
-                    style={{
-                      background: '#1a1a1a',
-                      border: '1px solid #333',
-                      color: '#fff',
-                      padding: '8px 16px',
-                      borderRadius: 6,
-                      cursor: 'pointer',
-                      fontSize: 13
-                    }}
-                    onClick={cleanupUploadedScreenshots}
-                  >
-                    Clean Up
-                  </button>
-                </div>
-              </div>
             </div>
           )}
 
@@ -4200,11 +4186,11 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           )}
         </div>
         <div style={styles.controlsRight}>
-          {videos.some(v => v.cloudflareUrl && v.path) && (
+          {(videos.some(v => v.cloudflareUrl && v.path) || screenshots.some(s => s.cloudflareUrl && s.path)) && (
             <button
               style={{...styles.settingsButtonSmall, fontSize: 11, padding: '4px 8px'}}
               onClick={cleanupUploadedFiles}
-              title="Delete local files that have been uploaded to Cloudflare"
+              title="Delete local files that have been uploaded to Cloudflare (videos + screenshots)"
             >
               🧹 Clean Up
             </button>

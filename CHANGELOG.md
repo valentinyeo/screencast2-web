@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.89] - 2026-01-25
+
+### Improved
+- **Unified Clean Up button** - Now cleans both videos AND screenshots in one click. Shows combined summary before deletion.
+
+### Removed
+- Separate screenshot cleanup from Settings (consolidated into main Clean Up button)
+
 ## [0.1.88] - 2026-01-25
 
 ### Fixed
