@@ -2,6 +2,17 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.85] - 2026-01-25
+
+### Fixed
+- **CRITICAL: Cloud-only video playback** - Fixed blank screen when clicking on videos after cleanup:
+  - Video detail view now uses Cloudflare URL when local file is missing
+  - Main view buttons ("Open File", "Copy File") only show when local file exists
+  - Video detail sidebar shows "Cloud-only" label when local file is cleaned up
+  - Ctrl+D keyboard shortcut only works when local file exists
+  - Added "☁ only" badge for videos that have been cleaned up
+- **Complete cloud-only support** - Videos can now be viewed, played, and managed after local cleanup
+
 ## [0.1.84] - 2026-01-24
 
 ### Fixed

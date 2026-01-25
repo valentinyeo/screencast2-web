@@ -120,6 +120,15 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.85',
+    date: '2026-01-25',
+    changes: [
+      { type: 'fixed', text: 'CRITICAL: Cloud-only video playback - Fixed blank screen when clicking videos after cleanup. Video detail view now streams from Cloudflare when local file is missing.' },
+      { type: 'fixed', text: 'Main view and sidebar buttons only show when local file exists. Added "☁ only" badge for cleaned-up videos.' },
+      { type: 'fixed', text: 'Ctrl+D keyboard shortcut only works when local file exists' },
+    ]
+  },
+  {
     version: '0.1.84',
     date: '2026-01-24',
     changes: [
@@ -2758,8 +2767,8 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         }
       }
 
-      // Ctrl+D: Download video file
-      if (e.ctrlKey && e.key === 'd' && !e.shiftKey && !e.altKey && !e.metaKey) {
+      // Ctrl+D: Download video file (only if local file exists)
+      if (e.ctrlKey && e.key === 'd' && !e.shiftKey && !e.altKey && !e.metaKey && selectedVideo.path) {
         e.preventDefault()
         openVideo(selectedVideo)
       }
@@ -2831,19 +2840,39 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           </button>
 
           <div style={styles.videoPlayerContainer}>
-            <Plyr
-              ref={plyrRef}
-              source={{
-                type: 'video',
-                sources: [
-                  {
-                    src: convertFileSrc(selectedVideo.path),
-                    type: 'video/webm'
-                  }
-                ]
-              }}
-              options={plyrOptions}
-            />
+            {selectedVideo.path ? (
+              <Plyr
+                ref={plyrRef}
+                source={{
+                  type: 'video',
+                  sources: [
+                    {
+                      src: convertFileSrc(selectedVideo.path),
+                      type: 'video/webm'
+                    }
+                  ]
+                }}
+                options={plyrOptions}
+              />
+            ) : selectedVideo.cloudflareUrl ? (
+              <Plyr
+                ref={plyrRef}
+                source={{
+                  type: 'video',
+                  sources: [
+                    {
+                      src: selectedVideo.cloudflareUrl.replace('screencast2.com/', 'screencast2.com/video/'),
+                      type: 'video/webm'
+                    }
+                  ]
+                }}
+                options={plyrOptions}
+              />
+            ) : (
+              <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#666'}}>
+                Video file not available
+              </div>
+            )}
           </div>
 
           {/* Title below video */}
@@ -3208,28 +3237,36 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             {/* Action buttons in sidebar */}
             <div style={{marginTop: 24, paddingTop: 20, borderTop: '1px solid #222'}}>
               <div style={{display: 'flex', flexDirection: 'column', gap: 8}}>
-                <button
-                  style={styles.sidebarActionButton}
-                  onClick={() => openVideo(selectedVideo)}
-                  title="Open File (Ctrl+D)"
-                >
-                  Open File <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Ctrl+D)</span>
-                </button>
-                <button
-                  style={styles.sidebarActionButton}
-                  onClick={async () => {
-                    try {
-                      await invoke('copy_file_to_clipboard', { path: selectedVideo.path })
-                      addLog('File copied to clipboard!')
-                      alert('File copied to clipboard! You can now paste it into email, Slack, etc.')
-                    } catch (e) {
-                      addLog(`Failed to copy file: ${e}`)
-                      alert(`Failed to copy file: ${e}`)
-                    }
-                  }}
-                >
-                  Copy File
-                </button>
+                {selectedVideo.path ? (
+                  <>
+                    <button
+                      style={styles.sidebarActionButton}
+                      onClick={() => openVideo(selectedVideo)}
+                      title="Open File (Ctrl+D)"
+                    >
+                      Open File <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Ctrl+D)</span>
+                    </button>
+                    <button
+                      style={styles.sidebarActionButton}
+                      onClick={async () => {
+                        try {
+                          await invoke('copy_file_to_clipboard', { path: selectedVideo.path })
+                          addLog('File copied to clipboard!')
+                          alert('File copied to clipboard! You can now paste it into email, Slack, etc.')
+                        } catch (e) {
+                          addLog(`Failed to copy file: ${e}`)
+                          alert(`Failed to copy file: ${e}`)
+                        }
+                      }}
+                    >
+                      Copy File
+                    </button>
+                  </>
+                ) : (
+                  <div style={{color: '#666', fontSize: 12, padding: '8px 0'}}>
+                    ☁ Cloud-only (local file cleaned up)
+                  </div>
+                )}
                 {selectedVideo.transcript && (
                   <>
                     <button
@@ -4171,28 +4208,35 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   {video.cloudflareUrl && (
                     <span style={styles.cloudflaredBadge} title="Shared to Cloudflare">☁</span>
                   )}
-                  <button
-                    style={styles.actionIconButton}
-                    onClick={(e) => { e.stopPropagation(); openVideo(video); }}
-                    title="Open File"
-                  >
-                    ▶
-                  </button>
-                  <button
-                    style={styles.actionIconButton}
-                    onClick={async (e) => {
-                      e.stopPropagation();
-                      try {
-                        await invoke('copy_file_to_clipboard', { path: video.path });
-                        addLog('File copied to clipboard!');
-                      } catch (err) {
-                        addLog(`Failed to copy file: ${err}`);
-                      }
-                    }}
-                    title="Copy File"
-                  >
-                    📋
-                  </button>
+                  {!video.path && video.cloudflareUrl && (
+                    <span style={{...styles.cloudflaredBadge, background: '#333', color: '#888'}} title="Local file cleaned up">☁ only</span>
+                  )}
+                  {video.path && (
+                    <>
+                      <button
+                        style={styles.actionIconButton}
+                        onClick={(e) => { e.stopPropagation(); openVideo(video); }}
+                        title="Open File"
+                      >
+                        ▶
+                      </button>
+                      <button
+                        style={styles.actionIconButton}
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          try {
+                            await invoke('copy_file_to_clipboard', { path: video.path });
+                            addLog('File copied to clipboard!');
+                          } catch (err) {
+                            addLog(`Failed to copy file: ${err}`);
+                          }
+                        }}
+                        title="Copy File"
+                      >
+                        📋
+                      </button>
+                    </>
+                  )}
                   {video.cloudflareUrl && (
                     <button
                       style={styles.actionIconButton}
