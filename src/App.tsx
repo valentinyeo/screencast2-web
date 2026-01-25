@@ -138,9 +138,10 @@ const CHANGELOG = [
     ]
   },
   {
-    version: '0.1.87',
+    version: '0.1.88',
     date: '2026-01-25',
     changes: [
+      { type: 'fixed', text: 'Clean Up button now visible on main view - was previously hidden in unreachable view' },
       { type: 'fixed', text: 'Screenshots view blank screen - moved useEffect hook outside conditional to fix React hooks violation' },
     ]
   },
@@ -4199,6 +4200,15 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           )}
         </div>
         <div style={styles.controlsRight}>
+          {videos.some(v => v.cloudflareUrl && v.path) && (
+            <button
+              style={{...styles.settingsButtonSmall, fontSize: 11, padding: '4px 8px'}}
+              onClick={cleanupUploadedFiles}
+              title="Delete local files that have been uploaded to Cloudflare"
+            >
+              🧹 Clean Up
+            </button>
+          )}
           <button style={styles.settingsButtonSmall} onClick={() => setView('screenshots')}>
             📸
           </button>

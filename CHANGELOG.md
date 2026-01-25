@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.88] - 2026-01-25
+
+### Fixed
+- **Clean Up button now visible** - Moved cleanup button to main view top bar (only shows when there are uploaded videos with local files). Was previously stuck in unreachable 'videos' view.
+- **Screenshots view blank screen** - Moved useEffect hook outside conditional to fix React hooks violation.
+
 ## [0.1.87] - 2026-01-25
 
 ### Fixed
