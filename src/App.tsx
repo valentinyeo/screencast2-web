@@ -1871,7 +1871,6 @@ export default function App() {
     }
 
     // Build result message
-    const totalSuccess = videoSuccess + screenshotSuccess
     const totalError = videoError + screenshotError
     const resultParts = []
     if (videoSuccess > 0) resultParts.push(`${videoSuccess} video(s)`)
