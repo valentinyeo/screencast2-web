@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.86] - 2026-01-25
+
+### Fixed
+- **Video detail back button** - Improved Plyr player cleanup to prevent blank screen when navigating back to video list. Properly destroys player instance and forces fresh mount to avoid stale state issues.
+
 ## [0.1.85] - 2026-01-25
 
 ### Fixed

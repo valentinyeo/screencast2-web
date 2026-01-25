@@ -138,6 +138,13 @@ const CHANGELOG = [
     ]
   },
   {
+    version: '0.1.86',
+    date: '2026-01-25',
+    changes: [
+      { type: 'fixed', text: 'Video detail back button - improved Plyr player cleanup to prevent blank screen when navigating back to video list' },
+    ]
+  },
+  {
     version: '0.1.83',
     date: '2026-01-24',
     changes: [
@@ -824,6 +831,24 @@ export default function App() {
   const [debugLogs, setDebugLogs] = useState<string[]>([])
   const [activeTab, setActiveTab] = useState<'summary' | 'transcript' | 'keyframes'>('summary')
   const plyrRef = useRef<any>(null)
+  const [videoDetailKey, setVideoDetailKey] = useState(0)
+
+  // Force cleanup of Plyr player when leaving video detail
+  useEffect(() => {
+    if (!selectedVideo) {
+      // Destroy Plyr instance when leaving video detail view
+      if (plyrRef.current?.plyr) {
+        try {
+          plyrRef.current.plyr.destroy()
+        } catch (e) {
+          console.log('Plyr cleanup error (safe to ignore):', e)
+        }
+        plyrRef.current = null
+      }
+      // Increment key to force fresh mount next time
+      setVideoDetailKey(k => k + 1)
+    }
+  }, [selectedVideo])
 
   const addLog = (message: string) => {
     const timestamp = new Date().toLocaleTimeString()
@@ -2828,7 +2853,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
 
   if (selectedVideo) {
     return (
-      <div style={styles.videoDetailLayout}>
+      <div key={videoDetailKey} style={styles.videoDetailLayout}>
         {/* Left column: Video player */}
         <div style={styles.videoColumn}>
           <button
