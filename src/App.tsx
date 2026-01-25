@@ -138,6 +138,13 @@ const CHANGELOG = [
     ]
   },
   {
+    version: '0.1.87',
+    date: '2026-01-25',
+    changes: [
+      { type: 'fixed', text: 'Screenshots view blank screen - moved useEffect hook outside conditional to fix React hooks violation' },
+    ]
+  },
+  {
     version: '0.1.86',
     date: '2026-01-25',
     changes: [
@@ -2851,6 +2858,19 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [selectedVideo, editingFilename, activeTab])
 
+  // Screenshots view Escape key handler (must be at top level, not inside conditional)
+  useEffect(() => {
+    if (view !== 'screenshots') return
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setView('main')
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [view])
+
   if (selectedVideo) {
     return (
       <div key={videoDetailKey} style={styles.videoDetailLayout}>
@@ -3538,17 +3558,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
 
   // Screenshots view
   if (view === 'screenshots') {
-    // Add keyboard navigation for Escape key
-    useEffect(() => {
-      const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') {
-          setView('main')
-        }
-      }
-      window.addEventListener('keydown', handleKeyDown)
-      return () => window.removeEventListener('keydown', handleKeyDown)
-    }, [])
-
     return (
       <div style={styles.settingsLayout}>
         <main style={{...styles.content, padding: 24, width: '100%'}}>

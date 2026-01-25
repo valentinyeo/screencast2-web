@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.87] - 2026-01-25
+
+### Fixed
+- **Screenshots view blank screen** - Moved useEffect hook outside conditional to fix React hooks violation. Hooks must be called at the top level of the component, not inside conditionals.
+
 ## [0.1.86] - 2026-01-25
 
 ### Fixed
