@@ -120,6 +120,15 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.84',
+    date: '2026-01-24',
+    changes: [
+      { type: 'fixed', text: 'Cloud-only video/screenshot support - Open File and Copy File buttons now only show when local file exists (prevents errors after cleanup)' },
+      { type: 'fixed', text: 'Screenshot keyboard shortcut - O key only works when local file exists' },
+      { type: 'verified', text: 'Cleanup functions correctly preserve Cloudflare URLs while clearing local paths' },
+    ]
+  },
+  {
     version: '0.1.83',
     date: '2026-01-24',
     changes: [
@@ -3376,28 +3385,32 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     ) : video.transcript ? (
                       <span style={styles.transcribedBadge} title="Transcribed">T</span>
                     ) : null}
-                    <button
-                      style={styles.actionIconButton}
-                      onClick={(e) => { e.stopPropagation(); openVideo(video); }}
-                      title="Open File"
-                    >
-                      ▶
-                    </button>
-                    <button
-                      style={styles.actionIconButton}
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        try {
-                          await invoke('copy_file_to_clipboard', { path: video.path });
-                          addLog('File copied to clipboard!');
-                        } catch (err) {
-                          addLog(`Failed to copy file: ${err}`);
-                        }
-                      }}
-                      title="Copy File"
-                    >
-                      📋
-                    </button>
+                    {video.path && (
+                      <>
+                        <button
+                          style={styles.actionIconButton}
+                          onClick={(e) => { e.stopPropagation(); openVideo(video); }}
+                          title="Open File"
+                        >
+                          ▶
+                        </button>
+                        <button
+                          style={styles.actionIconButton}
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            try {
+                              await invoke('copy_file_to_clipboard', { path: video.path });
+                              addLog('File copied to clipboard!');
+                            } catch (err) {
+                              addLog(`Failed to copy file: ${err}`);
+                            }
+                          }}
+                          title="Copy File"
+                        >
+                          📋
+                        </button>
+                      </>
+                    )}
                     {video.transcript && (
                       <button
                         style={styles.actionIconButton}
@@ -3547,8 +3560,8 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         }
                       }
                     }
-                    // O key - open file
-                    else if (e.key === 'o' || e.key === 'O') {
+                    // O key - open file (only if local file exists)
+                    else if ((e.key === 'o' || e.key === 'O') && screenshot.path) {
                       e.preventDefault()
                       try {
                         await invoke('open_file', { path: screenshot.path })
@@ -3662,33 +3675,35 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           Copy URL (C)
                         </button>
                       )}
-                      <button
-                        style={{
-                          flex: 1,
-                          background: '#1a1a1a',
-                          border: '1px solid #333',
-                          color: '#fff',
-                          padding: '6px 12px',
-                          borderRadius: 4,
-                          cursor: 'pointer',
-                          fontSize: 12,
-                          transition: 'background 0.2s'
-                        }}
-                        onClick={async (e) => {
-                          e.stopPropagation()
-                          try {
-                            await invoke('open_file', { path: screenshot.path })
-                            addLog('Screenshot opened')
-                          } catch (err) {
-                            addLog(`Failed to open screenshot: ${err}`)
-                          }
-                        }}
-                        onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
-                        onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
-                        title="Open File (O)"
-                      >
-                        Open File (O)
-                      </button>
+                      {screenshot.path && (
+                        <button
+                          style={{
+                            flex: 1,
+                            background: '#1a1a1a',
+                            border: '1px solid #333',
+                            color: '#fff',
+                            padding: '6px 12px',
+                            borderRadius: 4,
+                            cursor: 'pointer',
+                            fontSize: 12,
+                            transition: 'background 0.2s'
+                          }}
+                          onClick={async (e) => {
+                            e.stopPropagation()
+                            try {
+                              await invoke('open_file', { path: screenshot.path })
+                              addLog('Screenshot opened')
+                            } catch (err) {
+                              addLog(`Failed to open screenshot: ${err}`)
+                            }
+                          }}
+                          onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
+                          onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                          title="Open File (O)"
+                        >
+                          Open File (O)
+                        </button>
+                      )}
                       <button
                         style={{
                           background: '#1a1a1a',

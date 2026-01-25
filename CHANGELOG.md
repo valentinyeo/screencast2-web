@@ -2,6 +2,15 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.84] - 2026-01-24
+
+### Fixed
+- **Cloud-only video/screenshot support** - Fixed UI buttons that would fail after cleanup:
+  - Video list: "Open File" and "Copy File" buttons now only show when local file exists
+  - Screenshots: "Open File" button and "O" keyboard shortcut now only work when local file exists
+  - After running cleanup to delete local files, UI correctly displays only cloud-accessible actions
+- **Cloudflare reference preservation** - Verified cleanup functions correctly preserve `cloudflareUrl` while clearing `path`
+
 ## [0.1.83] - 2026-01-24
 
 ### Added
