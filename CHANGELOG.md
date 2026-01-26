@@ -2,6 +2,19 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.97] - 2026-01-26
+
+### Added
+- **Import Videos** - New button in Videos view to import existing video files from your computer
+- Imported videos are automatically compressed using aggressive FFmpeg settings (VP9 CRF 48 or H.264 CRF 35)
+- Files are copied to the Screencast2 folder with proper naming (SC2-timestamp)
+- Auto-transcription and upload to Cloudflare after import
+- Progress indicator shows current file being processed
+
+### Technical
+- New Rust commands: `get_video_duration` (FFprobe), `compress_video` (FFmpeg), `copy_file`
+- Supports multiple file selection (mp4, webm, mov, avi, mkv, wmv, flv)
+
 ## [0.1.96] - 2026-01-26
 
 ### Fixed

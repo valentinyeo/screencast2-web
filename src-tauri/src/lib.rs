@@ -602,6 +602,103 @@ fn copy_text_to_clipboard(text: String) -> Result<bool, String> {
     }
 }
 
+// Get video duration using FFprobe
+#[tauri::command]
+fn get_video_duration(path: String) -> Result<f64, String> {
+    #[cfg(target_os = "windows")]
+    let output = Command::new("ffprobe")
+        .args([
+            "-v", "error",
+            "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1",
+            &path
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("Failed to run ffprobe: {}", e))?;
+
+    #[cfg(not(target_os = "windows"))]
+    let output = Command::new("ffprobe")
+        .args([
+            "-v", "error",
+            "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1",
+            &path
+        ])
+        .output()
+        .map_err(|e| format!("Failed to run ffprobe: {}", e))?;
+
+    if !output.status.success() {
+        return Err("FFprobe failed".to_string());
+    }
+
+    let duration_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    duration_str.parse::<f64>().map_err(|e| format!("Failed to parse duration: {}", e))
+}
+
+// Compress video using FFmpeg (aggressive compression for small files)
+#[tauri::command]
+fn compress_video(input_path: String, output_path: String, codec: String) -> Result<bool, String> {
+    // Build FFmpeg args for aggressive compression (matching recording settings)
+    let mut args = vec![
+        "-y".to_string(),                    // Overwrite output
+        "-i".to_string(), input_path.clone(),
+    ];
+
+    if codec == "mp4" {
+        args.extend([
+            "-c:v".to_string(), "libx264".to_string(),
+            "-preset".to_string(), "slow".to_string(),
+            "-crf".to_string(), "35".to_string(),         // Very aggressive
+            "-pix_fmt".to_string(), "yuv420p".to_string(),
+            "-c:a".to_string(), "aac".to_string(),
+            "-b:a".to_string(), "32k".to_string(),        // Phone quality
+        ]);
+    } else {
+        // WebM/VP9
+        args.extend([
+            "-c:v".to_string(), "libvpx-vp9".to_string(),
+            "-crf".to_string(), "48".to_string(),         // Very aggressive
+            "-b:v".to_string(), "0".to_string(),
+            "-deadline".to_string(), "good".to_string(),
+            "-cpu-used".to_string(), "2".to_string(),
+            "-row-mt".to_string(), "1".to_string(),
+            "-c:a".to_string(), "libopus".to_string(),
+            "-b:a".to_string(), "16k".to_string(),        // Phone quality
+        ]);
+    }
+
+    args.push(output_path.clone());
+
+    #[cfg(target_os = "windows")]
+    let status = Command::new("ffmpeg")
+        .args(&args)
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
+
+    #[cfg(not(target_os = "windows"))]
+    let status = Command::new("ffmpeg")
+        .args(&args)
+        .output()
+        .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
+
+    if status.status.success() {
+        Ok(true)
+    } else {
+        let stderr = String::from_utf8_lossy(&status.stderr);
+        Err(format!("FFmpeg compression failed: {}", stderr))
+    }
+}
+
+// Copy file to destination
+#[tauri::command]
+fn copy_file(source: String, dest: String) -> Result<bool, String> {
+    std::fs::copy(&source, &dest)
+        .map(|_| true)
+        .map_err(|e| format!("Failed to copy file: {}", e))
+}
+
 // Check if FFmpeg is available
 #[tauri::command]
 fn check_ffmpeg() -> bool {
@@ -1142,7 +1239,10 @@ pub fn run() {
             is_ffmpeg_paused,
             capture_screenshot,
             read_settings,
-            write_settings
+            write_settings,
+            get_video_duration,
+            compress_video,
+            copy_file
         ])
         .setup(|app| {
             let handle = app.handle().clone();

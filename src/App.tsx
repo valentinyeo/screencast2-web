@@ -120,6 +120,16 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.97',
+    date: '2026-01-26',
+    changes: [
+      { type: 'added', text: 'Import Videos - new button in Videos view to import and compress existing video files' },
+      { type: 'added', text: 'Automatic FFmpeg compression (VP9 CRF 48 or H.264 CRF 35) for imported files' },
+      { type: 'added', text: 'Auto-transcription and Cloudflare upload after import' },
+      { type: 'improved', text: 'Progress indicator shows current file being processed during import' },
+    ]
+  },
+  {
     version: '0.1.96',
     date: '2026-01-26',
     changes: [
@@ -910,6 +920,8 @@ export default function App() {
   const [editingFilename, setEditingFilename] = useState(false)
   const [tempFilename, setTempFilename] = useState('')
   const [uploading, setUploading] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [importProgress, setImportProgress] = useState('')
   const [debugLogs, setDebugLogs] = useState<string[]>([])
   const [activeTab, setActiveTab] = useState<'summary' | 'transcript' | 'keyframes'>('summary')
   const plyrRef = useRef<any>(null)
@@ -2208,6 +2220,111 @@ export default function App() {
     }
   }
 
+  // Import local video files for processing
+  const importVideos = async () => {
+    try {
+      // Open file picker for video files
+      const selected = await open({
+        multiple: true,
+        title: 'Select Videos to Import',
+        filters: [{
+          name: 'Videos',
+          extensions: ['mp4', 'webm', 'mov', 'avi', 'mkv', 'wmv', 'flv']
+        }]
+      })
+
+      if (!selected || (Array.isArray(selected) && selected.length === 0)) {
+        return
+      }
+
+      const files = Array.isArray(selected) ? selected : [selected]
+      setImporting(true)
+      addLog(`Importing ${files.length} video(s)...`)
+
+      const currentCodec = localStorage.getItem('sc2-codec') || 'vp9'
+      const extension = currentCodec === 'mp4' ? 'mp4' : 'webm'
+
+      for (let i = 0; i < files.length; i++) {
+        const inputPath = files[i]
+        const originalFilename = inputPath.split(/[\\\/]/).pop() || 'video'
+        setImportProgress(`Processing ${i + 1}/${files.length}: ${originalFilename}`)
+        addLog(`Processing: ${originalFilename}`)
+
+        try {
+          // Generate new filename with SC2 prefix
+          const timestamp = Date.now().toString().slice(-10)
+          const newFilename = `SC2-${timestamp}.${extension}`
+          const outputPath = `${saveLocation}\\${newFilename}`
+
+          // Get original file size for comparison
+          const originalSize = await invoke<number>('get_file_size', { path: inputPath })
+          addLog(`Original size: ${(originalSize / 1024 / 1024).toFixed(2)} MB`)
+
+          // Compress video using FFmpeg
+          setImportProgress(`Compressing ${i + 1}/${files.length}: ${originalFilename}`)
+          addLog(`Compressing to ${extension.toUpperCase()}...`)
+
+          await invoke('compress_video', {
+            inputPath,
+            outputPath,
+            codec: currentCodec
+          })
+
+          // Get duration using FFprobe
+          let duration = 0
+          try {
+            duration = Math.floor(await invoke<number>('get_video_duration', { path: outputPath }))
+            addLog(`Duration: ${duration}s`)
+          } catch (e) {
+            addLog(`Could not get duration: ${e}`)
+          }
+
+          // Get compressed file size
+          const compressedSize = await invoke<number>('get_file_size', { path: outputPath })
+          const reduction = ((1 - compressedSize / originalSize) * 100).toFixed(0)
+          addLog(`Compressed: ${(compressedSize / 1024 / 1024).toFixed(2)} MB (${reduction}% smaller)`)
+
+          // Create video info
+          const videoInfo: VideoInfo = {
+            id: generateShortId(),
+            filename: newFilename,
+            path: outputPath,
+            date: new Date().toISOString(),
+            duration,
+            size: compressedSize,
+            codec: currentCodec
+          }
+
+          // Add to video list
+          const updatedVideos = [videoInfo, ...videos].slice(0, 50)
+          setVideos(updatedVideos)
+          saveVideosToStorage(updatedVideos)
+          addLog(`Added to library: ${newFilename}`)
+
+          // Trigger auto-processing (transcribe + upload)
+          setImportProgress(`Transcribing ${i + 1}/${files.length}: ${originalFilename}`)
+          setTimeout(() => {
+            autoProcessVideo(videoInfo)
+          }, 500)
+
+        } catch (error) {
+          const errMsg = error instanceof Error ? error.message : String(error)
+          addLog(`Failed to import ${originalFilename}: ${errMsg}`)
+        }
+      }
+
+      addLog(`Import complete: ${files.length} video(s)`)
+      setImportProgress('')
+      setImporting(false)
+
+    } catch (e) {
+      console.error('Import failed:', e)
+      addLog(`Import error: ${e}`)
+      setImporting(false)
+      setImportProgress('')
+    }
+  }
+
   // Auto-process video: transcribe and generate title
   // This reads from persistent file to avoid stale closures in onstop
   const autoProcessVideo = async (videoInfo: VideoInfo) => {
@@ -2699,21 +2816,21 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           const uint8Array = new Uint8Array(response)
           blob = new Blob([uint8Array], { type: mimeType })
         } catch (fileError) {
-          // Local file not found, try Cloudflare
+          // Local file not found, try Cloudflare (use tauriFetch to bypass CORS)
           if (video.cloudflareUrl) {
             addLog('Local file not found, downloading from Cloudflare...')
-            const cfResponse = await fetch(video.cloudflareUrl)
-            if (!cfResponse.ok) throw new Error('Failed to download from Cloudflare')
+            const cfResponse = await tauriFetch(video.cloudflareUrl)
+            if (!cfResponse.ok) throw new Error(`Failed to download from Cloudflare: ${cfResponse.status}`)
             blob = await cfResponse.blob()
           } else {
             throw new Error('Video file not found locally and no Cloudflare URL available')
           }
         }
       } else if (video.cloudflareUrl) {
-        // No local path, download from Cloudflare
+        // No local path, download from Cloudflare (use tauriFetch to bypass CORS)
         addLog('Downloading from Cloudflare for transcription...')
-        const cfResponse = await fetch(video.cloudflareUrl)
-        if (!cfResponse.ok) throw new Error('Failed to download from Cloudflare')
+        const cfResponse = await tauriFetch(video.cloudflareUrl)
+        if (!cfResponse.ok) throw new Error(`Failed to download from Cloudflare: ${cfResponse.status}`)
         blob = await cfResponse.blob()
       } else {
         throw new Error('No video source available (no local file or Cloudflare URL)')
@@ -3590,7 +3707,29 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               ← Back
             </button>
             <h1 style={styles.pageTitle}>Recent Videos</h1>
-            <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
+              {importing && (
+                <span style={{ fontSize: 12, color: '#888' }}>
+                  {importProgress || 'Importing...'}
+                </span>
+              )}
+              <button
+                style={{
+                  background: importing ? '#333' : '#2563eb',
+                  border: '1px solid #3b82f6',
+                  color: '#fff',
+                  padding: '8px 16px',
+                  borderRadius: 6,
+                  cursor: importing ? 'not-allowed' : 'pointer',
+                  fontSize: 13,
+                  opacity: importing ? 0.6 : 1
+                }}
+                onClick={importVideos}
+                disabled={importing}
+                title="Import and compress existing video files"
+              >
+                {importing ? '⏳ Importing...' : '📥 Import Videos'}
+              </button>
               <button
                 style={{
                   background: '#1a1a1a',
@@ -5493,7 +5632,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     padding: '12px',
     borderTop: '1px solid #222'
   },
-  versionText: { fontSize: 12, color: '#666' },
+  versionText: { fontSize: 18, fontWeight: 600, color: '#888' },
 
   content: {
     flex: 1,
