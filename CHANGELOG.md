@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.98] - 2026-01-26
+
+### Fixed
+- **Transcription for cloud-only videos** - Now uses Tauri HTTP client to bypass CORS restrictions when downloading from Cloudflare
+
+### Improved
+- Version number is now larger and more visible in Settings sidebar
+
 ## [0.1.97] - 2026-01-26
 
 ### Added
@@ -10,6 +18,12 @@ All notable changes to Screencast 2 will be documented in this file.
 - Files are copied to the Screencast2 folder with proper naming (SC2-timestamp)
 - Auto-transcription and upload to Cloudflare after import
 - Progress indicator shows current file being processed
+
+### Fixed
+- **Transcription for cloud-only videos** - Now uses Tauri HTTP client to bypass CORS restrictions when downloading from Cloudflare
+
+### Improved
+- Version number is now larger and more visible in Settings sidebar
 
 ### Technical
 - New Rust commands: `get_video_duration` (FFprobe), `compress_video` (FFmpeg), `copy_file`

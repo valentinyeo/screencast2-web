@@ -120,13 +120,20 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.98',
+    date: '2026-01-26',
+    changes: [
+      { type: 'fixed', text: 'Transcription for cloud-only videos now works (uses Tauri HTTP to bypass CORS)' },
+      { type: 'improved', text: 'Version number now more visible in Settings sidebar' },
+    ]
+  },
+  {
     version: '0.1.97',
     date: '2026-01-26',
     changes: [
       { type: 'added', text: 'Import Videos - new button in Videos view to import and compress existing video files' },
       { type: 'added', text: 'Automatic FFmpeg compression (VP9 CRF 48 or H.264 CRF 35) for imported files' },
       { type: 'added', text: 'Auto-transcription and Cloudflare upload after import' },
-      { type: 'improved', text: 'Progress indicator shows current file being processed during import' },
     ]
   },
   {
