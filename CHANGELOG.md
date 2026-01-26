@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.92] - 2026-01-25
+
+### Added
+- **Both image AND URL in clipboard** - Screenshot copies image file first, then URL. Both appear in Win+V history.
+- Ctrl+V pastes URL (most recent), Win+V lets you choose between image or URL
+
 ## [0.1.91] - 2026-01-25
 
 ### Fixed

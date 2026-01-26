@@ -120,6 +120,14 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.92',
+    date: '2026-01-25',
+    changes: [
+      { type: 'added', text: 'Screenshot copies BOTH image AND URL to clipboard - both visible in Win+V history' },
+      { type: 'improved', text: 'Ctrl+V pastes URL, Win+V shows both image and URL for flexible pasting' },
+    ]
+  },
+  {
     version: '0.1.91',
     date: '2026-01-25',
     changes: [
@@ -1587,16 +1595,21 @@ export default function App() {
           setScreenshots(updatedScreenshots)
           localStorage.setItem('sc2-screenshots', JSON.stringify(updatedScreenshots))
 
-          // Copy URL to clipboard using native Windows API (reliable, works with Win+V)
+          // Copy both screenshot file AND URL to clipboard (both appear in Win+V history)
+          // First: copy screenshot image file
+          try {
+            await invoke('copy_file_to_clipboard', { path: screenshotPath })
+            addLog('Screenshot image copied to clipboard!')
+          } catch (imgErr) {
+            addLog(`Image clipboard failed: ${imgErr}`)
+          }
+
+          // Second: copy URL (this becomes the active clipboard item for Ctrl+V)
           try {
             await invoke('copy_text_to_clipboard', { text: screenshotUrl })
             addLog('Screenshot URL copied to clipboard!')
           } catch (clipboardError) {
-            addLog(`Clipboard write failed: ${clipboardError}. URL: ${screenshotUrl}`)
-            // Fallback to browser API
-            try {
-              await navigator.clipboard.writeText(screenshotUrl)
-            } catch {}
+            addLog(`URL clipboard failed: ${clipboardError}`)
           }
 
           // Play success sound and show tray icon confirmation
