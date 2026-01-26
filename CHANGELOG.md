@@ -2,6 +2,15 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.103] - 2026-01-26
+
+### Fixed
+- **Version display** - Fixed version number in Settings sidebar (was showing blank)
+
+### Added
+- **Analyze button** - Screenshots without AI titles now show a green "Analyze" button to trigger AI recognition
+- Old screenshots can now be analyzed and renamed retroactively
+
 ## [0.1.102] - 2026-01-26
 
 ### Fixed

@@ -125,6 +125,15 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.103',
+    date: '2026-01-26',
+    changes: [
+      { type: 'fixed', text: 'Version display - fixed version number in Settings (was showing blank)' },
+      { type: 'added', text: 'Analyze button - screenshots without AI titles now show a green "Analyze" button' },
+      { type: 'added', text: 'Old screenshots can now be analyzed and renamed retroactively' },
+    ]
+  },
+  {
     version: '0.1.102',
     date: '2026-01-26',
     changes: [
@@ -939,7 +948,7 @@ const CHANGELOG = [
 export default function App() {
   const [state, setState] = useState<RecordingState>('idle')
   const [seconds, setSeconds] = useState(0)
-  const [version, setVersion] = useState('')
+  const [version] = useState(CHANGELOG[0]?.version || '0.1.102')
   const [view, setView] = useState<View>('main')
   const [mainTab, setMainTab] = useState<'videos' | 'screenshots'>('videos')
   const [viewMode, setViewMode] = useState<'tile' | 'list'>(() => {
@@ -4335,6 +4344,30 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           title="Copy URL (C)"
                         >
                           Copy URL (C)
+                        </button>
+                      )}
+                      {!screenshot.title && !screenshot.analyzing && (
+                        <button
+                          style={{
+                            flex: 1,
+                            background: '#2a4a2a',
+                            border: '1px solid #4a7a4a',
+                            color: '#8f8',
+                            padding: '6px 12px',
+                            borderRadius: 4,
+                            cursor: 'pointer',
+                            fontSize: 12,
+                            transition: 'background 0.2s'
+                          }}
+                          onClick={async (e) => {
+                            e.stopPropagation()
+                            analyzeScreenshot(screenshot)
+                          }}
+                          onMouseEnter={(e) => e.currentTarget.style.background = '#3a5a3a'}
+                          onMouseLeave={(e) => e.currentTarget.style.background = '#2a4a2a'}
+                          title="Analyze with AI (A)"
+                        >
+                          🔍 Analyze
                         </button>
                       )}
                       {screenshot.path && (
