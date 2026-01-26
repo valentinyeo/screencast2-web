@@ -115,10 +115,21 @@ interface ScreenshotInfo {
   size: number
   cloudflareUrl?: string
   uploading?: boolean
+  title?: string  // AI-generated description
+  analyzing?: boolean  // Currently being analyzed by AI
 }
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.99',
+    date: '2026-01-26',
+    changes: [
+      { type: 'added', text: 'AI Screenshot Recognition - Claude vision identifies websites and content in screenshots' },
+      { type: 'added', text: 'Auto-generated titles like "GitHub PR Review" or "VS Code Debugging"' },
+      { type: 'improved', text: 'Screenshots view shows AI title with original filename in metadata' },
+    ]
+  },
   {
     version: '0.1.98',
     date: '2026-01-26',
@@ -1679,6 +1690,11 @@ export default function App() {
           // Play success sound and show tray icon confirmation
           playSound('stop')
           await invoke('show_tray_success')
+
+          // Analyze screenshot with AI (in background, don't block)
+          setTimeout(() => {
+            analyzeScreenshot(screenshotInfo)
+          }, 500)
         } else {
           const errorText = await uploadResponse.text()
           addLog(`Screenshot upload failed: ${errorText}`)
@@ -1691,6 +1707,107 @@ export default function App() {
     })
     return () => { unlisten.then(fn => fn()) }
   }, [saveLocation, uploadSecret, screenshots])
+
+  // Analyze screenshot with AI vision to generate a descriptive title
+  const analyzeScreenshot = async (screenshotInfo: ScreenshotInfo) => {
+    // Read API keys from persistent settings file
+    let storedOpenRouterKey = ''
+
+    try {
+      const settingsJson = await invoke<string>('read_settings')
+      const settings = JSON.parse(settingsJson)
+      storedOpenRouterKey = settings.openRouterKey || ''
+    } catch (e) {
+      storedOpenRouterKey = localStorage.getItem('sc2-openrouter') || ''
+    }
+
+    if (!storedOpenRouterKey) {
+      addLog('Screenshot analysis skipped: No OpenRouter API key configured')
+      return
+    }
+
+    addLog(`Analyzing screenshot: ${screenshotInfo.filename}`)
+
+    // Mark as analyzing
+    setScreenshots(prev => prev.map(s =>
+      s.id === screenshotInfo.id ? { ...s, analyzing: true } : s
+    ))
+
+    try {
+      // Read screenshot file and convert to base64
+      let imageBase64 = ''
+
+      if (screenshotInfo.path) {
+        const imageBytes = await invoke<number[]>('read_file_bytes', { path: screenshotInfo.path })
+        imageBase64 = btoa(String.fromCharCode(...new Uint8Array(imageBytes)))
+      } else if (screenshotInfo.cloudflareUrl) {
+        // Fetch from Cloudflare if local file doesn't exist
+        const response = await tauriFetch(screenshotInfo.cloudflareUrl)
+        const arrayBuffer = await response.arrayBuffer()
+        imageBase64 = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)))
+      } else {
+        throw new Error('No image source available')
+      }
+
+      addLog('Sending screenshot to AI for analysis...')
+
+      const analysisResponse = await tauriFetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${storedOpenRouterKey}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': 'https://screencast2.app'
+        },
+        body: JSON.stringify({
+          model: 'anthropic/claude-3.5-haiku',
+          messages: [
+            {
+              role: 'user',
+              content: [
+                {
+                  type: 'text',
+                  text: 'Analyze this screenshot and provide a short, descriptive title (5-10 words max). Identify: 1) What website or application is shown (if identifiable), 2) What the main content/action is. Return ONLY the title, no quotes or explanation. Examples: "GitHub Pull Request Review Page", "Slack Team Chat Conversation", "VS Code TypeScript Debugging", "Google Docs Document Editing"'
+                },
+                {
+                  type: 'image_url',
+                  image_url: {
+                    url: `data:image/png;base64,${imageBase64}`
+                  }
+                }
+              ]
+            }
+          ],
+          max_tokens: 50
+        })
+      })
+
+      if (analysisResponse.ok) {
+        const analysisData = await analysisResponse.json()
+        const title = analysisData.choices[0].message.content.trim()
+        addLog(`Screenshot analyzed: ${title}`)
+
+        // Update screenshot with title
+        setScreenshots(prev => {
+          const updated = prev.map(s =>
+            s.id === screenshotInfo.id ? { ...s, title, analyzing: false } : s
+          )
+          localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+          return updated
+        })
+      } else {
+        const errorText = await analysisResponse.text()
+        addLog(`Screenshot analysis failed (${analysisResponse.status}): ${errorText}`)
+        setScreenshots(prev => prev.map(s =>
+          s.id === screenshotInfo.id ? { ...s, analyzing: false } : s
+        ))
+      }
+    } catch (error) {
+      addLog(`Screenshot analysis error: ${error}`)
+      setScreenshots(prev => prev.map(s =>
+        s.id === screenshotInfo.id ? { ...s, analyzing: false } : s
+      ))
+    }
+  }
 
   // Restart recording - discard current and start fresh
   const restartRecording = useCallback(async () => {
@@ -4038,7 +4155,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap'
                     }}>
-                      {screenshot.filename}
+                      {screenshot.analyzing ? '🔍 Analyzing...' : (screenshot.title || screenshot.filename)}
                     </div>
                     <div style={{
                       color: '#888',
@@ -4046,6 +4163,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       marginBottom: 8
                     }}>
                       {formatDate(screenshot.date)} • {formatSize(screenshot.size)}
+                      {screenshot.title && <span style={{ color: '#666' }}> • {screenshot.filename}</span>}
                     </div>
 
                     {/* Action buttons */}
@@ -4945,9 +5063,12 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         )}
                       </div>
                       <div style={styles.videoInfoMain}>
-                        <div style={styles.videoNameMain}>{screenshot.filename}</div>
+                        <div style={styles.videoNameMain}>
+                          {screenshot.analyzing ? '🔍 Analyzing...' : (screenshot.title || screenshot.filename)}
+                        </div>
                         <div style={styles.videoMetaMain}>
                           {formatDate(screenshot.date)} • {formatSize(screenshot.size)}
+                          {screenshot.title && ` • ${screenshot.filename}`}
                         </div>
                       </div>
                       <div style={styles.videoActionsMain}>
@@ -5149,7 +5270,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap'
                           }}>
-                            {screenshot.filename}
+                            {screenshot.analyzing ? '🔍 Analyzing...' : (screenshot.title || screenshot.filename)}
                           </div>
                           <div style={{
                             color: '#888',
@@ -5157,6 +5278,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             marginBottom: 8
                           }}>
                             {formatDate(screenshot.date)} • {formatSize(screenshot.size)}
+                            {screenshot.title && <span style={{ color: '#666' }}> • {screenshot.filename}</span>}
                           </div>
 
                           {/* Action buttons */}

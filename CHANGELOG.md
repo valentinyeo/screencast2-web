@@ -2,6 +2,19 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.99] - 2026-01-26
+
+### Added
+- **AI Screenshot Recognition** - Screenshots are now automatically analyzed by Claude 3.5 Haiku vision
+- AI identifies the website/application and generates descriptive titles (e.g., "GitHub Pull Request Review", "VS Code TypeScript Editing")
+- Shows "🔍 Analyzing..." while processing, then displays the generated title
+- Original filename shown in metadata for reference
+
+### Technical
+- Uses OpenRouter API with anthropic/claude-3.5-haiku for vision analysis
+- Requires OpenRouter API key configured in Settings
+- Falls back to filename if no API key or analysis fails
+
 ## [0.1.98] - 2026-01-26
 
 ### Fixed
