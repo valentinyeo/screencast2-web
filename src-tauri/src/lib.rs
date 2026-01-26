@@ -524,6 +524,84 @@ fn copy_file_to_clipboard(path: String) -> Result<bool, String> {
     }
 }
 
+// Copy text to clipboard (Windows native - reliable, works with Win+V history)
+#[tauri::command]
+fn copy_text_to_clipboard(text: String) -> Result<bool, String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::ffi::OsStr;
+        use std::os::windows::ffi::OsStrExt;
+        use std::ptr::null_mut;
+
+        #[link(name = "user32")]
+        extern "system" {
+            fn OpenClipboard(hWndNewOwner: *mut std::ffi::c_void) -> i32;
+            fn CloseClipboard() -> i32;
+            fn EmptyClipboard() -> i32;
+            fn SetClipboardData(uFormat: u32, hMem: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+        }
+
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GlobalAlloc(uFlags: u32, dwBytes: usize) -> *mut std::ffi::c_void;
+            fn GlobalLock(hMem: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+            fn GlobalUnlock(hMem: *mut std::ffi::c_void) -> i32;
+        }
+
+        const CF_UNICODETEXT: u32 = 13;
+        const GMEM_MOVEABLE: u32 = 0x0002;
+
+        // Convert text to wide string (UTF-16)
+        let wide_text: Vec<u16> = OsStr::new(&text)
+            .encode_wide()
+            .chain(std::iter::once(0))  // Null terminator
+            .collect();
+
+        let size = wide_text.len() * 2;
+
+        unsafe {
+            if OpenClipboard(null_mut()) == 0 {
+                return Err("Failed to open clipboard".to_string());
+            }
+
+            EmptyClipboard();
+
+            let hglobal = GlobalAlloc(GMEM_MOVEABLE, size);
+            if hglobal.is_null() {
+                CloseClipboard();
+                return Err("Failed to allocate memory".to_string());
+            }
+
+            let ptr = GlobalLock(hglobal);
+            if ptr.is_null() {
+                CloseClipboard();
+                return Err("Failed to lock memory".to_string());
+            }
+
+            std::ptr::copy_nonoverlapping(
+                wide_text.as_ptr(),
+                ptr as *mut u16,
+                wide_text.len()
+            );
+
+            GlobalUnlock(hglobal);
+
+            if SetClipboardData(CF_UNICODETEXT, hglobal).is_null() {
+                CloseClipboard();
+                return Err("Failed to set clipboard data".to_string());
+            }
+
+            CloseClipboard();
+            Ok(true)
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err("Copy text to clipboard only supported on Windows".to_string())
+    }
+}
+
 // Check if FFmpeg is available
 #[tauri::command]
 fn check_ffmpeg() -> bool {
@@ -1048,6 +1126,7 @@ pub fn run() {
             delete_file,
             get_default_save_dir,
             copy_file_to_clipboard,
+            copy_text_to_clipboard,
             fix_video_seeking,
             write_log,
             get_log_path_cmd,

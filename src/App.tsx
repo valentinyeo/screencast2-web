@@ -120,6 +120,14 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.91',
+    date: '2026-01-25',
+    changes: [
+      { type: 'fixed', text: 'Screenshot URL now copies to Windows clipboard properly (visible in Win+V history)' },
+      { type: 'improved', text: 'Uses native Windows clipboard API instead of browser API for reliability' },
+    ]
+  },
+  {
     version: '0.1.90',
     date: '2026-01-25',
     changes: [
@@ -1579,19 +1587,16 @@ export default function App() {
           setScreenshots(updatedScreenshots)
           localStorage.setItem('sc2-screenshots', JSON.stringify(updatedScreenshots))
 
-          // Focus window before clipboard write (required for clipboard API)
-          const window = getCurrentWindow()
-          await window.setFocus()
-
-          // Wait for focus to actually take effect (prevents race condition)
-          await new Promise(resolve => setTimeout(resolve, 100))
-
-          // Copy URL to clipboard with retry on failure
+          // Copy URL to clipboard using native Windows API (reliable, works with Win+V)
           try {
-            await navigator.clipboard.writeText(screenshotUrl)
+            await invoke('copy_text_to_clipboard', { text: screenshotUrl })
             addLog('Screenshot URL copied to clipboard!')
           } catch (clipboardError) {
             addLog(`Clipboard write failed: ${clipboardError}. URL: ${screenshotUrl}`)
+            // Fallback to browser API
+            try {
+              await navigator.clipboard.writeText(screenshotUrl)
+            } catch {}
           }
 
           // Play success sound and show tray icon confirmation

@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.91] - 2026-01-25
+
+### Fixed
+- **Screenshot URL clipboard** - Now uses native Windows clipboard API so URLs appear in Win+V history
+- More reliable clipboard writes (no longer depends on window focus)
+
 ## [0.1.90] - 2026-01-25
 
 ### Added
