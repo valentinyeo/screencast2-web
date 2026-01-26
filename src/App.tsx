@@ -120,6 +120,14 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.94',
+    date: '2026-01-26',
+    changes: [
+      { type: 'added', text: 'Cloud-only thumbnails - Videos and screenshots without local files now show thumbnails from Cloudflare' },
+      { type: 'improved', text: 'Badge now shows "Cloud only" for items without local file, "Uploaded" when local file exists' },
+    ]
+  },
+  {
     version: '0.1.93',
     date: '2026-01-26',
     changes: [
@@ -3765,6 +3773,17 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           objectFit: 'contain'
                         }}
                       />
+                    ) : screenshot.cloudflareUrl ? (
+                      <img
+                        src={screenshot.cloudflareUrl}
+                        alt={screenshot.filename}
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'contain'
+                        }}
+                        loading="lazy"
+                      />
                     ) : (
                       <span style={{ color: '#666', fontSize: 48 }}>📸</span>
                     )}
@@ -3780,7 +3799,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         fontSize: 11,
                         fontWeight: 500
                       }}>
-                        ☁ Uploaded
+                        ☁ {screenshot.path ? 'Uploaded' : 'Cloud only'}
                       </div>
                     )}
                   </div>
@@ -4491,9 +4510,23 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    position: 'relative'
+                    position: 'relative',
+                    overflow: 'hidden'
                   }}>
-                    <span style={{ color: '#444', fontSize: 48 }}>▶</span>
+                    {!video.path && video.cloudflareUrl ? (
+                      <video
+                        src={video.cloudflareUrl.replace('screencast2.com/', 'screencast2.com/video/')}
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'cover'
+                        }}
+                        muted
+                        preload="metadata"
+                      />
+                    ) : (
+                      <span style={{ color: '#444', fontSize: 48 }}>▶</span>
+                    )}
                     <div style={{
                       position: 'absolute',
                       bottom: 8,
@@ -4519,7 +4552,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         fontSize: 11,
                         fontWeight: 500
                       }}>
-                        ☁ Uploaded
+                        ☁ {video.path ? 'Uploaded' : 'Cloud only'}
                       </div>
                     )}
                   </div>
@@ -4830,6 +4863,17 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           objectFit: 'contain'
                         }}
                       />
+                    ) : screenshot.cloudflareUrl ? (
+                      <img
+                        src={screenshot.cloudflareUrl}
+                        alt={screenshot.filename}
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'contain'
+                        }}
+                        loading="lazy"
+                      />
                     ) : (
                       <span style={{ color: '#666', fontSize: 48 }}>📸</span>
                     )}
@@ -4845,7 +4889,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         fontSize: 11,
                         fontWeight: 500
                       }}>
-                        ☁ Uploaded
+                        ☁ {screenshot.path ? 'Uploaded' : 'Cloud only'}
                       </div>
                     )}
                   </div>

@@ -2,6 +2,16 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.94] - 2026-01-26
+
+### Added
+- **Cloud-only thumbnails** - Videos and screenshots uploaded to Cloudflare but cleaned up locally now display thumbnails from Cloudflare instead of placeholder icons
+- For screenshots: uses cloudflareUrl directly as image source
+- For videos: loads video element with preload="metadata" to show first frame
+
+### Improved
+- Badge now shows "Cloud only" for items without local file, "Uploaded" when both local and cloud exist
+
 ## [0.1.93] - 2026-01-26
 
 ### Added
