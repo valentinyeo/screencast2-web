@@ -2,16 +2,36 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.101] - 2026-01-26
+
+### Added
+- **Screenshot Editor** - Full image annotation with TOAST UI Image Editor (crop, draw, shapes, arrows, text)
+- Press E key or click Edit button on any screenshot to open the editor
+- Edited screenshots saved back to original file (or new file for cloud-only)
+
+### Fixed
+- **Import Videos button** - Restored missing button to main Videos tab header
+
+## [0.1.100] - 2026-01-26
+
+### Fixed
+- **AI Screenshot Recognition** - Switched to Google Gemini Flash 1.5 for reliable vision analysis
+- Screenshots now properly renamed on disk with AI-generated titles
+
+### Added
+- File renaming: Screenshot files are now renamed to match the AI-generated title (e.g., "GitHub Pull Request Review.png")
+- New `rename_file` Rust command for file operations
+
 ## [0.1.99] - 2026-01-26
 
 ### Added
-- **AI Screenshot Recognition** - Screenshots are now automatically analyzed by Claude 3.5 Haiku vision
+- **AI Screenshot Recognition** - Screenshots are now automatically analyzed by AI vision
 - AI identifies the website/application and generates descriptive titles (e.g., "GitHub Pull Request Review", "VS Code TypeScript Editing")
 - Shows "🔍 Analyzing..." while processing, then displays the generated title
 - Original filename shown in metadata for reference
 
 ### Technical
-- Uses OpenRouter API with anthropic/claude-3.5-haiku for vision analysis
+- Uses OpenRouter API for vision analysis
 - Requires OpenRouter API key configured in Settings
 - Falls back to filename if no API key or analysis fails
 

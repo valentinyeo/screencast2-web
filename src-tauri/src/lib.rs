@@ -334,6 +334,15 @@ fn read_file_bytes(path: String) -> Result<Vec<u8>, String> {
 }
 
 #[tauri::command]
+fn write_file_bytes(path: String, bytes: Vec<u8>) -> Result<(), String> {
+    // Create parent directories if they don't exist
+    if let Some(parent) = std::path::Path::new(&path).parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn get_file_size(path: String) -> Result<u64, String> {
     std::fs::metadata(&path)
         .map(|m| m.len())
@@ -697,6 +706,14 @@ fn copy_file(source: String, dest: String) -> Result<bool, String> {
     std::fs::copy(&source, &dest)
         .map(|_| true)
         .map_err(|e| format!("Failed to copy file: {}", e))
+}
+
+// Rename file (move to new path)
+#[tauri::command]
+fn rename_file(old_path: String, new_path: String) -> Result<String, String> {
+    std::fs::rename(&old_path, &new_path)
+        .map(|_| new_path.clone())
+        .map_err(|e| format!("Failed to rename file: {}", e))
 }
 
 // Check if FFmpeg is available
@@ -1219,6 +1236,7 @@ pub fn run() {
             open_file,
             get_version,
             read_file_bytes,
+            write_file_bytes,
             get_file_size,
             delete_file,
             get_default_save_dir,
@@ -1242,7 +1260,8 @@ pub fn run() {
             write_settings,
             get_video_duration,
             compress_video,
-            copy_file
+            copy_file,
+            rename_file
         ])
         .setup(|app| {
             let handle = app.handle().clone();

@@ -7,6 +7,9 @@ import { open } from '@tauri-apps/plugin-dialog'
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
 import { Plyr } from 'plyr-react'
 import 'plyr-react/plyr.css'
+// @ts-ignore - TOAST UI has incomplete TS types
+import ImageEditor from '@toast-ui/react-image-editor'
+import 'tui-image-editor/dist/tui-image-editor.css'
 
 // Generate short unique ID (5 chars = 916M possibilities)
 function generateShortId(): string {
@@ -121,6 +124,15 @@ interface ScreenshotInfo {
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.100',
+    date: '2026-01-26',
+    changes: [
+      { type: 'fixed', text: 'AI Screenshot Recognition now works - switched to Gemini Flash 1.5 model' },
+      { type: 'added', text: 'File renaming - screenshots are automatically renamed on disk with AI-generated titles' },
+      { type: 'improved', text: 'Sanitized filenames (removes invalid characters, limits length to 60 chars)' },
+    ]
+  },
   {
     version: '0.1.99',
     date: '2026-01-26',
@@ -944,6 +956,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'summary' | 'transcript' | 'keyframes'>('summary')
   const plyrRef = useRef<any>(null)
   const [videoDetailKey, setVideoDetailKey] = useState(0)
+  const [editingScreenshot, setEditingScreenshot] = useState<ScreenshotInfo | null>(null)
+  const imageEditorRef = useRef<any>(null)
 
   // Force cleanup of Plyr player when leaving video detail
   useEffect(() => {
@@ -1759,7 +1773,7 @@ export default function App() {
           'HTTP-Referer': 'https://screencast2.app'
         },
         body: JSON.stringify({
-          model: 'anthropic/claude-3.5-haiku',
+          model: 'google/gemini-flash-1.5',
           messages: [
             {
               role: 'user',
@@ -1786,10 +1800,46 @@ export default function App() {
         const title = analysisData.choices[0].message.content.trim()
         addLog(`Screenshot analyzed: ${title}`)
 
-        // Update screenshot with title
+        // Rename the file on disk with the AI-generated title
+        let newPath = screenshotInfo.path
+        let newFilename = screenshotInfo.filename
+        if (screenshotInfo.path && title) {
+          try {
+            // Sanitize title for filename: remove special chars, limit length
+            const sanitizedTitle = title
+              .replace(/[<>:"/\\|?*]/g, '')  // Remove invalid filename chars
+              .replace(/\s+/g, ' ')           // Normalize spaces
+              .trim()
+              .slice(0, 60)                   // Limit length
+
+            // Get directory and extension from original path
+            const pathParts = screenshotInfo.path.split(/[\\/]/)
+            const dir = pathParts.slice(0, -1).join('\\')
+            const ext = screenshotInfo.filename.split('.').pop() || 'png'
+
+            // Create new filename with title
+            newFilename = `${sanitizedTitle}.${ext}`
+            newPath = `${dir}\\${newFilename}`
+
+            // Rename the file
+            const renamedPath = await invoke<string>('rename_file', {
+              oldPath: screenshotInfo.path,
+              newPath
+            })
+            addLog(`Screenshot renamed to: ${newFilename}`)
+            newPath = renamedPath
+          } catch (renameError) {
+            addLog(`Failed to rename screenshot: ${renameError}`)
+            // Keep original path/filename if rename fails
+            newPath = screenshotInfo.path
+            newFilename = screenshotInfo.filename
+          }
+        }
+
+        // Update screenshot with title and new path
         setScreenshots(prev => {
           const updated = prev.map(s =>
-            s.id === screenshotInfo.id ? { ...s, title, analyzing: false } : s
+            s.id === screenshotInfo.id ? { ...s, title, analyzing: false, path: newPath, filename: newFilename } : s
           )
           localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
           return updated
@@ -1806,6 +1856,66 @@ export default function App() {
       setScreenshots(prev => prev.map(s =>
         s.id === screenshotInfo.id ? { ...s, analyzing: false } : s
       ))
+    }
+  }
+
+  // Save edited screenshot from image editor
+  const saveEditedScreenshot = async () => {
+    if (!editingScreenshot || !imageEditorRef.current) return
+
+    try {
+      addLog('Saving edited screenshot...')
+
+      // Get the edited image data from the editor
+      const editorInstance = imageEditorRef.current.getInstance()
+      const dataUrl = editorInstance.toDataURL({ format: 'png', quality: 1.0 })
+
+      // Convert base64 to bytes
+      const base64Data = dataUrl.split(',')[1]
+      const binaryString = atob(base64Data)
+      const bytes = new Uint8Array(binaryString.length)
+      for (let i = 0; i < binaryString.length; i++) {
+        bytes[i] = binaryString.charCodeAt(i)
+      }
+
+      // Determine save path - either overwrite original or create new file
+      let savePath = editingScreenshot.path
+      if (!savePath) {
+        // If no local path (cloud-only), save to saveLocation with new name
+        const filename = `edited_${editingScreenshot.id}_${Date.now()}.png`
+        savePath = `${saveLocation}\\${filename}`
+      }
+
+      // Write the edited file
+      await invoke('write_file_bytes', { path: savePath, bytes: Array.from(bytes) })
+      addLog(`Edited screenshot saved: ${savePath}`)
+
+      // Update screenshot info if path changed
+      if (savePath !== editingScreenshot.path) {
+        const filename = savePath.split(/[\\/]/).pop() || 'edited.png'
+        setScreenshots(prev => {
+          const updated = prev.map(s =>
+            s.id === editingScreenshot.id ? { ...s, path: savePath, filename, size: bytes.length } : s
+          )
+          localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+          return updated
+        })
+      } else {
+        // Update size since we overwrote
+        setScreenshots(prev => {
+          const updated = prev.map(s =>
+            s.id === editingScreenshot.id ? { ...s, size: bytes.length } : s
+          )
+          localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+          return updated
+        })
+      }
+
+      setEditingScreenshot(null)
+      addLog('Screenshot edit saved successfully')
+    } catch (error) {
+      addLog(`Failed to save edited screenshot: ${error}`)
+      alert(`Failed to save: ${error}`)
     }
   }
 
@@ -3288,6 +3398,20 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [view])
 
+  // Image editor Escape key handler
+  useEffect(() => {
+    if (!editingScreenshot) return
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setEditingScreenshot(null)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [editingScreenshot])
+
   if (selectedVideo) {
     return (
       <div key={videoDetailKey} style={styles.videoDetailLayout}>
@@ -4658,6 +4782,31 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           )}
         </div>
         <div style={styles.controlsRight}>
+          {mainTab === 'videos' && (
+            <>
+              {importing && (
+                <span style={{ fontSize: 11, color: '#888' }}>
+                  {importProgress || 'Importing...'}
+                </span>
+              )}
+              <button
+                style={{
+                  ...styles.settingsButtonSmall,
+                  fontSize: 11,
+                  padding: '4px 8px',
+                  background: importing ? '#333' : '#2563eb',
+                  border: '1px solid #3b82f6',
+                  opacity: importing ? 0.6 : 1,
+                  cursor: importing ? 'not-allowed' : 'pointer'
+                }}
+                onClick={importVideos}
+                disabled={importing}
+                title="Import and compress existing video files"
+              >
+                {importing ? '⏳ Importing...' : '📥 Import'}
+              </button>
+            </>
+          )}
           {(videos.some(v => v.cloudflareUrl && v.path) || screenshots.some(s => s.cloudflareUrl && s.path)) && (
             <button
               style={{...styles.settingsButtonSmall, fontSize: 11, padding: '4px 8px'}}
@@ -5112,6 +5261,18 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             📂
                           </button>
                         )}
+                        {(screenshot.path || screenshot.cloudflareUrl) && (
+                          <button
+                            style={{...styles.actionIconButton, color: '#4a9eff'}}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setEditingScreenshot(screenshot)
+                            }}
+                            title="Edit Screenshot"
+                          >
+                            ✏️
+                          </button>
+                        )}
                         <button
                           style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
                           onClick={(e) => {
@@ -5196,6 +5357,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             } catch (err) {
                               addLog(`Failed to open screenshot: ${err}`)
                             }
+                          } else if ((e.key === 'e' || e.key === 'E') && (screenshot.path || screenshot.cloudflareUrl)) {
+                            e.preventDefault()
+                            setEditingScreenshot(screenshot)
                           } else if (e.key === 'Delete') {
                             e.preventDefault()
                             if (confirm('Delete screenshot from list? (File will remain on disk)')) {
@@ -5341,6 +5505,30 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                 Open
                               </button>
                             )}
+                            {(screenshot.path || screenshot.cloudflareUrl) && (
+                              <button
+                                style={{
+                                  flex: 1,
+                                  background: '#1a1a1a',
+                                  border: '1px solid #333',
+                                  color: '#4a9eff',
+                                  padding: '6px 12px',
+                                  borderRadius: 4,
+                                  cursor: 'pointer',
+                                  fontSize: 12,
+                                  transition: 'background 0.2s'
+                                }}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setEditingScreenshot(screenshot)
+                                }}
+                                onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
+                                onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                                title="Edit Screenshot (E)"
+                              >
+                                Edit
+                              </button>
+                            )}
                             <button
                               style={{
                                 background: '#1a1a1a',
@@ -5380,6 +5568,140 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       </div>
 
       <div style={styles.versionFooter}>v{version}</div>
+
+      {/* Screenshot Image Editor Modal */}
+      {editingScreenshot && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(0,0,0,0.95)',
+          zIndex: 10000,
+          display: 'flex',
+          flexDirection: 'column',
+        }}>
+          {/* Editor Header */}
+          <div style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            padding: '12px 16px',
+            background: '#111',
+            borderBottom: '1px solid #333',
+          }}>
+            <div style={{ color: '#fff', fontSize: 14, fontWeight: 500 }}>
+              Edit Screenshot: {editingScreenshot.title || editingScreenshot.filename}
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                style={{
+                  background: '#333',
+                  border: 'none',
+                  color: '#fff',
+                  padding: '8px 16px',
+                  borderRadius: 4,
+                  cursor: 'pointer',
+                  fontSize: 13,
+                }}
+                onClick={() => setEditingScreenshot(null)}
+              >
+                Cancel
+              </button>
+              <button
+                style={{
+                  background: '#4a9eff',
+                  border: 'none',
+                  color: '#fff',
+                  padding: '8px 16px',
+                  borderRadius: 4,
+                  cursor: 'pointer',
+                  fontSize: 13,
+                  fontWeight: 500,
+                }}
+                onClick={saveEditedScreenshot}
+              >
+                Save
+              </button>
+            </div>
+          </div>
+
+          {/* Editor Container */}
+          <div style={{ flex: 1, overflow: 'hidden' }}>
+            <ImageEditor
+              ref={imageEditorRef}
+              includeUI={{
+                loadImage: {
+                  path: editingScreenshot.path
+                    ? convertFileSrc(editingScreenshot.path)
+                    : editingScreenshot.cloudflareUrl || '',
+                  name: editingScreenshot.filename,
+                },
+                theme: {
+                  // Dark theme to match app
+                  'common.bi.image': '',
+                  'common.bisize.width': '0',
+                  'common.bisize.height': '0',
+                  'common.backgroundImage': 'none',
+                  'common.backgroundColor': '#1e1e1e',
+                  'common.border': '0px',
+                  'header.backgroundImage': 'none',
+                  'header.backgroundColor': '#1e1e1e',
+                  'header.border': '0px',
+                  'menu.normalIcon.color': '#8a8a8a',
+                  'menu.activeIcon.color': '#fff',
+                  'menu.disabledIcon.color': '#434343',
+                  'menu.hoverIcon.color': '#fff',
+                  'menu.iconSize.width': '24px',
+                  'menu.iconSize.height': '24px',
+                  'submenu.backgroundColor': '#1e1e1e',
+                  'submenu.partition.color': '#3c3c3c',
+                  'submenu.normalIcon.color': '#8a8a8a',
+                  'submenu.activeIcon.color': '#fff',
+                  'submenu.iconSize.width': '32px',
+                  'submenu.iconSize.height': '32px',
+                  'submenu.normalLabel.color': '#8a8a8a',
+                  'submenu.normalLabel.fontWeight': 'normal',
+                  'submenu.activeLabel.color': '#fff',
+                  'submenu.activeLabel.fontWeight': 'normal',
+                  'checkbox.border': '1px solid #3c3c3c',
+                  'checkbox.backgroundColor': '#1e1e1e',
+                  'range.pointer.color': '#fff',
+                  'range.bar.color': '#666',
+                  'range.subbar.color': '#4a9eff',
+                  'range.disabledPointer.color': '#414141',
+                  'range.disabledBar.color': '#282828',
+                  'range.disabledSubbar.color': '#414141',
+                  'range.value.color': '#fff',
+                  'range.value.fontWeight': 'normal',
+                  'range.value.fontSize': '11px',
+                  'range.value.border': '1px solid #353535',
+                  'range.value.backgroundColor': '#151515',
+                  'range.title.color': '#fff',
+                  'range.title.fontWeight': 'normal',
+                  'colorpicker.button.border': '1px solid #3c3c3c',
+                  'colorpicker.title.color': '#fff',
+                },
+                menu: ['crop', 'flip', 'rotate', 'draw', 'shape', 'icon', 'text'],
+                initMenu: 'draw',
+                uiSize: {
+                  width: '100%',
+                  height: 'calc(100vh - 60px)',
+                },
+                menuBarPosition: 'left',
+              }}
+              cssMaxHeight={window.innerHeight - 60}
+              cssMaxWidth={window.innerWidth}
+              selectionStyle={{
+                cornerSize: 20,
+                rotatingPointOffset: 70,
+              }}
+              usageStatistics={false}
+            />
+          </div>
+        </div>
+      )}
     </div>
   )
 }
