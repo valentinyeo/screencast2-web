@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.96] - 2026-01-26
+
+### Fixed
+- **Transcription for cloud-only videos** - Videos that were cleaned up locally can now be transcribed by downloading from Cloudflare first
+- Better error messages when transcription fails (shows actual error instead of generic "check API key")
+
 ## [0.1.95] - 2026-01-26
 
 ### Added

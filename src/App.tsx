@@ -120,6 +120,14 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.96',
+    date: '2026-01-26',
+    changes: [
+      { type: 'fixed', text: 'Transcription for cloud-only videos - now downloads from Cloudflare first if local file missing' },
+      { type: 'improved', text: 'Better error messages when transcription fails (shows actual error instead of generic message)' },
+    ]
+  },
+  {
     version: '0.1.95',
     date: '2026-01-26',
     changes: [
@@ -2681,11 +2689,35 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
     localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
 
     try {
-      // Read video file as blob
-      const response = await invoke<number[]>('read_file_bytes', { path: video.path })
-      const uint8Array = new Uint8Array(response)
+      let blob: Blob
       const mimeType = video.filename.endsWith('.mp4') ? 'video/mp4' : 'video/webm'
-      const blob = new Blob([uint8Array], { type: mimeType })
+
+      // Try local file first, fall back to Cloudflare URL
+      if (video.path) {
+        try {
+          const response = await invoke<number[]>('read_file_bytes', { path: video.path })
+          const uint8Array = new Uint8Array(response)
+          blob = new Blob([uint8Array], { type: mimeType })
+        } catch (fileError) {
+          // Local file not found, try Cloudflare
+          if (video.cloudflareUrl) {
+            addLog('Local file not found, downloading from Cloudflare...')
+            const cfResponse = await fetch(video.cloudflareUrl)
+            if (!cfResponse.ok) throw new Error('Failed to download from Cloudflare')
+            blob = await cfResponse.blob()
+          } else {
+            throw new Error('Video file not found locally and no Cloudflare URL available')
+          }
+        }
+      } else if (video.cloudflareUrl) {
+        // No local path, download from Cloudflare
+        addLog('Downloading from Cloudflare for transcription...')
+        const cfResponse = await fetch(video.cloudflareUrl)
+        if (!cfResponse.ok) throw new Error('Failed to download from Cloudflare')
+        blob = await cfResponse.blob()
+      } else {
+        throw new Error('No video source available (no local file or Cloudflare URL)')
+      }
 
       // Create form data for Groq Whisper API
       const formData = new FormData()
@@ -2779,7 +2811,8 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
 
     } catch (error) {
       console.error('Transcription failed:', error)
-      alert('Transcription failed. Check your API key and try again.')
+      const errorMsg = error instanceof Error ? error.message : 'Unknown error'
+      alert(`Transcription failed: ${errorMsg}`)
 
       // Reset transcribing state
       const resetVideos = videos.map(v =>
