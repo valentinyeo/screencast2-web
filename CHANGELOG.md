@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.93] - 2026-01-26
+
+### Added
+- **View mode toggle** - Switch between tile and list views for both Videos and Screenshots tabs
+- Tile view shows large cards with thumbnail previews and action buttons
+- List view shows compact rows for quick navigation
+- View preference saved to localStorage and persists between sessions
+
 ## [0.1.92] - 2026-01-25
 
 ### Added
