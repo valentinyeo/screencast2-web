@@ -2,6 +2,13 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.104] - 2026-01-26
+
+### Changed
+- **Background Import** - Video imports now run in the background, app no longer blocks during large file processing
+- Persistent status bar shows import progress at the bottom of the screen
+- Navigate freely while videos are being processed
+
 ## [0.1.103] - 2026-01-26
 
 ### Fixed

@@ -125,6 +125,15 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.104',
+    date: '2026-01-26',
+    changes: [
+      { type: 'improved', text: 'Background Import - video imports now run in background, no more UI blocking' },
+      { type: 'added', text: 'Persistent status bar shows import progress at bottom of screen' },
+      { type: 'improved', text: 'Navigate freely while videos are being processed' },
+    ]
+  },
+  {
     version: '0.1.103',
     date: '2026-01-26',
     changes: [
@@ -1913,11 +1922,11 @@ export default function App() {
       addLog(`Edited screenshot saved: ${savePath}`)
 
       // Update screenshot info if path changed
+      const newFilename = savePath.split(/[\\/]/).pop() || 'edited.png'
       if (savePath !== editingScreenshot.path) {
-        const filename = savePath.split(/[\\/]/).pop() || 'edited.png'
         setScreenshots(prev => {
           const updated = prev.map(s =>
-            s.id === editingScreenshot.id ? { ...s, path: savePath, filename, size: bytes.length } : s
+            s.id === editingScreenshot.id ? { ...s, path: savePath, filename: newFilename, size: bytes.length } : s
           )
           localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
           return updated
@@ -1931,6 +1940,34 @@ export default function App() {
           localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
           return updated
         })
+      }
+
+      // Re-upload to Cloudflare if the screenshot was previously uploaded
+      if (editingScreenshot.cloudflareUrl && uploadSecret) {
+        addLog('Re-uploading edited screenshot to Cloudflare...')
+        try {
+          const screenshotBlob = new Blob([bytes], { type: 'image/png' })
+          const formData = new FormData()
+          formData.append('screenshot', screenshotBlob, `${editingScreenshot.id}.png`)
+          formData.append('id', editingScreenshot.id)
+
+          const uploadResponse = await tauriFetch('https://screencast2.com/api/upload-screenshot', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${uploadSecret}`
+            },
+            body: formData
+          })
+
+          if (uploadResponse.ok) {
+            addLog('Edited screenshot uploaded to Cloudflare (overwritten)')
+          } else {
+            const errorText = await uploadResponse.text()
+            addLog(`Cloudflare re-upload failed: ${errorText}`)
+          }
+        } catch (uploadError) {
+          addLog(`Cloudflare re-upload error: ${uploadError}`)
+        }
       }
 
       setEditingScreenshot(null)
@@ -3436,6 +3473,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
 
   if (selectedVideo) {
     return (
+      <>
       <div key={videoDetailKey} style={styles.videoDetailLayout}>
         {/* Left column: Video player */}
         <div style={styles.videoColumn}>
@@ -3964,6 +4002,26 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           </div>
         </div>
       </div>
+
+      {/* Import Status Bar */}
+      {importing && (
+        <div style={{
+          position: 'fixed',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          background: 'linear-gradient(to right, #1e3a5f, #2563eb)',
+          padding: '12px 20px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 12,
+          zIndex: 9999,
+          boxShadow: '0 -2px 10px rgba(0,0,0,0.3)',
+        }}>
+          <div style={{ color: '#fff', fontSize: 13 }}>📥 {importProgress || 'Importing...'}</div>
+        </div>
+      )}
+      </>
     )
   }
 
@@ -4736,6 +4794,14 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
   // Main view with recording controls and videos list
   return (
     <div style={styles.mainContainer}>
+      {/* Global styles for animations */}
+      <style>{`
+        @keyframes spin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+      `}</style>
+
       {/* Top bar with recording controls */}
       <div style={styles.topBar}>
         <div style={styles.controlsLeft}>
@@ -5614,6 +5680,43 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       </div>
 
       <div style={styles.versionFooter}>v{version}</div>
+
+      {/* Persistent Import Status Bar - shows when importing videos */}
+      {importing && (
+        <div style={{
+          position: 'fixed',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          background: 'linear-gradient(to right, #1e3a5f, #2563eb)',
+          padding: '12px 20px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 12,
+          zIndex: 9999,
+          boxShadow: '0 -2px 10px rgba(0,0,0,0.3)',
+        }}>
+          <div style={{
+            width: 20,
+            height: 20,
+            border: '2px solid rgba(255,255,255,0.3)',
+            borderTopColor: '#fff',
+            borderRadius: '50%',
+            animation: 'spin 1s linear infinite',
+          }} />
+          <div style={{ flex: 1 }}>
+            <div style={{ color: '#fff', fontSize: 13, fontWeight: 500 }}>
+              Importing Videos...
+            </div>
+            <div style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12 }}>
+              {importProgress || 'Processing...'}
+            </div>
+          </div>
+          <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11 }}>
+            You can continue using the app
+          </div>
+        </div>
+      )}
 
       {/* Screenshot Image Editor Modal */}
       {editingScreenshot && (
