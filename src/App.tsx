@@ -1030,10 +1030,7 @@ export default function App() {
   const stream = useRef<MediaStream | null>(null)
   const recordingStartTime = useRef<number | null>(null)
 
-  // Get version on mount
-  useEffect(() => {
-    invoke<string>('get_version').then(setVersion).catch(() => {})
-  }, [])
+  // Version is now read from CHANGELOG[0] at init time
 
   // Check if FFmpeg is available
   useEffect(() => {
