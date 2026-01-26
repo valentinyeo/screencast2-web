@@ -125,6 +125,15 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.101',
+    date: '2026-01-26',
+    changes: [
+      { type: 'added', text: 'Screenshot Editor - annotate screenshots with arrows, shapes, text, and crop using TOAST UI' },
+      { type: 'added', text: 'Press E key or click Edit button to open the editor on any screenshot' },
+      { type: 'fixed', text: 'Import Videos button restored to main Videos tab header' },
+    ]
+  },
+  {
     version: '0.1.100',
     date: '2026-01-26',
     changes: [
