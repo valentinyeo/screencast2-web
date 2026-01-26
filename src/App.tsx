@@ -120,6 +120,15 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.95',
+    date: '2026-01-26',
+    changes: [
+      { type: 'added', text: 'Date grouping - videos and screenshots now organized by Today, Yesterday, Last 7 days, Last 30 days, Older' },
+      { type: 'improved', text: 'Section headers appear between date groups for better organization' },
+      { type: 'improved', text: 'Works in both tile and list view modes' },
+    ]
+  },
+  {
     version: '0.1.94',
     date: '2026-01-26',
     changes: [
@@ -1848,6 +1857,41 @@ export default function App() {
   const formatDate = (iso: string) => {
     const d = new Date(iso)
     return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  }
+
+  // Date clustering helpers
+  type DateGroup = 'Today' | 'Yesterday' | 'Last 7 days' | 'Last 30 days' | 'Older'
+
+  const getDateGroup = (iso: string): DateGroup => {
+    const date = new Date(iso)
+    const now = new Date()
+
+    // Reset times to midnight for date comparison
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    const itemDate = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+
+    const diffDays = Math.floor((today.getTime() - itemDate.getTime()) / (1000 * 60 * 60 * 24))
+
+    if (diffDays === 0) return 'Today'
+    if (diffDays === 1) return 'Yesterday'
+    if (diffDays < 7) return 'Last 7 days'
+    if (diffDays < 30) return 'Last 30 days'
+    return 'Older'
+  }
+
+  const groupByDate = <T extends { date: string }>(items: T[]): { group: DateGroup; items: T[] }[] => {
+    const groups: { [key in DateGroup]?: T[] } = {}
+    const order: DateGroup[] = ['Today', 'Yesterday', 'Last 7 days', 'Last 30 days', 'Older']
+
+    items.forEach(item => {
+      const group = getDateGroup(item.date)
+      if (!groups[group]) groups[group] = []
+      groups[group]!.push(item)
+    })
+
+    return order
+      .filter(group => groups[group] && groups[group]!.length > 0)
+      .map(group => ({ group, items: groups[group]! }))
   }
 
   // Helper to save videos to localStorage without large data (keyframes) to avoid quota errors
@@ -4379,283 +4423,295 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           ) : viewMode === 'list' ? (
             // List view for videos
             <div style={styles.videoListMain}>
-              {videos.map(video => (
-                <div
-                  key={video.id}
-                  style={styles.videoCardMain}
-                  onClick={() => setSelectedVideo(video)}
-                >
-                  <div style={styles.videoThumbnailMain}>
-                    <span style={styles.videoPlayIcon}>▶</span>
-                    <span style={styles.videoDuration}>{formatDuration(video.duration)}</span>
-                  </div>
-                  <div style={styles.videoInfoMain}>
-                    <div style={styles.videoNameMain}>{video.customName || video.filename}</div>
-                    <div style={styles.videoMetaMain}>
-                      {formatDate(video.date)} • {formatSize(video.size)}
-                      {video.transcript && ' • Transcribed'}
+              {groupByDate(videos).map(({ group, items }) => (
+                <div key={group}>
+                  <div style={styles.dateGroupHeader}>{group}</div>
+                  {items.map(video => (
+                    <div
+                      key={video.id}
+                      style={styles.videoCardMain}
+                      onClick={() => setSelectedVideo(video)}
+                    >
+                      <div style={styles.videoThumbnailMain}>
+                        <span style={styles.videoPlayIcon}>▶</span>
+                        <span style={styles.videoDuration}>{formatDuration(video.duration)}</span>
+                      </div>
+                      <div style={styles.videoInfoMain}>
+                        <div style={styles.videoNameMain}>{video.customName || video.filename}</div>
+                        <div style={styles.videoMetaMain}>
+                          {formatDate(video.date)} • {formatSize(video.size)}
+                          {video.transcript && ' • Transcribed'}
+                        </div>
+                      </div>
+                      <div style={styles.videoActionsMain}>
+                        {video.cloudflareUrl && (
+                          <span style={styles.cloudflaredBadge} title="Shared to Cloudflare">☁</span>
+                        )}
+                        {!video.path && video.cloudflareUrl && (
+                          <span style={{...styles.cloudflaredBadge, background: '#333', color: '#888'}} title="Local file cleaned up">☁ only</span>
+                        )}
+                        {video.path && (
+                          <>
+                            <button
+                              style={styles.actionIconButton}
+                              onClick={(e) => { e.stopPropagation(); openVideo(video); }}
+                              title="Open File"
+                            >
+                              ▶
+                            </button>
+                            <button
+                              style={styles.actionIconButton}
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                try {
+                                  await invoke('copy_file_to_clipboard', { path: video.path });
+                                  addLog('File copied to clipboard!');
+                                } catch (err) {
+                                  addLog(`Failed to copy file: ${err}`);
+                                }
+                              }}
+                              title="Copy File"
+                            >
+                              📋
+                            </button>
+                          </>
+                        )}
+                        {video.cloudflareUrl && (
+                          <button
+                            style={styles.actionIconButton}
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              try {
+                                await navigator.clipboard.writeText(video.cloudflareUrl!);
+                                addLog('Link copied to clipboard!');
+                              } catch (err) {
+                                addLog(`Failed to copy link: ${err}`);
+                              }
+                            }}
+                            title="Copy Link"
+                          >
+                            🔗
+                          </button>
+                        )}
+                        <button
+                          style={{...styles.actionIconButton, ...(uploading ? styles.actionIconButtonDisabled : {})}}
+                          onClick={(e) => { e.stopPropagation(); uploadToCloudflare(video); }}
+                          disabled={uploading}
+                          title={video.cloudflareUrl ? 'Re-share to Cloudflare' : 'Share to Cloudflare'}
+                        >
+                          ☁
+                        </button>
+                        <button
+                          style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
+                          onClick={(e) => { e.stopPropagation(); deleteVideo(video, false); }}
+                          title="Remove from list"
+                        >
+                          ×
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                  <div style={styles.videoActionsMain}>
-                    {video.cloudflareUrl && (
-                      <span style={styles.cloudflaredBadge} title="Shared to Cloudflare">☁</span>
-                    )}
-                    {!video.path && video.cloudflareUrl && (
-                      <span style={{...styles.cloudflaredBadge, background: '#333', color: '#888'}} title="Local file cleaned up">☁ only</span>
-                    )}
-                    {video.path && (
-                      <>
-                        <button
-                          style={styles.actionIconButton}
-                          onClick={(e) => { e.stopPropagation(); openVideo(video); }}
-                          title="Open File"
-                        >
-                          ▶
-                        </button>
-                        <button
-                          style={styles.actionIconButton}
-                          onClick={async (e) => {
-                            e.stopPropagation();
-                            try {
-                              await invoke('copy_file_to_clipboard', { path: video.path });
-                              addLog('File copied to clipboard!');
-                            } catch (err) {
-                              addLog(`Failed to copy file: ${err}`);
-                            }
-                          }}
-                          title="Copy File"
-                        >
-                          📋
-                        </button>
-                      </>
-                    )}
-                    {video.cloudflareUrl && (
-                      <button
-                        style={styles.actionIconButton}
-                        onClick={async (e) => {
-                          e.stopPropagation();
-                          try {
-                            await navigator.clipboard.writeText(video.cloudflareUrl!);
-                            addLog('Link copied to clipboard!');
-                          } catch (err) {
-                            addLog(`Failed to copy link: ${err}`);
-                          }
-                        }}
-                        title="Copy Link"
-                      >
-                        🔗
-                      </button>
-                    )}
-                    <button
-                      style={{...styles.actionIconButton, ...(uploading ? styles.actionIconButtonDisabled : {})}}
-                      onClick={(e) => { e.stopPropagation(); uploadToCloudflare(video); }}
-                      disabled={uploading}
-                      title={video.cloudflareUrl ? 'Re-share to Cloudflare' : 'Share to Cloudflare'}
-                    >
-                      ☁
-                    </button>
-                    <button
-                      style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
-                      onClick={(e) => { e.stopPropagation(); deleteVideo(video, false); }}
-                      title="Remove from list"
-                    >
-                      ×
-                    </button>
-                  </div>
+                  ))}
                 </div>
               ))}
             </div>
           ) : (
             // Tile view for videos
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-              gap: 16,
-            }}>
-              {videos.map(video => (
-                <div
-                  key={video.id}
-                  tabIndex={0}
-                  style={{
-                    background: '#0a0a0a',
-                    border: '1px solid #222',
-                    borderRadius: 8,
-                    overflow: 'hidden',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = '#444'
-                    e.currentTarget.style.transform = 'translateY(-2px)'
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = '#222'
-                    e.currentTarget.style.transform = 'translateY(0)'
-                  }}
-                  onFocus={(e) => {
-                    e.currentTarget.style.borderColor = '#444'
-                    e.currentTarget.style.transform = 'translateY(-2px)'
-                  }}
-                  onBlur={(e) => {
-                    e.currentTarget.style.borderColor = '#222'
-                    e.currentTarget.style.transform = 'translateY(0)'
-                  }}
-                  onClick={() => setSelectedVideo(video)}
-                >
-                  {/* Thumbnail */}
+            <div>
+              {groupByDate(videos).map(({ group, items }) => (
+                <div key={group} style={{ marginBottom: 24 }}>
+                  <div style={styles.dateGroupHeader}>{group}</div>
                   <div style={{
-                    width: '100%',
-                    height: 160,
-                    background: '#111',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    position: 'relative',
-                    overflow: 'hidden'
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+                    gap: 16,
                   }}>
-                    {!video.path && video.cloudflareUrl ? (
-                      <video
-                        src={video.cloudflareUrl.replace('screencast2.com/', 'screencast2.com/video/')}
+                    {items.map(video => (
+                      <div
+                        key={video.id}
+                        tabIndex={0}
                         style={{
-                          width: '100%',
-                          height: '100%',
-                          objectFit: 'cover'
-                        }}
-                        muted
-                        preload="metadata"
-                      />
-                    ) : (
-                      <span style={{ color: '#444', fontSize: 48 }}>▶</span>
-                    )}
-                    <div style={{
-                      position: 'absolute',
-                      bottom: 8,
-                      right: 8,
-                      background: 'rgba(0,0,0,0.8)',
-                      padding: '2px 6px',
-                      borderRadius: 4,
-                      color: '#fff',
-                      fontSize: 11,
-                      fontWeight: 500
-                    }}>
-                      {formatDuration(video.duration)}
-                    </div>
-                    {video.cloudflareUrl && (
-                      <div style={{
-                        position: 'absolute',
-                        top: 8,
-                        right: 8,
-                        background: 'rgba(0,0,0,0.8)',
-                        padding: '4px 8px',
-                        borderRadius: 4,
-                        color: '#4a9eff',
-                        fontSize: 11,
-                        fontWeight: 500
-                      }}>
-                        ☁ {video.path ? 'Uploaded' : 'Cloud only'}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Info */}
-                  <div style={{ padding: 12 }}>
-                    <div style={{
-                      color: '#fff',
-                      fontSize: 13,
-                      fontWeight: 500,
-                      marginBottom: 4,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap'
-                    }}>
-                      {video.customName || video.filename}
-                    </div>
-                    <div style={{
-                      color: '#888',
-                      fontSize: 12,
-                      marginBottom: 8
-                    }}>
-                      {formatDate(video.date)} • {formatSize(video.size)}
-                      {video.transcript && ' • Transcribed'}
-                    </div>
-
-                    {/* Action buttons */}
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      {video.path && (
-                        <button
-                          style={{
-                            flex: 1,
-                            background: '#1a1a1a',
-                            border: '1px solid #333',
-                            color: '#fff',
-                            padding: '6px 12px',
-                            borderRadius: 4,
-                            cursor: 'pointer',
-                            fontSize: 12,
-                            transition: 'background 0.2s'
-                          }}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            openVideo(video)
-                          }}
-                          onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
-                          onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
-                          title="Open File"
-                        >
-                          Play
-                        </button>
-                      )}
-                      {video.cloudflareUrl && (
-                        <button
-                          style={{
-                            flex: 1,
-                            background: '#1a1a1a',
-                            border: '1px solid #333',
-                            color: '#fff',
-                            padding: '6px 12px',
-                            borderRadius: 4,
-                            cursor: 'pointer',
-                            fontSize: 12,
-                            transition: 'background 0.2s'
-                          }}
-                          onClick={async (e) => {
-                            e.stopPropagation()
-                            try {
-                              await navigator.clipboard.writeText(video.cloudflareUrl!)
-                              addLog('Link copied!')
-                            } catch (err) {
-                              addLog(`Failed to copy link: ${err}`)
-                            }
-                          }}
-                          onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
-                          onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
-                          title="Copy Link"
-                        >
-                          Copy Link
-                        </button>
-                      )}
-                      <button
-                        style={{
-                          background: '#1a1a1a',
-                          border: '1px solid #333',
-                          color: '#ff4444',
-                          padding: '6px 12px',
-                          borderRadius: 4,
+                          background: '#0a0a0a',
+                          border: '1px solid #222',
+                          borderRadius: 8,
+                          overflow: 'hidden',
                           cursor: 'pointer',
-                          fontSize: 12,
-                          transition: 'background 0.2s'
+                          transition: 'all 0.2s',
                         }}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          deleteVideo(video, false)
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.borderColor = '#444'
+                          e.currentTarget.style.transform = 'translateY(-2px)'
                         }}
-                        onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
-                        onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
-                        title="Delete"
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.borderColor = '#222'
+                          e.currentTarget.style.transform = 'translateY(0)'
+                        }}
+                        onFocus={(e) => {
+                          e.currentTarget.style.borderColor = '#444'
+                          e.currentTarget.style.transform = 'translateY(-2px)'
+                        }}
+                        onBlur={(e) => {
+                          e.currentTarget.style.borderColor = '#222'
+                          e.currentTarget.style.transform = 'translateY(0)'
+                        }}
+                        onClick={() => setSelectedVideo(video)}
                       >
-                        ×
-                      </button>
-                    </div>
+                        {/* Thumbnail */}
+                        <div style={{
+                          width: '100%',
+                          height: 160,
+                          background: '#111',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          position: 'relative',
+                          overflow: 'hidden'
+                        }}>
+                          {!video.path && video.cloudflareUrl ? (
+                            <video
+                              src={video.cloudflareUrl.replace('screencast2.com/', 'screencast2.com/video/')}
+                              style={{
+                                width: '100%',
+                                height: '100%',
+                                objectFit: 'cover'
+                              }}
+                              muted
+                              preload="metadata"
+                            />
+                          ) : (
+                            <span style={{ color: '#444', fontSize: 48 }}>▶</span>
+                          )}
+                          <div style={{
+                            position: 'absolute',
+                            bottom: 8,
+                            right: 8,
+                            background: 'rgba(0,0,0,0.8)',
+                            padding: '2px 6px',
+                            borderRadius: 4,
+                            color: '#fff',
+                            fontSize: 11,
+                            fontWeight: 500
+                          }}>
+                            {formatDuration(video.duration)}
+                          </div>
+                          {video.cloudflareUrl && (
+                            <div style={{
+                              position: 'absolute',
+                              top: 8,
+                              right: 8,
+                              background: 'rgba(0,0,0,0.8)',
+                              padding: '4px 8px',
+                              borderRadius: 4,
+                              color: '#4a9eff',
+                              fontSize: 11,
+                              fontWeight: 500
+                            }}>
+                              ☁ {video.path ? 'Uploaded' : 'Cloud only'}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Info */}
+                        <div style={{ padding: 12 }}>
+                          <div style={{
+                            color: '#fff',
+                            fontSize: 13,
+                            fontWeight: 500,
+                            marginBottom: 4,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap'
+                          }}>
+                            {video.customName || video.filename}
+                          </div>
+                          <div style={{
+                            color: '#888',
+                            fontSize: 12,
+                            marginBottom: 8
+                          }}>
+                            {formatDate(video.date)} • {formatSize(video.size)}
+                            {video.transcript && ' • Transcribed'}
+                          </div>
+
+                          {/* Action buttons */}
+                          <div style={{ display: 'flex', gap: 8 }}>
+                            {video.path && (
+                              <button
+                                style={{
+                                  flex: 1,
+                                  background: '#1a1a1a',
+                                  border: '1px solid #333',
+                                  color: '#fff',
+                                  padding: '6px 12px',
+                                  borderRadius: 4,
+                                  cursor: 'pointer',
+                                  fontSize: 12,
+                                  transition: 'background 0.2s'
+                                }}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  openVideo(video)
+                                }}
+                                onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
+                                onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                                title="Open File"
+                              >
+                                Play
+                              </button>
+                            )}
+                            {video.cloudflareUrl && (
+                              <button
+                                style={{
+                                  flex: 1,
+                                  background: '#1a1a1a',
+                                  border: '1px solid #333',
+                                  color: '#fff',
+                                  padding: '6px 12px',
+                                  borderRadius: 4,
+                                  cursor: 'pointer',
+                                  fontSize: 12,
+                                  transition: 'background 0.2s'
+                                }}
+                                onClick={async (e) => {
+                                  e.stopPropagation()
+                                  try {
+                                    await navigator.clipboard.writeText(video.cloudflareUrl!)
+                                    addLog('Link copied!')
+                                  } catch (err) {
+                                    addLog(`Failed to copy link: ${err}`)
+                                  }
+                                }}
+                                onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
+                                onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                                title="Copy Link"
+                              >
+                                Copy Link
+                              </button>
+                            )}
+                            <button
+                              style={{
+                                background: '#1a1a1a',
+                                border: '1px solid #333',
+                                color: '#ff4444',
+                                padding: '6px 12px',
+                                borderRadius: 4,
+                                cursor: 'pointer',
+                                fontSize: 12,
+                                transition: 'background 0.2s'
+                              }}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                deleteVideo(video, false)
+                              }}
+                              onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
+                              onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                              title="Delete"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
               ))}
@@ -4671,337 +4727,349 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           ) : viewMode === 'list' ? (
             // List view for screenshots
             <div style={styles.videoListMain}>
-              {screenshots.map(screenshot => (
-                <div
-                  key={screenshot.id}
-                  style={styles.videoCardMain}
-                  onClick={() => {
-                    if (screenshot.cloudflareUrl) {
-                      window.open(screenshot.cloudflareUrl, '_blank')
-                    }
-                  }}
-                >
-                  <div style={{
-                    width: 72,
-                    height: 40,
-                    background: '#111',
-                    borderRadius: 4,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    overflow: 'hidden',
-                    flexShrink: 0,
-                  }}>
-                    {screenshot.path ? (
-                      <img
-                        src={convertFileSrc(screenshot.path)}
-                        alt={screenshot.filename}
-                        style={{
-                          width: '100%',
-                          height: '100%',
-                          objectFit: 'cover'
-                        }}
-                      />
-                    ) : (
-                      <span style={{ color: '#666', fontSize: 16 }}>📸</span>
-                    )}
-                  </div>
-                  <div style={styles.videoInfoMain}>
-                    <div style={styles.videoNameMain}>{screenshot.filename}</div>
-                    <div style={styles.videoMetaMain}>
-                      {formatDate(screenshot.date)} • {formatSize(screenshot.size)}
-                    </div>
-                  </div>
-                  <div style={styles.videoActionsMain}>
-                    {screenshot.cloudflareUrl && (
-                      <span style={styles.cloudflaredBadge} title="Uploaded to Cloudflare">☁</span>
-                    )}
-                    {!screenshot.path && screenshot.cloudflareUrl && (
-                      <span style={{...styles.cloudflaredBadge, background: '#333', color: '#888'}} title="Local file cleaned up">☁ only</span>
-                    )}
-                    {screenshot.cloudflareUrl && (
-                      <button
-                        style={styles.actionIconButton}
-                        onClick={async (e) => {
-                          e.stopPropagation()
-                          try {
-                            await navigator.clipboard.writeText(screenshot.cloudflareUrl!)
-                            addLog('Screenshot URL copied!')
-                          } catch (err) {
-                            addLog(`Failed to copy URL: ${err}`)
-                          }
-                        }}
-                        title="Copy URL"
-                      >
-                        🔗
-                      </button>
-                    )}
-                    {screenshot.path && (
-                      <button
-                        style={styles.actionIconButton}
-                        onClick={async (e) => {
-                          e.stopPropagation()
-                          try {
-                            await invoke('open_file', { path: screenshot.path })
-                            addLog('Screenshot opened')
-                          } catch (err) {
-                            addLog(`Failed to open screenshot: ${err}`)
-                          }
-                        }}
-                        title="Open File"
-                      >
-                        📂
-                      </button>
-                    )}
-                    <button
-                      style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        if (confirm('Delete screenshot from list? (File will remain on disk)')) {
-                          const updated = screenshots.filter(s => s.id !== screenshot.id)
-                          setScreenshots(updated)
-                          localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
-                          addLog('Screenshot removed from list')
+              {groupByDate(screenshots).map(({ group, items }) => (
+                <div key={group}>
+                  <div style={styles.dateGroupHeader}>{group}</div>
+                  {items.map(screenshot => (
+                    <div
+                      key={screenshot.id}
+                      style={styles.videoCardMain}
+                      onClick={() => {
+                        if (screenshot.cloudflareUrl) {
+                          window.open(screenshot.cloudflareUrl, '_blank')
                         }
                       }}
-                      title="Remove from list"
                     >
-                      ×
-                    </button>
-                  </div>
+                      <div style={{
+                        width: 72,
+                        height: 40,
+                        background: '#111',
+                        borderRadius: 4,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        overflow: 'hidden',
+                        flexShrink: 0,
+                      }}>
+                        {screenshot.path ? (
+                          <img
+                            src={convertFileSrc(screenshot.path)}
+                            alt={screenshot.filename}
+                            style={{
+                              width: '100%',
+                              height: '100%',
+                              objectFit: 'cover'
+                            }}
+                          />
+                        ) : (
+                          <span style={{ color: '#666', fontSize: 16 }}>📸</span>
+                        )}
+                      </div>
+                      <div style={styles.videoInfoMain}>
+                        <div style={styles.videoNameMain}>{screenshot.filename}</div>
+                        <div style={styles.videoMetaMain}>
+                          {formatDate(screenshot.date)} • {formatSize(screenshot.size)}
+                        </div>
+                      </div>
+                      <div style={styles.videoActionsMain}>
+                        {screenshot.cloudflareUrl && (
+                          <span style={styles.cloudflaredBadge} title="Uploaded to Cloudflare">☁</span>
+                        )}
+                        {!screenshot.path && screenshot.cloudflareUrl && (
+                          <span style={{...styles.cloudflaredBadge, background: '#333', color: '#888'}} title="Local file cleaned up">☁ only</span>
+                        )}
+                        {screenshot.cloudflareUrl && (
+                          <button
+                            style={styles.actionIconButton}
+                            onClick={async (e) => {
+                              e.stopPropagation()
+                              try {
+                                await navigator.clipboard.writeText(screenshot.cloudflareUrl!)
+                                addLog('Screenshot URL copied!')
+                              } catch (err) {
+                                addLog(`Failed to copy URL: ${err}`)
+                              }
+                            }}
+                            title="Copy URL"
+                          >
+                            🔗
+                          </button>
+                        )}
+                        {screenshot.path && (
+                          <button
+                            style={styles.actionIconButton}
+                            onClick={async (e) => {
+                              e.stopPropagation()
+                              try {
+                                await invoke('open_file', { path: screenshot.path })
+                                addLog('Screenshot opened')
+                              } catch (err) {
+                                addLog(`Failed to open screenshot: ${err}`)
+                              }
+                            }}
+                            title="Open File"
+                          >
+                            📂
+                          </button>
+                        )}
+                        <button
+                          style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            if (confirm('Delete screenshot from list? (File will remain on disk)')) {
+                              const updated = screenshots.filter(s => s.id !== screenshot.id)
+                              setScreenshots(updated)
+                              localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                              addLog('Screenshot removed from list')
+                            }
+                          }}
+                          title="Remove from list"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>
           ) : (
             // Tile view for screenshots
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-              gap: 16,
-            }}>
-              {screenshots.map(screenshot => (
-                <div
-                  key={screenshot.id}
-                  tabIndex={0}
-                  style={{
-                    background: '#0a0a0a',
-                    border: '1px solid #222',
-                    borderRadius: 8,
-                    overflow: 'hidden',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = '#444'
-                    e.currentTarget.style.transform = 'translateY(-2px)'
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = '#222'
-                    e.currentTarget.style.transform = 'translateY(0)'
-                  }}
-                  onFocus={(e) => {
-                    e.currentTarget.style.borderColor = '#444'
-                    e.currentTarget.style.transform = 'translateY(-2px)'
-                  }}
-                  onBlur={(e) => {
-                    e.currentTarget.style.borderColor = '#222'
-                    e.currentTarget.style.transform = 'translateY(0)'
-                  }}
-                  onClick={() => {
-                    if (screenshot.cloudflareUrl) {
-                      window.open(screenshot.cloudflareUrl, '_blank')
-                    }
-                  }}
-                  onKeyDown={async (e) => {
-                    if (e.key === 'Enter' && screenshot.cloudflareUrl) {
-                      window.open(screenshot.cloudflareUrl, '_blank')
-                    } else if ((e.key === 'c' || e.key === 'C') && screenshot.cloudflareUrl) {
-                      e.preventDefault()
-                      try {
-                        await navigator.clipboard.writeText(screenshot.cloudflareUrl)
-                        addLog('Screenshot URL copied!')
-                      } catch (err) {
-                        addLog(`Failed to copy URL: ${err}`)
-                      }
-                    } else if ((e.key === 'o' || e.key === 'O') && screenshot.path) {
-                      e.preventDefault()
-                      try {
-                        await invoke('open_file', { path: screenshot.path })
-                        addLog('Screenshot opened')
-                      } catch (err) {
-                        addLog(`Failed to open screenshot: ${err}`)
-                      }
-                    } else if (e.key === 'Delete') {
-                      e.preventDefault()
-                      if (confirm('Delete screenshot from list? (File will remain on disk)')) {
-                        const updated = screenshots.filter(s => s.id !== screenshot.id)
-                        setScreenshots(updated)
-                        localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
-                        addLog('Screenshot removed from list')
-                      }
-                    }
-                  }}
-                >
-                  {/* Thumbnail */}
+            <div>
+              {groupByDate(screenshots).map(({ group, items }) => (
+                <div key={group} style={{ marginBottom: 24 }}>
+                  <div style={styles.dateGroupHeader}>{group}</div>
                   <div style={{
-                    width: '100%',
-                    height: 160,
-                    background: '#000',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    overflow: 'hidden',
-                    position: 'relative'
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+                    gap: 16,
                   }}>
-                    {screenshot.path ? (
-                      <img
-                        src={convertFileSrc(screenshot.path)}
-                        alt={screenshot.filename}
+                    {items.map(screenshot => (
+                      <div
+                        key={screenshot.id}
+                        tabIndex={0}
                         style={{
-                          width: '100%',
-                          height: '100%',
-                          objectFit: 'contain'
+                          background: '#0a0a0a',
+                          border: '1px solid #222',
+                          borderRadius: 8,
+                          overflow: 'hidden',
+                          cursor: 'pointer',
+                          transition: 'all 0.2s',
                         }}
-                      />
-                    ) : screenshot.cloudflareUrl ? (
-                      <img
-                        src={screenshot.cloudflareUrl}
-                        alt={screenshot.filename}
-                        style={{
-                          width: '100%',
-                          height: '100%',
-                          objectFit: 'contain'
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.borderColor = '#444'
+                          e.currentTarget.style.transform = 'translateY(-2px)'
                         }}
-                        loading="lazy"
-                      />
-                    ) : (
-                      <span style={{ color: '#666', fontSize: 48 }}>📸</span>
-                    )}
-                    {screenshot.cloudflareUrl && (
-                      <div style={{
-                        position: 'absolute',
-                        top: 8,
-                        right: 8,
-                        background: 'rgba(0,0,0,0.8)',
-                        padding: '4px 8px',
-                        borderRadius: 4,
-                        color: '#4a9eff',
-                        fontSize: 11,
-                        fontWeight: 500
-                      }}>
-                        ☁ {screenshot.path ? 'Uploaded' : 'Cloud only'}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Info */}
-                  <div style={{ padding: 12 }}>
-                    <div style={{
-                      color: '#fff',
-                      fontSize: 13,
-                      fontWeight: 500,
-                      marginBottom: 4,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap'
-                    }}>
-                      {screenshot.filename}
-                    </div>
-                    <div style={{
-                      color: '#888',
-                      fontSize: 12,
-                      marginBottom: 8
-                    }}>
-                      {formatDate(screenshot.date)} • {formatSize(screenshot.size)}
-                    </div>
-
-                    {/* Action buttons */}
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      {screenshot.cloudflareUrl && (
-                        <button
-                          style={{
-                            flex: 1,
-                            background: '#1a1a1a',
-                            border: '1px solid #333',
-                            color: '#fff',
-                            padding: '6px 12px',
-                            borderRadius: 4,
-                            cursor: 'pointer',
-                            fontSize: 12,
-                            transition: 'background 0.2s'
-                          }}
-                          onClick={async (e) => {
-                            e.stopPropagation()
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.borderColor = '#222'
+                          e.currentTarget.style.transform = 'translateY(0)'
+                        }}
+                        onFocus={(e) => {
+                          e.currentTarget.style.borderColor = '#444'
+                          e.currentTarget.style.transform = 'translateY(-2px)'
+                        }}
+                        onBlur={(e) => {
+                          e.currentTarget.style.borderColor = '#222'
+                          e.currentTarget.style.transform = 'translateY(0)'
+                        }}
+                        onClick={() => {
+                          if (screenshot.cloudflareUrl) {
+                            window.open(screenshot.cloudflareUrl, '_blank')
+                          }
+                        }}
+                        onKeyDown={async (e) => {
+                          if (e.key === 'Enter' && screenshot.cloudflareUrl) {
+                            window.open(screenshot.cloudflareUrl, '_blank')
+                          } else if ((e.key === 'c' || e.key === 'C') && screenshot.cloudflareUrl) {
+                            e.preventDefault()
                             try {
-                              await navigator.clipboard.writeText(screenshot.cloudflareUrl!)
+                              await navigator.clipboard.writeText(screenshot.cloudflareUrl)
                               addLog('Screenshot URL copied!')
                             } catch (err) {
                               addLog(`Failed to copy URL: ${err}`)
                             }
-                          }}
-                          onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
-                          onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
-                          title="Copy URL (C)"
-                        >
-                          Copy URL
-                        </button>
-                      )}
-                      {screenshot.path && (
-                        <button
-                          style={{
-                            flex: 1,
-                            background: '#1a1a1a',
-                            border: '1px solid #333',
-                            color: '#fff',
-                            padding: '6px 12px',
-                            borderRadius: 4,
-                            cursor: 'pointer',
-                            fontSize: 12,
-                            transition: 'background 0.2s'
-                          }}
-                          onClick={async (e) => {
-                            e.stopPropagation()
+                          } else if ((e.key === 'o' || e.key === 'O') && screenshot.path) {
+                            e.preventDefault()
                             try {
                               await invoke('open_file', { path: screenshot.path })
                               addLog('Screenshot opened')
                             } catch (err) {
                               addLog(`Failed to open screenshot: ${err}`)
                             }
-                          }}
-                          onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
-                          onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
-                          title="Open File (O)"
-                        >
-                          Open
-                        </button>
-                      )}
-                      <button
-                        style={{
-                          background: '#1a1a1a',
-                          border: '1px solid #333',
-                          color: '#ff4444',
-                          padding: '6px 12px',
-                          borderRadius: 4,
-                          cursor: 'pointer',
-                          fontSize: 12,
-                          transition: 'background 0.2s'
-                        }}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          if (confirm('Delete screenshot from list? (File will remain on disk)')) {
-                            const updated = screenshots.filter(s => s.id !== screenshot.id)
-                            setScreenshots(updated)
-                            localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
-                            addLog('Screenshot removed from list')
+                          } else if (e.key === 'Delete') {
+                            e.preventDefault()
+                            if (confirm('Delete screenshot from list? (File will remain on disk)')) {
+                              const updated = screenshots.filter(s => s.id !== screenshot.id)
+                              setScreenshots(updated)
+                              localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                              addLog('Screenshot removed from list')
+                            }
                           }
                         }}
-                        onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
-                        onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
-                        title="Delete (Delete)"
                       >
-                        ×
-                      </button>
-                    </div>
+                        {/* Thumbnail */}
+                        <div style={{
+                          width: '100%',
+                          height: 160,
+                          background: '#000',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          overflow: 'hidden',
+                          position: 'relative'
+                        }}>
+                          {screenshot.path ? (
+                            <img
+                              src={convertFileSrc(screenshot.path)}
+                              alt={screenshot.filename}
+                              style={{
+                                width: '100%',
+                                height: '100%',
+                                objectFit: 'contain'
+                              }}
+                            />
+                          ) : screenshot.cloudflareUrl ? (
+                            <img
+                              src={screenshot.cloudflareUrl}
+                              alt={screenshot.filename}
+                              style={{
+                                width: '100%',
+                                height: '100%',
+                                objectFit: 'contain'
+                              }}
+                              loading="lazy"
+                            />
+                          ) : (
+                            <span style={{ color: '#666', fontSize: 48 }}>📸</span>
+                          )}
+                          {screenshot.cloudflareUrl && (
+                            <div style={{
+                              position: 'absolute',
+                              top: 8,
+                              right: 8,
+                              background: 'rgba(0,0,0,0.8)',
+                              padding: '4px 8px',
+                              borderRadius: 4,
+                              color: '#4a9eff',
+                              fontSize: 11,
+                              fontWeight: 500
+                            }}>
+                              ☁ {screenshot.path ? 'Uploaded' : 'Cloud only'}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Info */}
+                        <div style={{ padding: 12 }}>
+                          <div style={{
+                            color: '#fff',
+                            fontSize: 13,
+                            fontWeight: 500,
+                            marginBottom: 4,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap'
+                          }}>
+                            {screenshot.filename}
+                          </div>
+                          <div style={{
+                            color: '#888',
+                            fontSize: 12,
+                            marginBottom: 8
+                          }}>
+                            {formatDate(screenshot.date)} • {formatSize(screenshot.size)}
+                          </div>
+
+                          {/* Action buttons */}
+                          <div style={{ display: 'flex', gap: 8 }}>
+                            {screenshot.cloudflareUrl && (
+                              <button
+                                style={{
+                                  flex: 1,
+                                  background: '#1a1a1a',
+                                  border: '1px solid #333',
+                                  color: '#fff',
+                                  padding: '6px 12px',
+                                  borderRadius: 4,
+                                  cursor: 'pointer',
+                                  fontSize: 12,
+                                  transition: 'background 0.2s'
+                                }}
+                                onClick={async (e) => {
+                                  e.stopPropagation()
+                                  try {
+                                    await navigator.clipboard.writeText(screenshot.cloudflareUrl!)
+                                    addLog('Screenshot URL copied!')
+                                  } catch (err) {
+                                    addLog(`Failed to copy URL: ${err}`)
+                                  }
+                                }}
+                                onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
+                                onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                                title="Copy URL (C)"
+                              >
+                                Copy URL
+                              </button>
+                            )}
+                            {screenshot.path && (
+                              <button
+                                style={{
+                                  flex: 1,
+                                  background: '#1a1a1a',
+                                  border: '1px solid #333',
+                                  color: '#fff',
+                                  padding: '6px 12px',
+                                  borderRadius: 4,
+                                  cursor: 'pointer',
+                                  fontSize: 12,
+                                  transition: 'background 0.2s'
+                                }}
+                                onClick={async (e) => {
+                                  e.stopPropagation()
+                                  try {
+                                    await invoke('open_file', { path: screenshot.path })
+                                    addLog('Screenshot opened')
+                                  } catch (err) {
+                                    addLog(`Failed to open screenshot: ${err}`)
+                                  }
+                                }}
+                                onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
+                                onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                                title="Open File (O)"
+                              >
+                                Open
+                              </button>
+                            )}
+                            <button
+                              style={{
+                                background: '#1a1a1a',
+                                border: '1px solid #333',
+                                color: '#ff4444',
+                                padding: '6px 12px',
+                                borderRadius: 4,
+                                cursor: 'pointer',
+                                fontSize: 12,
+                                transition: 'background 0.2s'
+                              }}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                if (confirm('Delete screenshot from list? (File will remain on disk)')) {
+                                  const updated = screenshots.filter(s => s.id !== screenshot.id)
+                                  setScreenshots(updated)
+                                  localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                                  addLog('Screenshot removed from list')
+                                }
+                              }}
+                              onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
+                              onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                              title="Delete (Delete)"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
               ))}
@@ -5217,6 +5285,16 @@ const styles: { [key: string]: React.CSSProperties } = {
   },
   actionIconButtonDelete: {
     color: '#666',
+  },
+  dateGroupHeader: {
+    fontSize: 12,
+    fontWeight: 600,
+    color: '#666',
+    textTransform: 'uppercase' as const,
+    letterSpacing: '0.5px',
+    padding: '12px 0 8px 0',
+    borderBottom: '1px solid #1a1a1a',
+    marginBottom: 8,
   },
 
   // Old main view (keeping for reference, can be removed later)

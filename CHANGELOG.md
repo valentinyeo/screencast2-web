@@ -2,6 +2,15 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.95] - 2026-01-26
+
+### Added
+- **Date grouping** - Videos and screenshots are now organized into date groups: Today, Yesterday, Last 7 days, Last 30 days, Older
+- Section headers appear between date groups for better organization
+
+### Improved
+- Works seamlessly in both tile and list view modes
+
 ## [0.1.94] - 2026-01-26
 
 ### Added
