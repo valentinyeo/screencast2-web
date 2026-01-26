@@ -125,6 +125,13 @@ interface ScreenshotInfo {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.102',
+    date: '2026-01-26',
+    changes: [
+      { type: 'fixed', text: 'Build fix - corrected TOAST UI dependency version' },
+    ]
+  },
+  {
     version: '0.1.101',
     date: '2026-01-26',
     changes: [

@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.102] - 2026-01-26
+
+### Fixed
+- **Build fix** - Corrected @toast-ui/react-image-editor version (3.15.2 not 3.15.3)
+
 ## [0.1.101] - 2026-01-26
 
 ### Added
