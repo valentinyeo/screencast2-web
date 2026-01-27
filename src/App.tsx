@@ -136,8 +136,101 @@ interface ScreenshotInfo {
   analyzing?: boolean  // Currently being analyzed by AI
 }
 
+// Geist Design System Theme
+type ThemeMode = 'light' | 'dark' | 'system'
+
+interface ThemeTokens {
+  bg: string
+  bgSecondary: string
+  bgTertiary: string
+  fg: string
+  fgSecondary: string
+  fgTertiary: string
+  border: string
+  borderLight: string
+  accent: string
+  accentLight: string
+  error: string
+  success: string
+  warning: string
+}
+
+const themes: Record<'light' | 'dark', ThemeTokens> = {
+  dark: {
+    bg: '#000000',
+    bgSecondary: '#0a0a0a',
+    bgTertiary: '#111111',
+    fg: '#ffffff',
+    fgSecondary: '#888888',
+    fgTertiary: '#666666',
+    border: '#333333',
+    borderLight: '#222222',
+    accent: '#0070f3',
+    accentLight: '#3291ff',
+    error: '#ff1a1a',
+    success: '#3291ff',
+    warning: '#f7b955'
+  },
+  light: {
+    bg: '#ffffff',
+    bgSecondary: '#fafafa',
+    bgTertiary: '#f5f5f5',
+    fg: '#000000',
+    fgSecondary: '#666666',
+    fgTertiary: '#888888',
+    border: '#eaeaea',
+    borderLight: '#f5f5f5',
+    accent: '#0070f3',
+    accentLight: '#3291ff',
+    error: '#e00000',
+    success: '#0070f3',
+    warning: '#f5a623'
+  }
+}
+
+// Inject Geist font CSS
+const geistFontCSS = `
+@font-face {
+  font-family: 'Geist';
+  src: url('https://cdn.vercel.com/fonts/geist/GeistVF.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('https://cdn.vercel.com/fonts/geist/GeistMonoVF.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+`
+
+// Inject styles once on load
+if (typeof document !== 'undefined' && !document.getElementById('geist-fonts')) {
+  const style = document.createElement('style')
+  style.id = 'geist-fonts'
+  style.textContent = geistFontCSS
+  document.head.appendChild(style)
+}
+
+// Helper to get resolved theme based on mode and system preference
+function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
+  if (mode === 'system') {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  }
+  return mode
+}
+
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.108',
+    date: '2026-01-27',
+    changes: [
+      { type: 'added', text: 'Geist Design System - Vercel\'s premium font for a modern, clean look' },
+      { type: 'added', text: 'Theme toggle - switch between Light, Dark, or System (auto) modes' },
+      { type: 'improved', text: 'Video page now has theme toggle button and respects system preference' },
+    ]
+  },
   {
     version: '0.1.107',
     date: '2026-01-27',
@@ -1024,6 +1117,37 @@ export default function App() {
   const [videoDetailKey, setVideoDetailKey] = useState(0)
   const [editingScreenshot, setEditingScreenshot] = useState<ScreenshotInfo | null>(null)
   const imageEditorRef = useRef<any>(null)
+
+  // Theme state - persisted to localStorage
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
+    const saved = localStorage.getItem('sc2-theme')
+    return (saved === 'light' || saved === 'dark' || saved === 'system') ? saved : 'system'
+  })
+  const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() => getResolvedTheme(
+    (localStorage.getItem('sc2-theme') as ThemeMode) || 'system'
+  ))
+  const theme = themes[resolvedTheme]
+
+  // Listen for system theme changes
+  useEffect(() => {
+    const updateResolvedTheme = () => {
+      setResolvedTheme(getResolvedTheme(themeMode))
+    }
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
+    mediaQuery.addEventListener('change', updateResolvedTheme)
+    updateResolvedTheme()
+    return () => mediaQuery.removeEventListener('change', updateResolvedTheme)
+  }, [themeMode])
+
+  // Persist theme mode
+  const changeTheme = (mode: ThemeMode) => {
+    setThemeMode(mode)
+    localStorage.setItem('sc2-theme', mode)
+    setResolvedTheme(getResolvedTheme(mode))
+  }
+
+  // Create themed styles
+  const styles = createThemedStyles(theme)
 
   // Force cleanup of Plyr player when leaving video detail
   useEffect(() => {
@@ -4772,6 +4896,25 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           {settingsTab === 'general' && (
             <div style={styles.settingsContainer}>
               <div style={styles.settingGroup}>
+                <h3 style={styles.groupTitle}>Appearance</h3>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>Theme</div>
+                    <div style={styles.settingDesc}>Choose light, dark, or match your system preference</div>
+                  </div>
+                  <select
+                    style={styles.settingSelect}
+                    value={themeMode}
+                    onChange={(e) => changeTheme(e.target.value as ThemeMode)}
+                  >
+                    <option value="system">System (Auto)</option>
+                    <option value="dark">Dark</option>
+                    <option value="light">Light</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style={styles.settingGroup}>
                 <h3 style={styles.groupTitle}>Recording</h3>
                 <div style={styles.settingCard}>
                   <div style={styles.settingInfo}>
@@ -6224,23 +6367,24 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
   )
 }
 
-const styles: { [key: string]: React.CSSProperties } = {
-  // New combined main view - Vercel-style dark theme
+// Helper to create theme-aware styles
+const createThemedStyles = (theme: ThemeTokens): { [key: string]: React.CSSProperties } => ({
+  // New combined main view - Geist Design System
   mainContainer: {
     display: 'flex',
     flexDirection: 'column',
     height: '100vh',
-    background: '#000',
-    color: '#ededed',
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    background: theme.bg,
+    color: theme.fg,
+    fontFamily: 'Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   },
   topBar: {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: '12px 16px',
-    borderBottom: '1px solid #222',
-    background: '#000',
+    borderBottom: `1px solid ${theme.borderLight}`,
+    background: theme.bg,
   },
   controlsLeft: {
     display: 'flex',
@@ -6256,8 +6400,8 @@ const styles: { [key: string]: React.CSSProperties } = {
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: '0 16px',
-    borderBottom: '1px solid #222',
-    background: '#000',
+    borderBottom: `1px solid ${theme.borderLight}`,
+    background: theme.bg,
   },
   tabButtons: {
     display: 'flex',
@@ -6265,9 +6409,9 @@ const styles: { [key: string]: React.CSSProperties } = {
   },
   viewToggleButton: {
     background: 'transparent',
-    border: '1px solid #333',
+    border: `1px solid ${theme.border}`,
     borderRadius: 4,
-    color: '#888',
+    color: theme.fgSecondary,
     padding: '6px 10px',
     fontSize: 14,
     cursor: 'pointer',
@@ -6277,7 +6421,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     background: 'transparent',
     border: 'none',
     borderBottom: '2px solid transparent',
-    color: '#666',
+    color: theme.fgTertiary,
     padding: '12px 16px',
     fontSize: 14,
     fontWeight: 500,
@@ -6285,8 +6429,8 @@ const styles: { [key: string]: React.CSSProperties } = {
     transition: 'all 0.2s',
   },
   tabButtonActive: {
-    color: '#fff',
-    borderBottomColor: '#fff',
+    color: theme.fg,
+    borderBottomColor: theme.fg,
   },
   recordButtonSmall: {
     background: '#fff',
@@ -6311,8 +6455,8 @@ const styles: { [key: string]: React.CSSProperties } = {
   },
   secondaryButton: {
     background: 'transparent',
-    color: '#888',
-    border: '1px solid #333',
+    color: theme.fgSecondary,
+    border: `1px solid ${theme.border}`,
     borderRadius: 6,
     padding: '8px 16px',
     fontSize: 13,
@@ -6320,8 +6464,8 @@ const styles: { [key: string]: React.CSSProperties } = {
   },
   cancelButton: {
     background: 'transparent',
-    color: '#888',
-    border: '1px solid #333',
+    color: theme.fgSecondary,
+    border: `1px solid ${theme.border}`,
     borderRadius: 6,
     padding: '8px 16px',
     fontSize: 13,
@@ -6329,8 +6473,8 @@ const styles: { [key: string]: React.CSSProperties } = {
   },
   settingsButtonSmall: {
     background: 'transparent',
-    border: '1px solid #333',
-    color: '#888',
+    border: `1px solid ${theme.border}`,
+    color: theme.fgSecondary,
     padding: '8px 12px',
     borderRadius: 6,
     cursor: 'pointer',
@@ -6347,7 +6491,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     alignItems: 'center',
     justifyContent: 'center',
     height: '100%',
-    color: '#444',
+    color: theme.fgTertiary,
   },
   videoListMain: {
     display: 'flex',
@@ -6367,7 +6511,7 @@ const styles: { [key: string]: React.CSSProperties } = {
   videoThumbnailMain: {
     width: 72,
     height: 40,
-    background: '#111',
+    background: theme.bgTertiary,
     borderRadius: 4,
     display: 'flex',
     alignItems: 'center',
@@ -6385,11 +6529,11 @@ const styles: { [key: string]: React.CSSProperties } = {
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
-    color: '#ededed',
+    color: theme.fg,
   },
   videoMetaMain: {
     fontSize: 11,
-    color: '#666',
+    color: theme.fgTertiary,
     marginTop: 2,
   },
   videoActionsMain: {
@@ -6400,7 +6544,7 @@ const styles: { [key: string]: React.CSSProperties } = {
   videoDeleteMain: {
     background: 'transparent',
     border: 'none',
-    color: '#444',
+    color: theme.fgTertiary,
     fontSize: 16,
     cursor: 'pointer',
     padding: '4px 8px',
@@ -6408,10 +6552,10 @@ const styles: { [key: string]: React.CSSProperties } = {
   actionIconButton: {
     width: 26,
     height: 26,
-    background: '#1a1a1a',
-    border: '1px solid #333',
+    background: theme.bgTertiary,
+    border: `1px solid ${theme.border}`,
     borderRadius: 4,
-    color: '#888',
+    color: theme.fgSecondary,
     fontSize: 12,
     cursor: 'pointer',
     display: 'flex',
@@ -6425,16 +6569,16 @@ const styles: { [key: string]: React.CSSProperties } = {
     cursor: 'not-allowed',
   },
   actionIconButtonDelete: {
-    color: '#666',
+    color: theme.fgTertiary,
   },
   dateGroupHeader: {
     fontSize: 12,
     fontWeight: 600,
-    color: '#666',
+    color: theme.fgTertiary,
     textTransform: 'uppercase' as const,
     letterSpacing: '0.5px',
     padding: '12px 0 8px 0',
-    borderBottom: '1px solid #1a1a1a',
+    borderBottom: `1px solid ${theme.bgTertiary}`,
     marginBottom: 8,
   },
 
@@ -6554,14 +6698,14 @@ const styles: { [key: string]: React.CSSProperties } = {
   settingsLayout: {
     display: 'flex',
     height: '100vh',
-    background: '#000',
-    fontFamily: '"Segoe UI Variable", "Segoe UI", system-ui, sans-serif',
-    color: '#fff'
+    background: theme.bg,
+    fontFamily: 'Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    color: theme.fg
   },
   sidebar: {
     width: 220,
     minWidth: 220,
-    background: '#0a0a0a',
+    background: theme.bgSecondary,
     display: 'flex',
     flexDirection: 'column',
     padding: 8
@@ -6570,13 +6714,13 @@ const styles: { [key: string]: React.CSSProperties } = {
   sidebarBackButton: {
     background: 'transparent',
     border: 'none',
-    color: '#888',
+    color: theme.fgSecondary,
     fontSize: 13,
     cursor: 'pointer',
     padding: '4px 0',
     marginBottom: 8
   },
-  sidebarTitle: { fontSize: 14, fontWeight: 600, color: '#fff' },
+  sidebarTitle: { fontSize: 14, fontWeight: 600, color: theme.fg },
   sidebarMenu: { flex: 1 },
   sidebarItem: {
     display: 'flex',
@@ -6587,21 +6731,21 @@ const styles: { [key: string]: React.CSSProperties } = {
     background: 'transparent',
     border: 'none',
     borderRadius: 6,
-    color: '#ccc',
+    color: theme.fgSecondary,
     fontSize: 14,
     cursor: 'pointer',
     textAlign: 'left' as const
   },
   sidebarItemActive: {
-    background: '#1a1a1a',
-    color: '#fff'
+    background: theme.bgTertiary,
+    color: theme.fg
   },
   sidebarIcon: { fontSize: 16 },
   sidebarFooter: {
     padding: '12px',
-    borderTop: '1px solid #222'
+    borderTop: `1px solid ${theme.borderLight}`
   },
-  versionText: { fontSize: 18, fontWeight: 600, color: '#888' },
+  versionText: { fontSize: 18, fontWeight: 600, color: theme.fgSecondary },
 
   content: {
     flex: 1,
@@ -6615,48 +6759,49 @@ const styles: { [key: string]: React.CSSProperties } = {
     marginBottom: 24
   },
   backButton: {
-    background: '#1a1a1a',
+    background: theme.bgTertiary,
     border: 'none',
-    color: '#ccc',
+    color: theme.fgSecondary,
     padding: '8px 16px',
     borderRadius: 6,
     cursor: 'pointer',
     fontSize: 13
   },
-  pageTitle: { fontSize: 24, fontWeight: 600, margin: 0 },
+  pageTitle: { fontSize: 24, fontWeight: 600, margin: 0, color: theme.fg },
 
   // Settings content
   settingsContainer: {},
   settingGroup: { marginBottom: 32 },
-  groupTitle: { fontSize: 14, fontWeight: 600, color: '#888', marginBottom: 12 },
+  groupTitle: { fontSize: 14, fontWeight: 600, color: theme.fgSecondary, marginBottom: 12 },
   settingCard: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: '16px',
-    background: '#0a0a0a',
+    background: theme.bgSecondary,
     borderRadius: 8,
-    marginBottom: 8
+    marginBottom: 8,
+    border: `1px solid ${theme.borderLight}`
   },
   settingInfo: {},
-  settingTitle: { fontSize: 14, fontWeight: 500, marginBottom: 4 },
-  settingDesc: { fontSize: 12, color: '#888' },
-  settingValue: { fontSize: 13, color: '#fff', fontWeight: 500 },
+  settingTitle: { fontSize: 14, fontWeight: 500, marginBottom: 4, color: theme.fg },
+  settingDesc: { fontSize: 12, color: theme.fgSecondary },
+  settingValue: { fontSize: 13, color: theme.fg, fontWeight: 500 },
   settingSelect: {
-    background: '#1a1a1a',
-    border: '1px solid #333',
+    background: theme.bgTertiary,
+    border: `1px solid ${theme.border}`,
     borderRadius: 6,
-    color: '#fff',
+    color: theme.fg,
     padding: '8px 12px',
     fontSize: 13,
     cursor: 'pointer',
     minWidth: 140
   },
   settingInput: {
-    background: '#1a1a1a',
-    border: '1px solid #333',
+    background: theme.bgTertiary,
+    border: `1px solid ${theme.border}`,
     borderRadius: 6,
-    color: '#fff',
+    color: theme.fg,
     padding: '8px 12px',
     fontSize: 13,
     minWidth: 200
@@ -6674,16 +6819,16 @@ const styles: { [key: string]: React.CSSProperties } = {
   releaseVersion: {
     fontSize: 18,
     fontWeight: 600,
-    color: '#fff'
+    color: theme.fg
   },
-  releaseDate: { fontSize: 13, color: '#666' },
+  releaseDate: { fontSize: 13, color: theme.fgTertiary },
   changesList: {},
   changeItem: {
     display: 'flex',
     alignItems: 'center',
     gap: 12,
     padding: '10px 0',
-    borderBottom: '1px solid #222'
+    borderBottom: `1px solid ${theme.borderLight}`
   },
   changeType: {
     padding: '2px 8px',
@@ -6691,9 +6836,9 @@ const styles: { [key: string]: React.CSSProperties } = {
     fontSize: 11,
     fontWeight: 600,
     textTransform: 'uppercase' as const,
-    color: '#fff'
+    color: theme.fg
   },
-  changeText: { fontSize: 14, color: '#ccc' },
+  changeText: { fontSize: 14, color: theme.fgSecondary },
 
   // Videos view
   emptyState: {
@@ -6702,10 +6847,10 @@ const styles: { [key: string]: React.CSSProperties } = {
     alignItems: 'center',
     justifyContent: 'center',
     padding: 60,
-    color: '#666'
+    color: theme.fgTertiary
   },
   emptyIcon: { fontSize: 48, marginBottom: 16 },
-  emptyText: { fontSize: 18, fontWeight: 500, marginBottom: 8 },
+  emptyText: { fontSize: 18, fontWeight: 500, marginBottom: 8, color: theme.fg },
   emptyHint: { fontSize: 13 },
 
   videoList: {
@@ -6714,14 +6859,15 @@ const styles: { [key: string]: React.CSSProperties } = {
     gap: 8
   },
   videoCard: {
-    background: '#0a0a0a',
+    background: theme.bgSecondary,
     borderRadius: 8,
     cursor: 'pointer',
     display: 'flex',
     alignItems: 'center',
     padding: '10px 12px',
     gap: 14,
-    transition: 'background 0.15s'
+    transition: 'background 0.15s',
+    border: `1px solid ${theme.borderLight}`
   },
   videoThumbnail: {
     width: 80,
@@ -7062,4 +7208,4 @@ const styles: { [key: string]: React.CSSProperties } = {
     padding: '2px 0',
     borderBottom: '1px solid #222'
   }
-}
+})

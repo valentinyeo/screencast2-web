@@ -2,6 +2,13 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.108] - 2026-01-27
+
+### Added
+- **Geist Design System** - App now uses Vercel's premium Geist font for a modern, professional look
+- **Theme toggle** - Switch between Light, Dark, or System (auto) modes in Settings > Appearance
+- **Video page theme support** - Web video pages now have theme toggle button and respect system preference
+
 ## [0.1.107] - 2026-01-27
 
 ### Added

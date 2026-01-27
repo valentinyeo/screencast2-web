@@ -102,6 +102,45 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   <title>${meta.filename} - Screencast2</title>
   <link rel="stylesheet" href="https://cdn.plyr.io/3.7.8/plyr.css" />
   <style>
+    /* Geist Font */
+    @font-face {
+      font-family: 'Geist';
+      src: url('https://cdn.vercel.com/fonts/geist/GeistVF.woff2') format('woff2');
+      font-weight: 100 900;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Geist Mono';
+      src: url('https://cdn.vercel.com/fonts/geist/GeistMonoVF.woff2') format('woff2');
+      font-weight: 100 900;
+      font-display: swap;
+    }
+
+    /* Theme CSS Variables */
+    :root {
+      --bg: #000000;
+      --bg-secondary: #0a0a0a;
+      --bg-tertiary: #111111;
+      --fg: #ffffff;
+      --fg-secondary: #888888;
+      --fg-tertiary: #666666;
+      --border: #333333;
+      --border-light: #222222;
+      --accent: #0070f3;
+      --accent-light: #3291ff;
+    }
+
+    :root.light {
+      --bg: #ffffff;
+      --bg-secondary: #fafafa;
+      --bg-tertiary: #f5f5f5;
+      --fg: #000000;
+      --fg-secondary: #666666;
+      --fg-tertiary: #888888;
+      --border: #eaeaea;
+      --border-light: #f5f5f5;
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     html, body {
@@ -110,9 +149,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #000;
-      color: #ededed;
+      font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
       line-height: 1.5;
     }
 
@@ -128,7 +167,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       min-width: 0;
       display: flex;
       flex-direction: column;
-      background: #000;
+      background: var(--bg);
     }
 
     .video-wrapper {
@@ -136,7 +175,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #000;
+      background: var(--bg);
       min-height: 0;
     }
 
@@ -147,9 +186,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       height: auto;
     }
 
-    /* Plyr dark theme overrides */
+    /* Plyr theme overrides */
     .plyr--video {
-      background: #000;
+      background: var(--bg);
     }
 
     .plyr__control--overlaid {
@@ -162,7 +201,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     /* Keyframe hover effect */
     .keyframe-item:hover {
-      background: #222 !important;
+      background: var(--bg-tertiary) !important;
     }
 
     /* Timestamp button hover */
@@ -176,8 +215,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       justify-content: space-between;
       gap: 16px;
       padding: 10px 16px;
-      background: #0a0a0a;
-      border-top: 1px solid #222;
+      background: var(--bg-secondary);
+      border-top: 1px solid var(--border-light);
     }
 
     .video-info-left {
@@ -188,7 +227,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .video-title {
       font-size: 0.875rem;
       font-weight: 500;
-      color: #fff;
+      color: var(--fg);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -196,7 +235,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     .video-meta {
       font-size: 0.75rem;
-      color: #666;
+      color: var(--fg-tertiary);
     }
 
     .video-actions {
@@ -212,9 +251,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       padding: 6px 10px;
       font-size: 0.75rem;
       font-weight: 400;
-      color: #888;
+      color: var(--fg-secondary);
       background: transparent;
-      border: 1px solid #333;
+      border: 1px solid var(--border);
       border-radius: 4px;
       cursor: pointer;
       text-decoration: none;
@@ -222,13 +261,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     .download-btn:hover {
-      background: #222;
-      border-color: #444;
-      color: #fff;
+      background: var(--bg-tertiary);
+      border-color: var(--border);
+      color: var(--fg);
     }
 
     .download-btn:focus-visible {
-      outline: 2px solid #fff;
+      outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
 
@@ -238,20 +277,46 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       flex-shrink: 0;
     }
 
+    /* Theme toggle button */
+    .theme-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--fg-secondary);
+      cursor: pointer;
+      transition: background 0.1s, color 0.1s;
+    }
+
+    .theme-toggle:hover {
+      background: var(--bg-tertiary);
+      color: var(--fg);
+    }
+
+    .theme-toggle svg {
+      width: 16px;
+      height: 16px;
+    }
+
     /* Right: Transcript panel */
     .transcript-panel {
       width: 380px;
       flex-shrink: 0;
       display: flex;
       flex-direction: column;
-      background: #0a0a0a;
-      border-left: 1px solid #222;
+      background: var(--bg-secondary);
+      border-left: 1px solid var(--border-light);
     }
 
     .panel-tabs {
       display: flex;
-      border-bottom: 1px solid #222;
-      background: #000;
+      border-bottom: 1px solid var(--border-light);
+      background: var(--bg);
     }
 
     .panel-tab {
@@ -259,7 +324,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       padding: 12px 16px;
       font-size: 0.6875rem;
       font-weight: 500;
-      color: #666;
+      color: var(--fg-tertiary);
       background: none;
       border: none;
       cursor: pointer;
@@ -269,17 +334,17 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     .panel-tab:hover {
-      color: #999;
+      color: var(--fg-secondary);
     }
 
     .panel-tab:focus-visible {
-      outline: 2px solid #fff;
+      outline: 2px solid var(--accent);
       outline-offset: -2px;
     }
 
     .panel-tab.active {
-      color: #fff;
-      border-bottom: 1px solid #fff;
+      color: var(--fg);
+      border-bottom: 1px solid var(--fg);
       margin-bottom: -1px;
     }
 
@@ -303,7 +368,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .transcript-text {
       padding: 16px;
       font-size: 0.8125rem;
-      color: #999;
+      color: var(--fg-secondary);
       white-space: pre-wrap;
       word-wrap: break-word;
     }
@@ -311,7 +376,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .empty-state {
       padding: 40px 20px;
       text-align: center;
-      color: #444;
+      color: var(--fg-tertiary);
       font-size: 0.875rem;
     }
 
@@ -348,14 +413,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     .chat-message.user .message-bubble {
-      background: #fff;
-      color: #000;
+      background: var(--accent);
+      color: #fff;
       margin-left: 40px;
     }
 
     .chat-message.assistant .message-bubble {
-      background: #1a1a1a;
-      color: #ededed;
+      background: var(--bg-tertiary);
+      color: var(--fg);
       margin-right: 40px;
     }
 
@@ -372,8 +437,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     .chat-input-area {
       padding: 12px 16px;
-      border-top: 1px solid #222;
-      background: #000;
+      border-top: 1px solid var(--border-light);
+      background: var(--bg);
     }
 
     .chat-form {
@@ -385,9 +450,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       flex: 1;
       padding: 10px 14px;
       font-size: 0.8125rem;
-      color: #ededed;
-      background: #0a0a0a;
-      border: 1px solid #333;
+      font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: var(--fg);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
       border-radius: 6px;
       outline: none;
       transition: border-color 0.1s;
@@ -396,19 +462,19 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     .chat-input::placeholder {
-      color: #666;
+      color: var(--fg-tertiary);
     }
 
     .chat-input:focus-visible {
-      border-color: #555;
+      border-color: var(--accent);
     }
 
     .chat-submit {
       padding: 10px 16px;
       font-size: 0.8125rem;
       font-weight: 500;
-      color: #000;
-      background: #fff;
+      color: #fff;
+      background: var(--accent);
       border: none;
       border-radius: 6px;
       cursor: pointer;
@@ -420,7 +486,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     .chat-submit:focus-visible {
-      outline: 2px solid #fff;
+      outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
 
@@ -438,7 +504,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .typing-dot {
       width: 5px;
       height: 5px;
-      background: #444;
+      background: var(--fg-tertiary);
       border-radius: 50%;
       animation: typing 1.4s infinite;
     }
@@ -470,31 +536,33 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         width: 100%;
         flex: 1;
         border-left: none;
-        border-top: 1px solid #222;
+        border-top: 1px solid var(--border-light);
       }
     }
 
     /* Footer */
     .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       padding: 8px 16px;
-      text-align: center;
       font-size: 0.6875rem;
-      color: #444;
-      background: #000;
-      border-top: 1px solid #222;
+      color: var(--fg-tertiary);
+      background: var(--bg);
+      border-top: 1px solid var(--border-light);
     }
 
     .footer a {
-      color: #666;
+      color: var(--fg-secondary);
       text-decoration: none;
     }
 
     .footer a:hover {
-      color: #888;
+      color: var(--fg);
     }
 
     .footer a:focus-visible {
-      outline: 2px solid #fff;
+      outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
   </style>
@@ -610,7 +678,16 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       </div>
 
       <footer class="footer">
-        Recorded with <a href="https://github.com/valentinyeo/screencast2-tauri">Screencast2</a>
+        <span>Recorded with <a href="https://github.com/valentinyeo/screencast2-tauri">Screencast2</a></span>
+        <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
+          <svg id="theme-icon-sun" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" style="display: none;">
+            <circle cx="12" cy="12" r="5"></circle>
+            <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"></path>
+          </svg>
+          <svg id="theme-icon-moon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
       </footer>
     </aside>
   </div>
@@ -895,6 +972,45 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         URL.revokeObjectURL(url);
       });
     }
+
+    // Theme toggle functionality
+    const themeToggle = document.getElementById('theme-toggle');
+    const sunIcon = document.getElementById('theme-icon-sun');
+    const moonIcon = document.getElementById('theme-icon-moon');
+    const html = document.documentElement;
+
+    // Get saved theme or check system preference
+    function getInitialTheme() {
+      const saved = localStorage.getItem('sc2-theme');
+      if (saved === 'light' || saved === 'dark') return saved;
+      return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    }
+
+    // Apply theme
+    function applyTheme(theme) {
+      if (theme === 'light') {
+        html.classList.add('light');
+        html.style.colorScheme = 'light';
+        sunIcon.style.display = 'none';
+        moonIcon.style.display = 'block';
+      } else {
+        html.classList.remove('light');
+        html.style.colorScheme = 'dark';
+        sunIcon.style.display = 'block';
+        moonIcon.style.display = 'none';
+      }
+    }
+
+    // Initialize theme
+    applyTheme(getInitialTheme());
+
+    // Toggle theme on click
+    themeToggle.addEventListener('click', () => {
+      const currentTheme = html.classList.contains('light') ? 'light' : 'dark';
+      const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+      localStorage.setItem('sc2-theme', newTheme);
+      applyTheme(newTheme);
+    });
   </script>
 </body>
 </html>`;
