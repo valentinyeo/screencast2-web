@@ -23,39 +23,53 @@ function generateShortId(): string {
   return id
 }
 
-// Audio feedback for recording start/stop
+// Audio feedback for recording start/stop - soft pleasant notification sounds
 function playSound(type: 'start' | 'stop'): void {
   try {
     const ctx = new AudioContext()
     const gainNode = ctx.createGain()
     gainNode.connect(ctx.destination)
-    gainNode.gain.value = 0.3
 
     if (type === 'start') {
-      // Single pleasant high-pitched beep (800Hz, 150ms)
-      const osc = ctx.createOscillator()
-      osc.type = 'sine'
-      osc.frequency.value = 800
-      osc.connect(gainNode)
-      osc.start()
-      osc.stop(ctx.currentTime + 0.15)
-      osc.onended = () => ctx.close()
+      // Soft ascending chime - gentle notification (like macOS)
+      // C5 -> E5 -> G5 (major chord arpeggio, very soft)
+      const notes = [523, 659, 784] // C5, E5, G5
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator()
+        const oscGain = ctx.createGain()
+        osc.type = 'sine'
+        osc.frequency.value = freq
+        osc.connect(oscGain)
+        oscGain.connect(ctx.destination)
+        // Soft volume with fade out
+        oscGain.gain.setValueAtTime(0.15, ctx.currentTime + i * 0.08)
+        oscGain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + i * 0.08 + 0.15)
+        osc.start(ctx.currentTime + i * 0.08)
+        osc.stop(ctx.currentTime + i * 0.08 + 0.15)
+        if (i === notes.length - 1) {
+          osc.onended = () => ctx.close()
+        }
+      })
     } else {
-      // Two-tone descending sound (600Hz then 400Hz, 100ms each)
-      const osc1 = ctx.createOscillator()
-      osc1.type = 'sine'
-      osc1.frequency.value = 600
-      osc1.connect(gainNode)
-      osc1.start()
-      osc1.stop(ctx.currentTime + 0.1)
-
-      const osc2 = ctx.createOscillator()
-      osc2.type = 'sine'
-      osc2.frequency.value = 400
-      osc2.connect(gainNode)
-      osc2.start(ctx.currentTime + 0.1)
-      osc2.stop(ctx.currentTime + 0.2)
-      osc2.onended = () => ctx.close()
+      // Soft completion sound - gentle two-note confirmation
+      // G5 -> C6 (perfect fourth, very soft with longer decay)
+      const notes = [784, 1047] // G5, C6
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator()
+        const oscGain = ctx.createGain()
+        osc.type = 'sine'
+        osc.frequency.value = freq
+        osc.connect(oscGain)
+        oscGain.connect(ctx.destination)
+        // Soft volume with gentle fade
+        oscGain.gain.setValueAtTime(0.12, ctx.currentTime + i * 0.1)
+        oscGain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + i * 0.1 + 0.2)
+        osc.start(ctx.currentTime + i * 0.1)
+        osc.stop(ctx.currentTime + i * 0.1 + 0.2)
+        if (i === notes.length - 1) {
+          osc.onended = () => ctx.close()
+        }
+      })
     }
   } catch {
     // Ignore audio errors - feedback is non-critical
@@ -124,6 +138,16 @@ interface ScreenshotInfo {
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.106',
+    date: '2026-01-27',
+    changes: [
+      { type: 'added', text: 'Copy File (F) button - copy screenshot image file to clipboard' },
+      { type: 'added', text: 'Ctrl+Alt+D hotkey - take screenshot and open editor immediately' },
+      { type: 'added', text: 'Ctrl+Alt+F hotkey - take screenshot and copy file to clipboard' },
+      { type: 'improved', text: 'Pleasant sounds - soft musical chimes replace harsh Windows beeps' },
+    ]
+  },
   {
     version: '0.1.104',
     date: '2026-01-26',
@@ -1748,6 +1772,144 @@ export default function App() {
       } catch (e) {
         addLog(`Screenshot failed: ${e}`)
         alert(`Screenshot failed: ${e}`)
+      }
+    })
+    return () => { unlisten.then(fn => fn()) }
+  }, [saveLocation, uploadSecret, screenshots])
+
+  // Listen for screenshot-and-edit event (Ctrl+Alt+D hotkey) - take screenshot and open editor
+  useEffect(() => {
+    const unlisten = listen('screenshot-and-edit', async () => {
+      try {
+        addLog('Screenshot+Edit hotkey triggered')
+
+        // Capture screenshot using FFmpeg
+        const screenshotPath = await invoke<string>('capture_screenshot', {
+          outputDir: saveLocation
+        })
+
+        addLog(`Screenshot captured: ${screenshotPath}`)
+        playSound('start')
+
+        // Generate short ID for screenshot
+        const screenshotId = generateShortId()
+
+        // Read screenshot file
+        const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
+        const screenshotBlob = new Blob([new Uint8Array(screenshotBytes)], { type: 'image/png' })
+
+        // Save screenshot metadata to localStorage (upload happens in background)
+        const filename = screenshotPath.split(/[\\/]/).pop() || 'screenshot.png'
+        const screenshotInfo: ScreenshotInfo = {
+          id: screenshotId,
+          filename,
+          path: screenshotPath,
+          date: new Date().toISOString(),
+          size: screenshotBlob.size
+        }
+
+        const updatedScreenshots = [screenshotInfo, ...screenshots]
+        setScreenshots(updatedScreenshots)
+        localStorage.setItem('sc2-screenshots', JSON.stringify(updatedScreenshots))
+
+        // Open the editor immediately
+        setEditingScreenshot(screenshotInfo)
+        playSound('stop')
+
+        // Upload in background (don't block editor)
+        if (uploadSecret) {
+          const formData = new FormData()
+          formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
+          formData.append('id', screenshotId)
+
+          tauriFetch('https://screencast2.com/api/upload-screenshot', {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${uploadSecret}` },
+            body: formData
+          }).then(async (uploadResponse) => {
+            if (uploadResponse.ok) {
+              const screenshotUrl = `https://screencast2.com/${screenshotId}.png`
+              addLog(`Screenshot uploaded: ${screenshotUrl}`)
+              // Update screenshot with cloudflare URL
+              setScreenshots(prev => prev.map(s =>
+                s.id === screenshotId ? { ...s, cloudflareUrl: screenshotUrl } : s
+              ))
+              localStorage.setItem('sc2-screenshots', JSON.stringify(
+                screenshots.map(s => s.id === screenshotId ? { ...s, cloudflareUrl: screenshotUrl } : s)
+              ))
+            }
+          }).catch(e => addLog(`Background upload failed: ${e}`))
+        }
+      } catch (e) {
+        addLog(`Screenshot+Edit failed: ${e}`)
+      }
+    })
+    return () => { unlisten.then(fn => fn()) }
+  }, [saveLocation, uploadSecret, screenshots])
+
+  // Listen for screenshot-and-copy-file event (Ctrl+Alt+F hotkey) - take screenshot and copy file to clipboard
+  useEffect(() => {
+    const unlisten = listen('screenshot-and-copy-file', async () => {
+      try {
+        addLog('Screenshot+Copy hotkey triggered')
+
+        // Capture screenshot using FFmpeg
+        const screenshotPath = await invoke<string>('capture_screenshot', {
+          outputDir: saveLocation
+        })
+
+        addLog(`Screenshot captured: ${screenshotPath}`)
+        playSound('start')
+
+        // Generate short ID for screenshot
+        const screenshotId = generateShortId()
+
+        // Read screenshot file
+        const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
+        const screenshotBlob = new Blob([new Uint8Array(screenshotBytes)], { type: 'image/png' })
+
+        // Save screenshot metadata to localStorage
+        const filename = screenshotPath.split(/[\\/]/).pop() || 'screenshot.png'
+        const screenshotInfo: ScreenshotInfo = {
+          id: screenshotId,
+          filename,
+          path: screenshotPath,
+          date: new Date().toISOString(),
+          size: screenshotBlob.size
+        }
+
+        const updatedScreenshots = [screenshotInfo, ...screenshots]
+        setScreenshots(updatedScreenshots)
+        localStorage.setItem('sc2-screenshots', JSON.stringify(updatedScreenshots))
+
+        // Copy file to clipboard (NOT the URL - the actual image file)
+        await invoke('copy_file_to_clipboard', { path: screenshotPath })
+        addLog('Screenshot file copied to clipboard!')
+        playSound('stop')
+        await invoke('show_tray_success')
+
+        // Upload in background (for archival purposes)
+        if (uploadSecret) {
+          const formData = new FormData()
+          formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
+          formData.append('id', screenshotId)
+
+          tauriFetch('https://screencast2.com/api/upload-screenshot', {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${uploadSecret}` },
+            body: formData
+          }).then(async (uploadResponse) => {
+            if (uploadResponse.ok) {
+              const screenshotUrl = `https://screencast2.com/${screenshotId}.png`
+              addLog(`Screenshot uploaded: ${screenshotUrl}`)
+              setScreenshots(prev => prev.map(s =>
+                s.id === screenshotId ? { ...s, cloudflareUrl: screenshotUrl } : s
+              ))
+            }
+          }).catch(e => addLog(`Background upload failed: ${e}`))
+        }
+      } catch (e) {
+        addLog(`Screenshot+Copy failed: ${e}`)
       }
     })
     return () => { unlisten.then(fn => fn()) }
@@ -4284,6 +4446,17 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         addLog(`Failed to open screenshot: ${err}`)
                       }
                     }
+                    // F key - copy file to clipboard (only if local file exists)
+                    else if ((e.key === 'f' || e.key === 'F') && screenshot.path) {
+                      e.preventDefault()
+                      try {
+                        await invoke('copy_file_to_clipboard', { path: screenshot.path })
+                        addLog('Screenshot file copied to clipboard!')
+                        playSound('stop')
+                      } catch (err) {
+                        addLog(`Failed to copy file: ${err}`)
+                      }
+                    }
                     // Delete key - remove from list
                     else if (e.key === 'Delete') {
                       e.preventDefault()
@@ -4452,6 +4625,36 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           title="Open File (O)"
                         >
                           Open File (O)
+                        </button>
+                      )}
+                      {screenshot.path && (
+                        <button
+                          style={{
+                            flex: 1,
+                            background: '#1a1a1a',
+                            border: '1px solid #333',
+                            color: '#fff',
+                            padding: '6px 12px',
+                            borderRadius: 4,
+                            cursor: 'pointer',
+                            fontSize: 12,
+                            transition: 'background 0.2s'
+                          }}
+                          onClick={async (e) => {
+                            e.stopPropagation()
+                            try {
+                              await invoke('copy_file_to_clipboard', { path: screenshot.path })
+                              addLog('Screenshot file copied to clipboard!')
+                              playSound('stop')
+                            } catch (err) {
+                              addLog(`Failed to copy file: ${err}`)
+                            }
+                          }}
+                          onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
+                          onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                          title="Copy File (F)"
+                        >
+                          Copy File (F)
                         </button>
                       )}
                       <button
@@ -5468,6 +5671,15 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                               addLog('Screenshot opened')
                             } catch (err) {
                               addLog(`Failed to open screenshot: ${err}`)
+                            }
+                          } else if ((e.key === 'f' || e.key === 'F') && screenshot.path) {
+                            e.preventDefault()
+                            try {
+                              await invoke('copy_file_to_clipboard', { path: screenshot.path })
+                              addLog('Screenshot file copied to clipboard!')
+                              playSound('stop')
+                            } catch (err) {
+                              addLog(`Failed to copy file: ${err}`)
                             }
                           } else if ((e.key === 'e' || e.key === 'E') && (screenshot.path || screenshot.cloudflareUrl)) {
                             e.preventDefault()

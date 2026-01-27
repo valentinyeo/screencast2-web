@@ -2,6 +2,17 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.106] - 2026-01-27
+
+### Added
+- **Copy File button** - Screenshots view now has a "Copy File (F)" button to copy the image file to clipboard (not URL)
+- **Ctrl+Alt+D hotkey** - Take screenshot and open editor immediately
+- **Ctrl+Alt+F hotkey** - Take screenshot and copy file to clipboard (instead of URL)
+- **F key shortcut** - Press F in Screenshots view to copy file to clipboard
+
+### Changed
+- **Pleasant notification sounds** - Recording start/stop sounds replaced with soft musical chimes instead of harsh beeps
+
 ## [0.1.104] - 2026-01-26
 
 ### Changed

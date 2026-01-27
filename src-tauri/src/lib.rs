@@ -1350,6 +1350,28 @@ pub fn run() {
                 }
             })?;
 
+            // Register global hotkey (Ctrl+Alt+D) - take screenshot and open editor
+            let screenshot_edit_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyD);
+            let handle_for_screenshot_edit = app.handle().clone();
+
+            app.global_shortcut().on_shortcut(screenshot_edit_shortcut, move |_app, _shortcut, event| {
+                // Only fire on key press, not release
+                if event.state == ShortcutState::Pressed {
+                    let _ = handle_for_screenshot_edit.emit("screenshot-and-edit", ());
+                }
+            })?;
+
+            // Register global hotkey (Ctrl+Alt+F) - take screenshot and copy file to clipboard
+            let screenshot_copy_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyF);
+            let handle_for_screenshot_copy = app.handle().clone();
+
+            app.global_shortcut().on_shortcut(screenshot_copy_shortcut, move |_app, _shortcut, event| {
+                // Only fire on key press, not release
+                if event.state == ShortcutState::Pressed {
+                    let _ = handle_for_screenshot_copy.emit("screenshot-and-copy-file", ());
+                }
+            })?;
+
             Ok(())
         })
         .build(tauri::generate_context!())
