@@ -78,7 +78,7 @@ function playSound(type: 'start' | 'stop'): void {
 
 type RecordingState = 'idle' | 'recording' | 'paused'
 type View = 'main' | 'settings' | 'videos' | 'screenshots'
-type SettingsTab = 'general' | 'whatsnew' | 'debug'
+type SettingsTab = 'general' | 'shortcuts' | 'whatsnew' | 'debug'
 type Codec = 'av1' | 'vp9' | 'mp4'
 type Bitrate = '500000' | '1000000' | '2000000' | '4000000' | '8000000'
 
@@ -138,6 +138,14 @@ interface ScreenshotInfo {
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.107',
+    date: '2026-01-27',
+    changes: [
+      { type: 'added', text: 'Shortcuts settings page - new tab documenting all keyboard shortcuts' },
+      { type: 'added', text: 'Better AI logging - debug log shows detailed [AI] logs for troubleshooting' },
+    ]
+  },
   {
     version: '0.1.106',
     date: '2026-01-27',
@@ -1922,18 +1930,21 @@ export default function App() {
 
     try {
       const settingsJson = await invoke<string>('read_settings')
+      addLog(`[AI] Settings loaded: ${settingsJson.slice(0, 100)}...`)
       const settings = JSON.parse(settingsJson)
       storedOpenRouterKey = settings.openRouterKey || ''
+      addLog(`[AI] OpenRouter key found: ${storedOpenRouterKey ? 'Yes (' + storedOpenRouterKey.slice(0, 8) + '...)' : 'No'}`)
     } catch (e) {
+      addLog(`[AI] Settings load failed: ${e}, trying localStorage`)
       storedOpenRouterKey = localStorage.getItem('sc2-openrouter') || ''
     }
 
     if (!storedOpenRouterKey) {
-      addLog('Screenshot analysis skipped: No OpenRouter API key configured')
+      addLog('[AI] Screenshot analysis skipped: No OpenRouter API key configured')
       return
     }
 
-    addLog(`Analyzing screenshot: ${screenshotInfo.filename}`)
+    addLog(`[AI] Analyzing screenshot: ${screenshotInfo.filename}`)
 
     // Mark as analyzing
     setScreenshots(prev => prev.map(s =>
@@ -1945,18 +1956,23 @@ export default function App() {
       let imageBase64 = ''
 
       if (screenshotInfo.path) {
+        addLog(`[AI] Reading screenshot from: ${screenshotInfo.path}`)
         const imageBytes = await invoke<number[]>('read_file_bytes', { path: screenshotInfo.path })
+        addLog(`[AI] Screenshot bytes: ${imageBytes.length}`)
         imageBase64 = btoa(String.fromCharCode(...new Uint8Array(imageBytes)))
+        addLog(`[AI] Base64 length: ${imageBase64.length}`)
       } else if (screenshotInfo.cloudflareUrl) {
         // Fetch from Cloudflare if local file doesn't exist
+        addLog(`[AI] Fetching from Cloudflare: ${screenshotInfo.cloudflareUrl}`)
         const response = await tauriFetch(screenshotInfo.cloudflareUrl)
         const arrayBuffer = await response.arrayBuffer()
         imageBase64 = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)))
+        addLog(`[AI] Base64 length from Cloudflare: ${imageBase64.length}`)
       } else {
         throw new Error('No image source available')
       }
 
-      addLog('Sending screenshot to AI for analysis...')
+      addLog('[AI] Sending screenshot to OpenRouter for analysis...')
 
       const analysisResponse = await tauriFetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
@@ -1988,10 +2004,15 @@ export default function App() {
         })
       })
 
+      addLog(`[AI] Response status: ${analysisResponse.status}`)
       if (analysisResponse.ok) {
         const analysisData = await analysisResponse.json()
-        const title = analysisData.choices[0].message.content.trim()
-        addLog(`Screenshot analyzed: ${title}`)
+        addLog(`[AI] Response data: ${JSON.stringify(analysisData).slice(0, 200)}...`)
+        const title = analysisData.choices?.[0]?.message?.content?.trim() || ''
+        if (!title) {
+          addLog('[AI] Warning: Empty title received from AI')
+        }
+        addLog(`[AI] Screenshot analyzed: ${title}`)
 
         // Rename the file on disk with the AI-generated title
         let newPath = screenshotInfo.path
@@ -2039,13 +2060,14 @@ export default function App() {
         })
       } else {
         const errorText = await analysisResponse.text()
-        addLog(`Screenshot analysis failed (${analysisResponse.status}): ${errorText}`)
+        addLog(`[AI] Analysis failed (${analysisResponse.status}): ${errorText}`)
         setScreenshots(prev => prev.map(s =>
           s.id === screenshotInfo.id ? { ...s, analyzing: false } : s
         ))
       }
     } catch (error) {
-      addLog(`Screenshot analysis error: ${error}`)
+      addLog(`[AI] Analysis error: ${error}`)
+      console.error('[AI] Screenshot analysis error:', error)
       setScreenshots(prev => prev.map(s =>
         s.id === screenshotInfo.id ? { ...s, analyzing: false } : s
       ))
@@ -4713,6 +4735,12 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               <span style={styles.sidebarIcon}>⚙️</span> General
             </button>
             <button
+              style={{...styles.sidebarItem, ...(settingsTab === 'shortcuts' ? styles.sidebarItemActive : {})}}
+              onClick={() => setSettingsTab('shortcuts')}
+            >
+              <span style={styles.sidebarIcon}>⌨️</span> Shortcuts
+            </button>
+            <button
               style={{...styles.sidebarItem, ...(settingsTab === 'whatsnew' ? styles.sidebarItemActive : {})}}
               onClick={() => setSettingsTab('whatsnew')}
             >
@@ -4737,7 +4765,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               ← Back
             </button>
             <h1 style={styles.pageTitle}>
-              {settingsTab === 'general' ? 'General' : settingsTab === 'whatsnew' ? "What's New" : 'Debug Log'}
+              {settingsTab === 'general' ? 'General' : settingsTab === 'shortcuts' ? 'Keyboard Shortcuts' : settingsTab === 'whatsnew' ? "What's New" : 'Debug Log'}
             </h1>
           </div>
 
@@ -4929,6 +4957,135 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 </div>
               </div>
 
+            </div>
+          )}
+
+          {settingsTab === 'shortcuts' && (
+            <div style={styles.settingsContainer}>
+              <div style={styles.settingGroup}>
+                <h3 style={styles.groupTitle}>Global Hotkeys</h3>
+                <p style={{ color: '#888', fontSize: 13, marginBottom: 16 }}>
+                  These shortcuts work anywhere in Windows, even when the app is minimized.
+                </p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Ctrl + Alt + R</div>
+                      <div style={styles.settingDesc}>Start/Stop screen recording (FFmpeg)</div>
+                    </div>
+                    <span style={{ color: '#4a9eff', fontSize: 20 }}>🎥</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Ctrl + Alt + S</div>
+                      <div style={styles.settingDesc}>Take screenshot → Upload → Copy URL to clipboard</div>
+                    </div>
+                    <span style={{ color: '#4a9eff', fontSize: 20 }}>📸</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Ctrl + Alt + D</div>
+                      <div style={styles.settingDesc}>Take screenshot → Open editor immediately</div>
+                    </div>
+                    <span style={{ color: '#4a9eff', fontSize: 20 }}>✏️</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Ctrl + Alt + F</div>
+                      <div style={styles.settingDesc}>Take screenshot → Copy image file to clipboard (for pasting into apps)</div>
+                    </div>
+                    <span style={{ color: '#4a9eff', fontSize: 20 }}>📋</span>
+                  </div>
+                </div>
+              </div>
+
+              <div style={styles.settingGroup}>
+                <h3 style={styles.groupTitle}>Screenshots View</h3>
+                <p style={{ color: '#888', fontSize: 13, marginBottom: 16 }}>
+                  Keyboard shortcuts when viewing screenshots. Focus a screenshot card first.
+                </p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>C</div>
+                      <div style={styles.settingDesc}>Copy screenshot URL to clipboard</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Copy URL</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>F</div>
+                      <div style={styles.settingDesc}>Copy screenshot image file to clipboard</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Copy File</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>O</div>
+                      <div style={styles.settingDesc}>Open screenshot file in default viewer</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Open File</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>E</div>
+                      <div style={styles.settingDesc}>Open screenshot in editor</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Edit</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Delete</div>
+                      <div style={styles.settingDesc}>Remove screenshot from list</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Delete</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Enter</div>
+                      <div style={styles.settingDesc}>Open screenshot URL in browser</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Open URL</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Tab</div>
+                      <div style={styles.settingDesc}>Navigate between screenshot cards</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Navigate</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Escape</div>
+                      <div style={styles.settingDesc}>Return to main screen</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Back</span>
+                  </div>
+                </div>
+              </div>
+
+              <div style={styles.settingGroup}>
+                <h3 style={styles.groupTitle}>Video Detail View</h3>
+                <p style={{ color: '#888', fontSize: 13, marginBottom: 16 }}>
+                  Keyboard shortcuts when viewing a video's details.
+                </p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Space</div>
+                      <div style={styles.settingDesc}>Play/pause video</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Play</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Escape</div>
+                      <div style={styles.settingDesc}>Return to video list</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Back</span>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 

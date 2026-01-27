@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.107] - 2026-01-27
+
+### Added
+- **Shortcuts settings page** - New "Shortcuts" tab in Settings documenting all keyboard shortcuts
+- **Better AI logging** - Debug log now shows detailed [AI] prefixed logs for screenshot analysis troubleshooting
+
 ## [0.1.106] - 2026-01-27
 
 ### Added
