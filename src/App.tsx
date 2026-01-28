@@ -84,13 +84,11 @@ interface Keyframe {
   timestamp: number  // seconds
   imageData: string  // base64 JPEG
   transcriptText?: string  // transcript snippet for this timeframe
-}
 
 interface TranscriptSegment {
   start: number  // seconds
   end: number    // seconds
   text: string
-}
 
 interface TopicCluster {
   title: string
@@ -99,7 +97,6 @@ interface TopicCluster {
   endTime: number    // seconds
   keyframes?: Keyframe[]  // Keyframes in this topic's time range
   transcriptText?: string  // Combined transcript for this topic
-}
 
 interface VideoInfo {
   id: string
@@ -120,7 +117,6 @@ interface VideoInfo {
   extractingKeyframes?: boolean
   topics?: TopicCluster[]
   extractingTopics?: boolean
-}
 
 interface ScreenshotInfo {
   id: string
@@ -132,7 +128,6 @@ interface ScreenshotInfo {
   uploading?: boolean
   title?: string  // AI-generated description
   analyzing?: boolean  // Currently being analyzed by AI
-}
 
 // Geist Design System Theme
 type ThemeMode = 'light' | 'dark' | 'system'
@@ -151,7 +146,6 @@ interface ThemeTokens {
   error: string
   success: string
   warning: string
-}
 
 const themes: Record<'light' | 'dark', ThemeTokens> = {
   dark: {
@@ -184,7 +178,6 @@ const themes: Record<'light' | 'dark', ThemeTokens> = {
     success: '#0070f3',
     warning: '#f5a623'
   }
-}
 
 // SVG Icons (Lucide-style, Vercel design system)
 const Icons = {
@@ -404,25 +397,6 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 
 // Changelog data
 const CHANGELOG = [
-  {
-    version: '0.1.111',
-    date: '2026-01-28',
-    changes: [
-      { type: 'improved', text: 'Screenshot view icons - replaced text buttons with compact icon buttons in both list and tile views' },
-      { type: 'improved', text: 'Click to open - clicking screenshot thumbnail opens local file directly' },
-      { type: 'added', text: 'Cloudflare icon (☁) - orange button to navigate to Cloudflare-hosted screenshot' },
-      { type: 'added', text: 'Copy File button (📋) - copy screenshot file to clipboard for pasting in other apps' },
-    ]
-  },
-  {
-    version: '0.1.110',
-    date: '2026-01-28',
-    changes: [
-      { type: 'improved', text: 'Vercel/Geist Design System - replaced emojis with clean SVG icons throughout the app' },
-      { type: 'improved', text: 'Vercel accent color (#0070f3) now used for all primary buttons' },
-      { type: 'improved', text: 'Settings sidebar uses Lucide-style SVG icons' },
-    ]
-  },
   {
     version: '0.1.109',
     date: '2026-01-28',
@@ -6348,7 +6322,17 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           <div style={{ display: 'flex', gap: 8 }}>
                             {screenshot.cloudflareUrl && (
                               <button
-                                style={styles.actionIconButton}
+                                style={{
+                                  flex: 1,
+                                  background: '#1a1a1a',
+                                  border: '1px solid #333',
+                                  color: '#fff',
+                                  padding: '6px 12px',
+                                  borderRadius: 4,
+                                  cursor: 'pointer',
+                                  fontSize: 12,
+                                  transition: 'background 0.2s'
+                                }}
                                 onClick={async (e) => {
                                   e.stopPropagation()
                                   try {
@@ -6358,55 +6342,77 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                     addLog(`Failed to copy URL: ${err}`)
                                   }
                                 }}
+                                onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
+                                onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
                                 title="Copy URL (C)"
                               >
-                                🔗
-                              </button>
-                            )}
-                            {screenshot.cloudflareUrl && (
-                              <button
-                                style={{...styles.actionIconButton, color: '#F6821F'}}
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  window.open(screenshot.cloudflareUrl, '_blank')
-                                }}
-                                title="Open in Cloudflare"
-                              >
-                                ☁
-                              </button>
-                            )}
-                            {(screenshot.path || screenshot.cloudflareUrl) && (
-                              <button
-                                style={{...styles.actionIconButton, color: '#4a9eff'}}
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  setEditingScreenshot(screenshot)
-                                }}
-                                title="Edit Screenshot (E)"
-                              >
-                                ✏️
+                                Copy URL
                               </button>
                             )}
                             {screenshot.path && (
                               <button
-                                style={styles.actionIconButton}
+                                style={{
+                                  flex: 1,
+                                  background: '#1a1a1a',
+                                  border: '1px solid #333',
+                                  color: '#fff',
+                                  padding: '6px 12px',
+                                  borderRadius: 4,
+                                  cursor: 'pointer',
+                                  fontSize: 12,
+                                  transition: 'background 0.2s'
+                                }}
                                 onClick={async (e) => {
                                   e.stopPropagation()
                                   try {
-                                    await invoke('copy_file_to_clipboard', { path: screenshot.path })
-                                    addLog('Screenshot file copied to clipboard!')
-                                    playSound('stop')
+                                    await invoke('open_file', { path: screenshot.path })
+                                    addLog('Screenshot opened')
                                   } catch (err) {
-                                    addLog(`Failed to copy file: ${err}`)
+                                    addLog(`Failed to open screenshot: ${err}`)
                                   }
                                 }}
-                                title="Copy File (F)"
+                                onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
+                                onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                                title="Open File (O)"
                               >
-                                📋
+                                Open
+                              </button>
+                            )}
+                            {(screenshot.path || screenshot.cloudflareUrl) && (
+                              <button
+                                style={{
+                                  flex: 1,
+                                  background: '#1a1a1a',
+                                  border: '1px solid #333',
+                                  color: '#4a9eff',
+                                  padding: '6px 12px',
+                                  borderRadius: 4,
+                                  cursor: 'pointer',
+                                  fontSize: 12,
+                                  transition: 'background 0.2s'
+                                }}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setEditingScreenshot(screenshot)
+                                }}
+                                onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
+                                onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                                title="Edit Screenshot (E)"
+                              >
+                                Edit
                               </button>
                             )}
                             <button
-                              style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
+                              style={{
+                                background: '#1a1a1a',
+                                border: '1px solid #333',
+                                color: '#ff4444',
+                                padding: '6px 12px',
+                                borderRadius: 4,
+                                cursor: 'pointer',
+                                fontSize: 12,
+                                transition: 'background 0.2s'
+                              }}
                               onClick={(e) => {
                                 e.stopPropagation()
                                 if (confirm('Delete screenshot from list? (File will remain on disk)')) {
@@ -6416,7 +6422,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                   addLog('Screenshot removed from list')
                                 }
                               }}
-                              title="Remove from list (Del)"
+                              onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
+                              onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                              title="Delete (Delete)"
                             >
                               ×
                             </button>
