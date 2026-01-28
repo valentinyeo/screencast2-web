@@ -21,7 +21,6 @@ function generateShortId(): string {
     id += chars[array[i] % 62]
   }
   return id
-}
 
 // Audio feedback for recording start/stop - soft pleasant notification sounds
 function playSound(type: 'start' | 'stop'): void {
@@ -74,7 +73,6 @@ function playSound(type: 'start' | 'stop'): void {
   } catch {
     // Ignore audio errors - feedback is non-critical
   }
-}
 
 type RecordingState = 'idle' | 'recording' | 'paused'
 type View = 'main' | 'settings' | 'videos' | 'screenshots'
@@ -86,13 +84,11 @@ interface Keyframe {
   timestamp: number  // seconds
   imageData: string  // base64 JPEG
   transcriptText?: string  // transcript snippet for this timeframe
-}
 
 interface TranscriptSegment {
   start: number  // seconds
   end: number    // seconds
   text: string
-}
 
 interface TopicCluster {
   title: string
@@ -101,7 +97,6 @@ interface TopicCluster {
   endTime: number    // seconds
   keyframes?: Keyframe[]  // Keyframes in this topic's time range
   transcriptText?: string  // Combined transcript for this topic
-}
 
 interface VideoInfo {
   id: string
@@ -122,7 +117,6 @@ interface VideoInfo {
   extractingKeyframes?: boolean
   topics?: TopicCluster[]
   extractingTopics?: boolean
-}
 
 interface ScreenshotInfo {
   id: string
@@ -134,7 +128,6 @@ interface ScreenshotInfo {
   uploading?: boolean
   title?: string  // AI-generated description
   analyzing?: boolean  // Currently being analyzed by AI
-}
 
 // Geist Design System Theme
 type ThemeMode = 'light' | 'dark' | 'system'
@@ -153,7 +146,6 @@ interface ThemeTokens {
   error: string
   success: string
   warning: string
-}
 
 const themes: Record<'light' | 'dark', ThemeTokens> = {
   dark: {
@@ -186,7 +178,6 @@ const themes: Record<'light' | 'dark', ThemeTokens> = {
     success: '#0070f3',
     warning: '#f5a623'
   }
-}
 
 // SVG Icons (Lucide-style, Vercel design system)
 const Icons = {
@@ -342,7 +333,6 @@ const Icons = {
       <line x1="21" y1="21" x2="16.65" y2="16.65" />
     </svg>
   ),
-}
   // Camera (for screenshots)
   Camera: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -370,6 +360,8 @@ const Icons = {
       <path d="M19 9h-2M7 9H5M19 15h-2M7 15H5M11 6V3M13 6V3M12 20v2" />
     </svg>
   ),
+
+}
 
 // Inject Geist font CSS
 const geistFontCSS = `
@@ -409,6 +401,8 @@ const CHANGELOG = [
     version: '0.1.109',
     date: '2026-01-28',
     changes: [
+      { type: 'improved', text: 'Instant screenshots - native Windows DirectX capture instead of FFmpeg (100-300ms faster)' },
+      { type: 'improved', text: 'Immediate audio feedback - sound plays instantly when hotkey pressed' },
       { type: 'fixed', text: 'AI screenshot naming - Screenshot+Edit and Screenshot+Copy hotkeys now trigger AI analysis' },
     ]
   },
@@ -6091,21 +6085,16 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             🔗
                           </button>
                         )}
-                        {screenshot.path && (
+                        {screenshot.cloudflareUrl && (
                           <button
-                            style={styles.actionIconButton}
-                            onClick={async (e) => {
+                            style={{...styles.actionIconButton, color: '#F6821F'}}
+                            onClick={(e) => {
                               e.stopPropagation()
-                              try {
-                                await invoke('open_file', { path: screenshot.path })
-                                addLog('Screenshot opened')
-                              } catch (err) {
-                                addLog(`Failed to open screenshot: ${err}`)
-                              }
+                              window.open(screenshot.cloudflareUrl, '_blank')
                             }}
-                            title="Open File"
+                            title="Open in Cloudflare"
                           >
-                            📂
+                            ☁
                           </button>
                         )}
                         {(screenshot.path || screenshot.cloudflareUrl) && (
@@ -6118,6 +6107,24 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             title="Edit Screenshot (E)"
                           >
                             ✏️
+                          </button>
+                        )}
+                        {screenshot.path && (
+                          <button
+                            style={styles.actionIconButton}
+                            onClick={async (e) => {
+                              e.stopPropagation()
+                              try {
+                                await invoke('copy_file_to_clipboard', { path: screenshot.path })
+                                addLog('Screenshot file copied to clipboard!')
+                                playSound('stop')
+                              } catch (err) {
+                                addLog(\`Failed to copy file: \${err}\`)
+                              }
+                            }}
+                            title="Copy File (F)"
+                          >
+                            📋
                           </button>
                         )}
                         <button
@@ -6180,14 +6187,24 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           e.currentTarget.style.borderColor = '#222'
                           e.currentTarget.style.transform = 'translateY(0)'
                         }}
-                        onClick={() => {
-                          if (screenshot.cloudflareUrl) {
-                            window.open(screenshot.cloudflareUrl, '_blank')
+                        onClick={async () => {
+                          if (screenshot.path) {
+                            try {
+                              await invoke('open_file', { path: screenshot.path })
+                              addLog('Screenshot opened')
+                            } catch (err) {
+                              addLog(\`Failed to open screenshot: \${err}\`)
+                            }
                           }
                         }}
                         onKeyDown={async (e) => {
-                          if (e.key === 'Enter' && screenshot.cloudflareUrl) {
-                            window.open(screenshot.cloudflareUrl, '_blank')
+                          if (e.key === 'Enter' && screenshot.path) {
+                            try {
+                              await invoke('open_file', { path: screenshot.path })
+                              addLog('Screenshot opened')
+                            } catch (err) {
+                              addLog(\`Failed to open screenshot: \${err}\`)
+                            }
                           } else if ((e.key === 'c' || e.key === 'C') && screenshot.cloudflareUrl) {
                             e.preventDefault()
                             try {
@@ -6597,7 +6614,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       )}
     </div>
   )
-}
 
 // Helper to create theme-aware styles
 const createThemedStyles = (theme: ThemeTokens): { [key: string]: React.CSSProperties } => ({
