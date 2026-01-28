@@ -223,6 +223,25 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.110',
+    date: '2026-01-28',
+    changes: [
+      { type: 'improved', text: 'Screenshot view icons - replaced text buttons with compact icon buttons in both list and tile views' },
+      { type: 'improved', text: 'Click to open - clicking screenshot thumbnail opens local file directly' },
+      { type: 'added', text: 'Cloudflare icon (☁) - orange button to navigate to Cloudflare-hosted screenshot' },
+      { type: 'added', text: 'Copy File button (📋) - copy screenshot file to clipboard for pasting in other apps' },
+    ]
+  },
+  {
+    version: '0.1.109',
+    date: '2026-01-28',
+    changes: [
+      { type: 'improved', text: 'Instant screenshots - native Windows DirectX capture instead of FFmpeg (100-300ms faster)' },
+      { type: 'improved', text: 'Immediate audio feedback - sound plays instantly when hotkey pressed' },
+      { type: 'fixed', text: 'AI screenshot naming - Screenshot+Edit and Screenshot+Copy hotkeys now trigger AI analysis' },
+    ]
+  },
+  {
     version: '0.1.108',
     date: '2026-01-27',
     changes: [
@@ -1813,6 +1832,7 @@ export default function App() {
   useEffect(() => {
     const unlisten = listen('quick-screenshot', async () => {
       try {
+        // Play sound IMMEDIATELY for instant feedback (before capture)
         playSound('start')
         addLog('Screenshot hotkey triggered')
 
@@ -1914,6 +1934,8 @@ export default function App() {
   useEffect(() => {
     const unlisten = listen('screenshot-and-edit', async () => {
       try {
+        // Play sound IMMEDIATELY for instant feedback (before capture)
+        playSound('start')
         addLog('Screenshot+Edit hotkey triggered')
 
         // Capture screenshot using native Windows API (instant, no FFmpeg startup delay)
@@ -1922,7 +1944,6 @@ export default function App() {
         })
 
         addLog(`Screenshot captured: ${screenshotPath}`)
-        playSound('start')
 
         // Generate short ID for screenshot
         const screenshotId = generateShortId()
@@ -1984,6 +2005,8 @@ export default function App() {
   useEffect(() => {
     const unlisten = listen('screenshot-and-copy-file', async () => {
       try {
+        // Play sound IMMEDIATELY for instant feedback (before capture)
+        playSound('start')
         addLog('Screenshot+Copy hotkey triggered')
 
         // Capture screenshot using native Windows API (instant, no FFmpeg startup delay)
@@ -1992,7 +2015,6 @@ export default function App() {
         })
 
         addLog(`Screenshot captured: ${screenshotPath}`)
-        playSound('start')
 
         // Generate short ID for screenshot
         const screenshotId = generateShortId()
