@@ -21,6 +21,7 @@ function generateShortId(): string {
     id += chars[array[i] % 62]
   }
   return id
+}
 
 // Audio feedback for recording start/stop - soft pleasant notification sounds
 function playSound(type: 'start' | 'stop'): void {
@@ -73,6 +74,7 @@ function playSound(type: 'start' | 'stop'): void {
   } catch {
     // Ignore audio errors - feedback is non-critical
   }
+}
 
 type RecordingState = 'idle' | 'recording' | 'paused'
 type View = 'main' | 'settings' | 'videos' | 'screenshots'
@@ -84,11 +86,13 @@ interface Keyframe {
   timestamp: number  // seconds
   imageData: string  // base64 JPEG
   transcriptText?: string  // transcript snippet for this timeframe
+}
 
 interface TranscriptSegment {
   start: number  // seconds
   end: number    // seconds
   text: string
+}
 
 interface TopicCluster {
   title: string
@@ -97,6 +101,7 @@ interface TopicCluster {
   endTime: number    // seconds
   keyframes?: Keyframe[]  // Keyframes in this topic's time range
   transcriptText?: string  // Combined transcript for this topic
+}
 
 interface VideoInfo {
   id: string
@@ -117,6 +122,7 @@ interface VideoInfo {
   extractingKeyframes?: boolean
   topics?: TopicCluster[]
   extractingTopics?: boolean
+}
 
 interface ScreenshotInfo {
   id: string
@@ -128,6 +134,7 @@ interface ScreenshotInfo {
   uploading?: boolean
   title?: string  // AI-generated description
   analyzing?: boolean  // Currently being analyzed by AI
+}
 
 // Geist Design System Theme
 type ThemeMode = 'light' | 'dark' | 'system'
@@ -146,6 +153,7 @@ interface ThemeTokens {
   error: string
   success: string
   warning: string
+}
 
 const themes: Record<'light' | 'dark', ThemeTokens> = {
   dark: {
@@ -178,189 +186,6 @@ const themes: Record<'light' | 'dark', ThemeTokens> = {
     success: '#0070f3',
     warning: '#f5a623'
   }
-
-// SVG Icons (Lucide-style, Vercel design system)
-const Icons = {
-  // Import/Download arrow
-  Download: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-      <polyline points="7 10 12 15 17 10" />
-      <line x1="12" y1="15" x2="12" y2="3" />
-    </svg>
-  ),
-  // Upload arrow
-  Upload: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-      <polyline points="17 8 12 3 7 8" />
-      <line x1="12" y1="3" x2="12" y2="15" />
-    </svg>
-  ),
-  // Settings gear
-  Settings: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-    </svg>
-  ),
-  // Microphone
-  Mic: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
-      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-      <line x1="12" y1="19" x2="12" y2="23" />
-      <line x1="8" y1="23" x2="16" y2="23" />
-    </svg>
-  ),
-  // Microphone off
-  MicOff: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="1" y1="1" x2="23" y2="23" />
-      <path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6" />
-      <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23" />
-      <line x1="12" y1="19" x2="12" y2="23" />
-      <line x1="8" y1="23" x2="16" y2="23" />
-    </svg>
-  ),
-  // Trash/Clean
-  Trash: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="3 6 5 6 21 6" />
-      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-    </svg>
-  ),
-  // Play
-  Play: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <polygon points="5 3 19 12 5 21 5 3" />
-    </svg>
-  ),
-  // Cloud
-  Cloud: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" />
-    </svg>
-  ),
-  // Copy/Clipboard
-  Copy: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-    </svg>
-  ),
-  // File text
-  FileText: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-      <polyline points="14 2 14 8 20 8" />
-      <line x1="16" y1="13" x2="8" y2="13" />
-      <line x1="16" y1="17" x2="8" y2="17" />
-      <polyline points="10 9 9 9 8 9" />
-    </svg>
-  ),
-  // Video/Film
-  Video: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18" />
-      <line x1="7" y1="2" x2="7" y2="22" />
-      <line x1="17" y1="2" x2="17" y2="22" />
-      <line x1="2" y1="12" x2="22" y2="12" />
-      <line x1="2" y1="7" x2="7" y2="7" />
-      <line x1="2" y1="17" x2="7" y2="17" />
-      <line x1="17" y1="17" x2="22" y2="17" />
-      <line x1="17" y1="7" x2="22" y2="7" />
-    </svg>
-  ),
-  // Grid view
-  Grid: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="3" width="7" height="7" />
-      <rect x="14" y="3" width="7" height="7" />
-      <rect x="14" y="14" width="7" height="7" />
-      <rect x="3" y="14" width="7" height="7" />
-    </svg>
-  ),
-  // List view
-  List: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="8" y1="6" x2="21" y2="6" />
-      <line x1="8" y1="12" x2="21" y2="12" />
-      <line x1="8" y1="18" x2="21" y2="18" />
-      <line x1="3" y1="6" x2="3.01" y2="6" />
-      <line x1="3" y1="12" x2="3.01" y2="12" />
-      <line x1="3" y1="18" x2="3.01" y2="18" />
-    </svg>
-  ),
-  // Loader/Spinner
-  Loader: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'spin 1s linear infinite' }}>
-      <line x1="12" y1="2" x2="12" y2="6" />
-      <line x1="12" y1="18" x2="12" y2="22" />
-      <line x1="4.93" y1="4.93" x2="7.76" y2="7.76" />
-      <line x1="16.24" y1="16.24" x2="19.07" y2="19.07" />
-      <line x1="2" y1="12" x2="6" y2="12" />
-      <line x1="18" y1="12" x2="22" y2="12" />
-      <line x1="4.93" y1="19.07" x2="7.76" y2="16.24" />
-      <line x1="16.24" y1="7.76" x2="19.07" y2="4.93" />
-    </svg>
-  ),
-  // Circle (for record button)
-  Circle: ({ size = 16, color = 'currentColor', fill = 'none' }: { size?: number; color?: string; fill?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke={color} strokeWidth="2">
-      <circle cx="12" cy="12" r="10" />
-    </svg>
-  ),
-  // X/Close
-  X: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="18" y1="6" x2="6" y2="18" />
-      <line x1="6" y1="6" x2="18" y2="18" />
-    </svg>
-  ),
-  // External link
-  ExternalLink: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-      <polyline points="15 3 21 3 21 9" />
-      <line x1="10" y1="14" x2="21" y2="3" />
-    </svg>
-  ),
-  // Search/Analyze
-  Search: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="11" cy="11" r="8" />
-      <line x1="21" y1="21" x2="16.65" y2="16.65" />
-    </svg>
-  ),
-  // Camera (for screenshots)
-  Camera: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-      <circle cx="12" cy="13" r="4" />
-    </svg>
-  ),
-  // Keyboard
-  Keyboard: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="2" y="4" width="20" height="16" rx="2" ry="2" />
-      <path d="M6 8h.001M10 8h.001M14 8h.001M18 8h.001M8 12h.001M12 12h.001M16 12h.001M7 16h10" />
-    </svg>
-  ),
-  // Sparkles (for what's new)
-  Sparkles: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 3L14.5 8.5L21 9.27L16.5 13.97L17.72 21L12 17.77L6.28 21L7.5 13.97L3 9.27L9.5 8.5L12 3Z" />
-    </svg>
-  ),
-  // Bug (for debug)
-  Bug: ({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="8" y="6" width="8" height="14" rx="4" />
-      <path d="M19 9h-2M7 9H5M19 15h-2M7 15H5M11 6V3M13 6V3M12 20v2" />
-    </svg>
-  ),
-
 }
 
 // Inject Geist font CSS
@@ -397,15 +222,6 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 
 // Changelog data
 const CHANGELOG = [
-  {
-    version: '0.1.109',
-    date: '2026-01-28',
-    changes: [
-      { type: 'improved', text: 'Instant screenshots - native Windows DirectX capture instead of FFmpeg (100-300ms faster)' },
-      { type: 'improved', text: 'Immediate audio feedback - sound plays instantly when hotkey pressed' },
-      { type: 'fixed', text: 'AI screenshot naming - Screenshot+Edit and Screenshot+Copy hotkeys now trigger AI analysis' },
-    ]
-  },
   {
     version: '0.1.108',
     date: '2026-01-27',
@@ -1997,7 +1813,6 @@ export default function App() {
   useEffect(() => {
     const unlisten = listen('quick-screenshot', async () => {
       try {
-        // Play sound IMMEDIATELY for instant feedback (before capture)
         playSound('start')
         addLog('Screenshot hotkey triggered')
 
@@ -2007,6 +1822,7 @@ export default function App() {
         })
 
         addLog(`Screenshot captured: ${screenshotPath}`)
+        
 
         // Generate short ID for screenshot
         const screenshotId = generateShortId()
@@ -2098,16 +1914,15 @@ export default function App() {
   useEffect(() => {
     const unlisten = listen('screenshot-and-edit', async () => {
       try {
-        // Play sound IMMEDIATELY for instant feedback (before capture)
-        playSound('start')
         addLog('Screenshot+Edit hotkey triggered')
 
-        // Capture screenshot using native Windows API (instant)
+        // Capture screenshot using native Windows API (instant, no FFmpeg startup delay)
         const screenshotPath = await invoke<string>('capture_screenshot', {
           outputDir: saveLocation
         })
 
         addLog(`Screenshot captured: ${screenshotPath}`)
+        playSound('start')
 
         // Generate short ID for screenshot
         const screenshotId = generateShortId()
@@ -2149,24 +1964,14 @@ export default function App() {
               const screenshotUrl = `https://screencast2.com/${screenshotId}.png`
               addLog(`Screenshot uploaded: ${screenshotUrl}`)
               // Update screenshot with cloudflare URL
-              const updatedInfo = { ...screenshotInfo, cloudflareUrl: screenshotUrl }
               setScreenshots(prev => prev.map(s =>
                 s.id === screenshotId ? { ...s, cloudflareUrl: screenshotUrl } : s
               ))
               localStorage.setItem('sc2-screenshots', JSON.stringify(
                 screenshots.map(s => s.id === screenshotId ? { ...s, cloudflareUrl: screenshotUrl } : s)
               ))
-              // Analyze screenshot with AI (after upload completes)
-              setTimeout(() => {
-                analyzeScreenshot(updatedInfo)
-              }, 500)
             }
           }).catch(e => addLog(`Background upload failed: ${e}`))
-        } else {
-          // Analyze screenshot with AI even without upload (uses local file)
-          setTimeout(() => {
-            analyzeScreenshot(screenshotInfo)
-          }, 500)
         }
       } catch (e) {
         addLog(`Screenshot+Edit failed: ${e}`)
@@ -2179,16 +1984,15 @@ export default function App() {
   useEffect(() => {
     const unlisten = listen('screenshot-and-copy-file', async () => {
       try {
-        // Play sound IMMEDIATELY for instant feedback (before capture)
-        playSound('start')
         addLog('Screenshot+Copy hotkey triggered')
 
-        // Capture screenshot using native Windows API (instant)
+        // Capture screenshot using native Windows API (instant, no FFmpeg startup delay)
         const screenshotPath = await invoke<string>('capture_screenshot', {
           outputDir: saveLocation
         })
 
         addLog(`Screenshot captured: ${screenshotPath}`)
+        playSound('start')
 
         // Generate short ID for screenshot
         const screenshotId = generateShortId()
@@ -2231,21 +2035,11 @@ export default function App() {
             if (uploadResponse.ok) {
               const screenshotUrl = `https://screencast2.com/${screenshotId}.png`
               addLog(`Screenshot uploaded: ${screenshotUrl}`)
-              const updatedInfo = { ...screenshotInfo, cloudflareUrl: screenshotUrl }
               setScreenshots(prev => prev.map(s =>
                 s.id === screenshotId ? { ...s, cloudflareUrl: screenshotUrl } : s
               ))
-              // Analyze screenshot with AI (after upload completes)
-              setTimeout(() => {
-                analyzeScreenshot(updatedInfo)
-              }, 500)
             }
           }).catch(e => addLog(`Background upload failed: ${e}`))
-        } else {
-          // Analyze screenshot with AI even without upload (uses local file)
-          setTimeout(() => {
-            analyzeScreenshot(screenshotInfo)
-          }, 500)
         }
       } catch (e) {
         addLog(`Screenshot+Copy failed: ${e}`)
@@ -4525,7 +4319,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           bottom: 0,
           left: 0,
           right: 0,
-          background: 'linear-gradient(to right, #0a1628, #0070f3)',
+          background: 'linear-gradient(to right, #1e3a5f, #2563eb)',
           padding: '12px 20px',
           display: 'flex',
           alignItems: 'center',
@@ -4533,7 +4327,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           zIndex: 9999,
           boxShadow: '0 -2px 10px rgba(0,0,0,0.3)',
         }}>
-          <div style={{ color: '#fff', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}><Icons.Download size={14} /> {importProgress || 'Importing...'}</div>
+          <div style={{ color: '#fff', fontSize: 13 }}>📥 {importProgress || 'Importing...'}</div>
         </div>
       )}
       </>
@@ -4558,23 +4352,20 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               )}
               <button
                 style={{
-                  background: importing ? '#333' : '#0070f3',
-                  border: '1px solid #0070f3',
+                  background: importing ? '#333' : '#2563eb',
+                  border: '1px solid #3b82f6',
                   color: '#fff',
                   padding: '8px 16px',
                   borderRadius: 6,
                   cursor: importing ? 'not-allowed' : 'pointer',
                   fontSize: 13,
-                  opacity: importing ? 0.6 : 1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6
+                  opacity: importing ? 0.6 : 1
                 }}
                 onClick={importVideos}
                 disabled={importing}
                 title="Import and compress existing video files"
               >
-                {importing ? <><Icons.Loader size={14} /> Importing...</> : <><Icons.Download size={14} /> Import</>}
+                {importing ? '⏳ Importing...' : '📥 Import Videos'}
               </button>
               <button
                 style={{
@@ -4703,7 +4494,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     <button
                       style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
                       onClick={(e) => { e.stopPropagation(); deleteVideo(video, false); }}
-                      title="Remove from list (Del)"
+                      title="Remove from list"
                     >
                       ×
                     </button>
@@ -4731,7 +4522,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
 
           {screenshots.length === 0 ? (
             <div style={styles.emptyState}>
-              <div style={styles.emptyIcon}><Icons.Camera size={20} /></div>
+              <div style={styles.emptyIcon}>📸</div>
               <div style={styles.emptyText}>No screenshots yet</div>
               <div style={styles.emptyHint}>Press Ctrl+Alt+S to capture screenshot</div>
             </div>
@@ -4858,7 +4649,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         loading="lazy"
                       />
                     ) : (
-                      <span style={{ color: '#666', fontSize: 48 }}><Icons.Camera size={20} /></span>
+                      <span style={{ color: '#666', fontSize: 48 }}>📸</span>
                     )}
                     {screenshot.cloudflareUrl && (
                       <div style={{
@@ -5333,7 +5124,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       <div style={styles.settingTitle}>Ctrl + Alt + S</div>
                       <div style={styles.settingDesc}>Take screenshot → Upload → Copy URL to clipboard</div>
                     </div>
-                    <span style={{ color: '#4a9eff', fontSize: 20 }}><Icons.Camera size={20} /></span>
+                    <span style={{ color: '#4a9eff', fontSize: 20 }}>📸</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
@@ -5563,7 +5354,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             <>
               {/* Microphone selector */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginRight: 8 }}>
-                <Icons.Mic size={16} color="#888" />
+                <span style={{ fontSize: 16 }}>🎤</span>
                 <select
                   value={selectedMic}
                   onChange={(e) => {
@@ -5584,7 +5375,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   title="Select microphone for recording"
                 >
                   <option value="default">Default Mic</option>
-                  <option value="none">No Audio</option>
+                  <option value="none">🔇 No Audio</option>
                   {microphones.filter(m => m.deviceId !== 'default').map(mic => (
                     <option key={mic.deviceId} value={mic.deviceId}>
                       {mic.label || `Microphone ${mic.deviceId.slice(0, 8)}`}
@@ -5594,9 +5385,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               </div>
               <button
                 onClick={ffmpegAvailable ? startQuickRecord : start}
-                style={{...styles.recordButtonSmall, display: 'inline-flex', alignItems: 'center', gap: 6}}
+                style={styles.recordButtonSmall}
               >
-                <Icons.Circle size={10} color="#fff" fill="#fff" /> Record
+                ● Record
               </button>
               {ffmpegAvailable && (
                 <button onClick={start} style={styles.secondaryButton}>
@@ -5619,33 +5410,30 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   ...styles.settingsButtonSmall,
                   fontSize: 11,
                   padding: '4px 8px',
-                  background: importing ? '#333' : '#0070f3',
-                  border: '1px solid #0070f3',
+                  background: importing ? '#333' : '#2563eb',
+                  border: '1px solid #3b82f6',
                   opacity: importing ? 0.6 : 1,
-                  cursor: importing ? 'not-allowed' : 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4
+                  cursor: importing ? 'not-allowed' : 'pointer'
                 }}
                 onClick={importVideos}
                 disabled={importing}
                 title="Import and compress existing video files"
               >
-                {importing ? <><Icons.Loader size={12} /> Importing</> : <><Icons.Download size={12} /> Import</>}
+                {importing ? '⏳ Importing...' : '📥 Import'}
               </button>
             </>
           )}
           {(videos.some(v => v.cloudflareUrl && v.path) || screenshots.some(s => s.cloudflareUrl && s.path)) && (
             <button
-              style={{...styles.settingsButtonSmall, fontSize: 11, padding: '4px 8px', display: 'inline-flex', alignItems: 'center', gap: 4}}
+              style={{...styles.settingsButtonSmall, fontSize: 11, padding: '4px 8px'}}
               onClick={cleanupUploadedFiles}
               title="Delete local files that have been uploaded to Cloudflare (videos + screenshots)"
             >
-              <Icons.Trash size={12} /> Clean Up
+              🧹 Clean Up
             </button>
           )}
-          <button style={{...styles.settingsButtonSmall, display: 'inline-flex', alignItems: 'center', justifyContent: 'center'}} onClick={() => setView('settings')}>
-            <Icons.Settings size={14} />
+          <button style={styles.settingsButtonSmall} onClick={() => setView('settings')}>
+            ⚙️
           </button>
         </div>
       </div>
@@ -5673,11 +5461,11 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           </button>
         </div>
         <button
-          style={{...styles.viewToggleButton, display: 'inline-flex', alignItems: 'center', justifyContent: 'center'}}
+          style={styles.viewToggleButton}
           onClick={toggleViewMode}
           title={viewMode === 'tile' ? 'Switch to list view' : 'Switch to tile view'}
         >
-          {viewMode === 'tile' ? <Icons.List size={14} /> : <Icons.Grid size={14} />}
+          {viewMode === 'tile' ? '☰' : '⊞'}
         </button>
       </div>
 
@@ -5778,7 +5566,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         <button
                           style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
                           onClick={(e) => { e.stopPropagation(); deleteVideo(video, false); }}
-                          title="Remove from list (Del)"
+                          title="Remove from list"
                         >
                           ×
                         </button>
@@ -6052,7 +5840,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             loading="lazy"
                           />
                         ) : (
-                          <span style={{ color: '#666', fontSize: 16 }}><Icons.Camera size={20} /></span>
+                          <span style={{ color: '#666', fontSize: 16 }}>📸</span>
                         )}
                       </div>
                       <div style={styles.videoInfoMain}>
@@ -6119,7 +5907,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                 addLog('Screenshot file copied to clipboard!')
                                 playSound('stop')
                               } catch (err) {
-                                addLog(\`Failed to copy file: \${err}\`)
+                                addLog(`Failed to copy file: ${err}`)
                               }
                             }}
                             title="Copy File (F)"
@@ -6193,7 +5981,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                               await invoke('open_file', { path: screenshot.path })
                               addLog('Screenshot opened')
                             } catch (err) {
-                              addLog(\`Failed to open screenshot: \${err}\`)
+                              addLog(`Failed to open screenshot: ${err}`)
                             }
                           }
                         }}
@@ -6203,7 +5991,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                               await invoke('open_file', { path: screenshot.path })
                               addLog('Screenshot opened')
                             } catch (err) {
-                              addLog(\`Failed to open screenshot: \${err}\`)
+                              addLog(`Failed to open screenshot: ${err}`)
                             }
                           } else if ((e.key === 'c' || e.key === 'C') && screenshot.cloudflareUrl) {
                             e.preventDefault()
@@ -6277,7 +6065,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                               loading="lazy"
                             />
                           ) : (
-                            <span style={{ color: '#666', fontSize: 48 }}><Icons.Camera size={20} /></span>
+                            <span style={{ color: '#666', fontSize: 48 }}>📸</span>
                           )}
                           {screenshot.cloudflareUrl && (
                             <div style={{
@@ -6322,17 +6110,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           <div style={{ display: 'flex', gap: 8 }}>
                             {screenshot.cloudflareUrl && (
                               <button
-                                style={{
-                                  flex: 1,
-                                  background: '#1a1a1a',
-                                  border: '1px solid #333',
-                                  color: '#fff',
-                                  padding: '6px 12px',
-                                  borderRadius: 4,
-                                  cursor: 'pointer',
-                                  fontSize: 12,
-                                  transition: 'background 0.2s'
-                                }}
+                                style={styles.actionIconButton}
                                 onClick={async (e) => {
                                   e.stopPropagation()
                                   try {
@@ -6342,77 +6120,55 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                     addLog(`Failed to copy URL: ${err}`)
                                   }
                                 }}
-                                onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
-                                onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
                                 title="Copy URL (C)"
                               >
-                                Copy URL
+                                🔗
                               </button>
                             )}
-                            {screenshot.path && (
+                            {screenshot.cloudflareUrl && (
                               <button
-                                style={{
-                                  flex: 1,
-                                  background: '#1a1a1a',
-                                  border: '1px solid #333',
-                                  color: '#fff',
-                                  padding: '6px 12px',
-                                  borderRadius: 4,
-                                  cursor: 'pointer',
-                                  fontSize: 12,
-                                  transition: 'background 0.2s'
-                                }}
-                                onClick={async (e) => {
+                                style={{...styles.actionIconButton, color: '#F6821F'}}
+                                onClick={(e) => {
                                   e.stopPropagation()
-                                  try {
-                                    await invoke('open_file', { path: screenshot.path })
-                                    addLog('Screenshot opened')
-                                  } catch (err) {
-                                    addLog(`Failed to open screenshot: ${err}`)
-                                  }
+                                  window.open(screenshot.cloudflareUrl, '_blank')
                                 }}
-                                onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
-                                onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
-                                title="Open File (O)"
+                                title="Open in Cloudflare"
                               >
-                                Open
+                                ☁
                               </button>
                             )}
                             {(screenshot.path || screenshot.cloudflareUrl) && (
                               <button
-                                style={{
-                                  flex: 1,
-                                  background: '#1a1a1a',
-                                  border: '1px solid #333',
-                                  color: '#4a9eff',
-                                  padding: '6px 12px',
-                                  borderRadius: 4,
-                                  cursor: 'pointer',
-                                  fontSize: 12,
-                                  transition: 'background 0.2s'
-                                }}
+                                style={{...styles.actionIconButton, color: '#4a9eff'}}
                                 onClick={(e) => {
                                   e.stopPropagation()
                                   setEditingScreenshot(screenshot)
                                 }}
-                                onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
-                                onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
                                 title="Edit Screenshot (E)"
                               >
-                                Edit
+                                ✏️
+                              </button>
+                            )}
+                            {screenshot.path && (
+                              <button
+                                style={styles.actionIconButton}
+                                onClick={async (e) => {
+                                  e.stopPropagation()
+                                  try {
+                                    await invoke('copy_file_to_clipboard', { path: screenshot.path })
+                                    addLog('Screenshot file copied to clipboard!')
+                                    playSound('stop')
+                                  } catch (err) {
+                                    addLog(`Failed to copy file: ${err}`)
+                                  }
+                                }}
+                                title="Copy File (F)"
+                              >
+                                📋
                               </button>
                             )}
                             <button
-                              style={{
-                                background: '#1a1a1a',
-                                border: '1px solid #333',
-                                color: '#ff4444',
-                                padding: '6px 12px',
-                                borderRadius: 4,
-                                cursor: 'pointer',
-                                fontSize: 12,
-                                transition: 'background 0.2s'
-                              }}
+                              style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
                               onClick={(e) => {
                                 e.stopPropagation()
                                 if (confirm('Delete screenshot from list? (File will remain on disk)')) {
@@ -6422,9 +6178,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                   addLog('Screenshot removed from list')
                                 }
                               }}
-                              onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
-                              onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
-                              title="Delete (Delete)"
+                              title="Remove from list (Del)"
                             >
                               ×
                             </button>
@@ -6449,7 +6203,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           bottom: 0,
           left: 0,
           right: 0,
-          background: 'linear-gradient(to right, #0a1628, #0070f3)',
+          background: 'linear-gradient(to right, #1e3a5f, #2563eb)',
           padding: '12px 20px',
           display: 'flex',
           alignItems: 'center',
@@ -6614,6 +6368,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       )}
     </div>
   )
+}
 
 // Helper to create theme-aware styles
 const createThemedStyles = (theme: ThemeTokens): { [key: string]: React.CSSProperties } => ({
