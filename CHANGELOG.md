@@ -2,6 +2,26 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.111] - 2026-01-28
+
+### Improved
+- **Screenshot view icons** - Replaced text buttons with compact icon buttons in both list and tile views for a cleaner look
+- **Click to open** - Clicking a screenshot thumbnail now opens the local file directly (previously opened Cloudflare URL)
+- **Cloudflare icon** - New orange cloud button (☁) to navigate to the Cloudflare-hosted screenshot
+- **Copy File button** - New clipboard button (📋) to copy the screenshot file to clipboard (supports pasting in other apps)
+
+### Changed
+- Removed redundant "Open" button since clicking the image serves that purpose
+- Screenshot action buttons now use consistent icon styling across both views
+
+## [0.1.110] - 2026-01-28
+
+### Improved
+- **Vercel/Geist Design System** - Replaced all emoji icons with clean SVG icons (Lucide-style) throughout the app
+- **Vercel accent color** - Primary buttons now use Vercel's signature blue (#0070f3) instead of Tailwind blue
+- **Settings sidebar** - Icons for General, Shortcuts, What's New, and Debug tabs now use clean SVG icons
+- **Consistent icon system** - All action buttons (copy, play, settings, import, etc.) now use the same icon library
+
 ## [0.1.109] - 2026-01-28
 
 ### Improved
