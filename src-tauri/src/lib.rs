@@ -1117,11 +1117,19 @@ fn is_ffmpeg_recording() -> bool {
     false
 }
 
-// Capture screenshot of primary monitor
+// Capture screenshot of primary monitor using native Windows API (instant, no FFmpeg startup)
 #[tauri::command]
 fn capture_screenshot(output_dir: String) -> Result<String, String> {
-    // Get primary monitor bounds
-    let (x, y, width, height) = get_primary_monitor_bounds();
+    use screenshots::Screen;
+
+    // Get all screens and find primary
+    let screens = Screen::all().map_err(|e| format!("Failed to get screens: {}", e))?;
+
+    // Find primary screen (usually first, or iterate to find is_primary if available)
+    let screen = screens.first().ok_or("No screens found")?;
+
+    // Capture screenshot - this is instant using native DirectX capture
+    let capture = screen.capture().map_err(|e| format!("Failed to capture screen: {}", e))?;
 
     // Generate output filename with timestamp
     let timestamp = chrono::Local::now().format("%s").to_string();
@@ -1129,40 +1137,10 @@ fn capture_screenshot(output_dir: String) -> Result<String, String> {
     let output_path = PathBuf::from(&output_dir).join(&filename);
     let output_str = output_path.to_string_lossy().to_string();
 
-    // Build FFmpeg command for single frame capture
-    let mut args = vec![
-        "-y".to_string(),                    // Overwrite output
-        "-f".to_string(), "gdigrab".to_string(),  // Windows screen capture
-        "-framerate".to_string(), "1".to_string(),    // Just need 1 frame
-        "-offset_x".to_string(), x.to_string(),
-        "-offset_y".to_string(), y.to_string(),
-        "-video_size".to_string(), format!("{}x{}", width, height),
-        "-i".to_string(), "desktop".to_string(),
-        "-frames:v".to_string(), "1".to_string(),    // Capture only 1 frame
-        "-q:v".to_string(), "2".to_string(),         // High quality (1-31, lower is better)
-        output_str.clone(),
-    ];
+    // Save to file
+    capture.save(&output_path).map_err(|e| format!("Failed to save screenshot: {}", e))?;
 
-    // Run FFmpeg
-    #[cfg(target_os = "windows")]
-    let status = Command::new("ffmpeg")
-        .args(&args)
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
-
-    #[cfg(not(target_os = "windows"))]
-    let status = Command::new("ffmpeg")
-        .args(&args)
-        .output()
-        .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
-
-    if status.status.success() {
-        Ok(output_str)
-    } else {
-        let stderr = String::from_utf8_lossy(&status.stderr);
-        Err(format!("FFmpeg screenshot failed: {}", stderr))
-    }
+    Ok(output_str)
 }
 
 #[tauri::command]

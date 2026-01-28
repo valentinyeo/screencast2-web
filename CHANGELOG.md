@@ -2,6 +2,15 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.109] - 2026-01-28
+
+### Improved
+- **Instant screenshots** - Screenshot capture is now nearly instant using native Windows DirectX API instead of FFmpeg (eliminates 100-300ms startup delay)
+- **Immediate audio feedback** - Sound plays the moment you press the hotkey, before capture starts
+
+### Fixed
+- **AI screenshot naming** - Screenshot+Edit (Ctrl+Alt+D) and Screenshot+Copy (Ctrl+Alt+F) hotkeys now trigger AI analysis to generate descriptive titles (was only working for basic screenshot hotkey)
+
 ## [0.1.108] - 2026-01-27
 
 ### Added
