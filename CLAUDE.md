@@ -20,77 +20,18 @@ When changing encoding settings, always start with the **most aggressive** (smal
 - **Audio (AAC)**: Use 32-48kbps minimum
 - Only increase quality if users report specific issues
 
-## 📋 Shared Task List
-
-This project uses Claude Code's Task system for multi-session coordination.
-
-**Task List ID:** `5f8ab948-5214-41c0-9e69-83d6ee52992f`
-
-**Start Claude with this task list:**
-```bash
-CLAUDE_CODE_TASK_LIST_ID=5f8ab948-5214-41c0-9e69-83d6ee52992f claude
-```
-
-### Hypertask Board Sync
+## 📋 Task Management (Hypertask)
 
 **Board URL:** https://app.hypertask.ai/share/project?id=29e74e8f-8820-4f19-89e9-6ecd3d7bfd48
 
-Tasks are synced from the Hypertask board. Each task has a `NCAS-X` ID for cross-reference.
+**Project ID:** 1407
 
-**IMPORTANT: Always update ticket status on Hypertask when working:**
+**Always update ticket status on Hypertask when working:**
 1. **Starting work** → Move ticket to 🔧 Doing section
 2. **Code complete** → Move ticket to 🔍 Review section
 3. **Verified working** → Move ticket to ✅ Done section
 
 Use `hypertask_update_task` with `sectionId` to move tickets between sections.
-
-**Last Sync: 2026-01-29 21:00**
-
-| Hypertask ID | Section | Priority | Description |
-|--------------|---------|----------|-------------|
-| NCAS-18 | 🔍 Review | - | MCP server for screenshot uploads (v0.1.123) |
-| NCAS-17 | 🔍 Review | - | Edited screenshots auto-upload to Cloudflare (v0.1.124) |
-| NCAS-16 | ✅ Done | - | ESC key navigation (v0.1.120) |
-| NCAS-15 | 📋 Todo | - | Big screenshot detail view (like video page) |
-| NCAS-14 | ✅ Done | 🔴 Urgent | Active window screenshot (exclude taskbar) (v0.1.122) |
-| NCAS-13 | ✅ Done | 🔴 Urgent | Tray icon red dot when recording (v0.1.53) |
-| NCAS-12 | ✅ Done | - | Remove all confirmation toasts (v0.1.116) |
-| NCAS-11 | ✅ Done | - | Open app after recording (v0.1.114) |
-| NCAS-10 | ✅ Done | 🔴 Urgent | FFmpeg orphan cleanup (v0.1.112-113) |
-| NCAS-9 | ✅ Done | - | Ctrl+Alt+D opens editor (was typo - v0.1.106) |
-| NCAS-8 | ✅ Done | 🟡 High | Cloudflare admin link (v0.1.116) |
-| NCAS-7 | ✅ Done | - | Remove cleanup double popup (v0.1.116) |
-| NCAS-6 | ✅ Done | - | Instant screenshot capture (v0.1.117) |
-| NCAS-5 | ✅ Done | - | Ctrl+Alt+F copy file (v0.1.106) |
-| NCAS-4 | ✅ Done | - | Ctrl+Alt+D editor after screenshot (v0.1.106) |
-| NCAS-3 | ✅ Done | - | Softer confirmation sounds (v0.1.106) |
-| NCAS-2 | ✅ Done | - | Copy file button per screenshot (v0.1.110) |
-| NCAS-1 | ✅ Done | 🔴 Urgent | AI-powered screenshot naming - fixed call stack overflow (v0.1.122) |
-
-**Section Legend:** 📋 Todo | 🔧 Doing | 🔍 Review | ✅ Done
-
-### Hypertask Comments (HTML Format Required)
-
-When adding comments to Hypertask tickets, use **HTML formatting** (not Markdown):
-
-```html
-<p><strong>Status:</strong> Fixed in v0.1.124</p>
-<p><strong>Changes:</strong></p>
-<ul>
-  <li>First change</li>
-  <li>Second change</li>
-</ul>
-<p><strong>Testing:</strong> How to verify</p>
-```
-
-All Claude sessions on this project will share the same tasks and see real-time updates. Subagents automatically inherit the parent session's task list.
-
-**View tasks:**
-```bash
-TaskList          # See all tasks
-TaskGet <id>      # Get details on task
-TaskUpdate <id>   # Mark in_progress or completed
-```
 
 ### Task Naming Conventions
 
@@ -132,7 +73,49 @@ Use granular prefixes to make it clear where the work happens:
 - ❌ `Add cleanup button` (too vague)
 - ❌ `DESKTOP: Fix bug` (not granular enough)
 
-See `/home/valentin/.claude/CLAUDE.md` for detailed task system documentation.
+## Multi-Session Build Coordination
+
+**When multiple Claude sessions are working on this project simultaneously:**
+
+### The Problem
+Multiple sessions editing code + pushing = version conflicts and broken builds.
+
+### The Solution: One Build Coordinator
+
+1. **Worker Sessions** (most sessions):
+   - Work on assigned Hypertask tickets
+   - Move tickets to 🔧 Doing when starting
+   - Move tickets to 🔍 Review when code complete
+   - **DO NOT push to GitHub** - just stage/commit locally if needed
+   - Add detailed HTML comment to ticket explaining what was done
+
+2. **Build Coordinator Session** (one session takes this role):
+   - Monitors Hypertask for tickets in Review
+   - When ready to build:
+     1. Run `git pull` to get all changes
+     2. Bump version in ALL 6 files (see Version Management below)
+     3. Commit with format: `v0.1.X: Combined description of all Review tickets`
+     4. Push to GitHub → triggers GitHub Actions build
+     5. Wait for build to complete
+     6. Deploy to Windows via Local Helper MCP
+     7. Move all Review tickets to Done with version number in comment
+
+### Coordination via Hypertask
+
+Use ticket comments to coordinate:
+- **Worker**: "Code complete, ready for build" → moves to Review
+- **Build Coordinator**: "Building v0.1.X with this ticket" → starts build
+- **Build Coordinator**: "Deployed v0.1.X to Windows" → moves to Done
+
+### Before Pushing - Checklist
+
+```
+✓ All other sessions have moved their work to Review (not Doing)
+✓ git pull shows no conflicts
+✓ Version bumped in ALL 6 files
+✓ CHANGELOG.md updated
+✓ No other build currently running (check: gh run list -L 1)
+```
 
 ## Version Management
 

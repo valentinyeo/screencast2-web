@@ -2,6 +2,15 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.139] - 2026-01-29
+
+### Fixed
+- **AI screenshot naming works without upload** (NCAS-1)
+  - AI analysis now runs even if upload secret is not configured or if upload fails
+  - Uses Cloudflare URL for efficiency when available, falls back to local file base64 encoding
+  - All 4 screenshot capture flows (Ctrl+Alt+S, Ctrl+Alt+D, Ctrl+Alt+F, Ctrl+Alt+W) now properly trigger AI analysis
+  - Better logging: shows "AI analysis will still run" when no upload secret is configured
+
 ## [0.1.138] - 2026-01-29
 
 ### Fixed
