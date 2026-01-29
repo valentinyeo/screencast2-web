@@ -223,6 +223,15 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.136',
+    date: '2026-01-29',
+    changes: [
+      { type: 'added', text: 'Screenshot detail view - click any screenshot to see large image, edit title, and access actions (NCAS-15)' },
+      { type: 'added', text: 'ESC key navigation in screenshot detail view' },
+      { type: 'improved', text: 'Screenshots now open in-app instead of new tab for better UX' },
+    ]
+  },
+  {
     version: '0.1.135',
     date: '2026-01-29',
     changes: [
@@ -4184,14 +4193,19 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
 
       // Escape: Return to previous view
       if (e.key === 'Escape') {
-        setSelectedVideo(null)
-        setEditingFilename(false)
+        if (selectedScreenshot) {
+          setSelectedScreenshot(null)
+          setEditingScreenshotFilename(false)
+        } else {
+          setSelectedVideo(null)
+          setEditingFilename(false)
+        }
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [selectedVideo, editingFilename, activeTab])
+  }, [selectedVideo, editingFilename, activeTab, selectedScreenshot, editingScreenshotFilename])
 
   // Settings view Escape key handler
   useEffect(() => {
@@ -4877,6 +4891,215 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         </div>
       )}
       </>
+    )
+  }
+
+  // Screenshot detail view
+  if (selectedScreenshot) {
+    return (
+      <div style={styles.videoDetailLayout}>
+        {/* Left column: Screenshot image */}
+        <div style={styles.videoColumn}>
+          <button
+            style={{...styles.backButton, marginBottom: 16}}
+            onClick={() => { setSelectedScreenshot(null); setEditingScreenshotFilename(false) }}
+            title="Back to Screenshots (Escape)"
+          >
+            ← Back
+          </button>
+
+          <div style={{
+            ...styles.videoPlayerContainer,
+            background: '#000',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'auto'
+          }}>
+            {selectedScreenshot.path ? (
+              <img
+                src={convertFileSrc(selectedScreenshot.path)}
+                alt={selectedScreenshot.title || selectedScreenshot.filename}
+                style={{
+                  maxWidth: '100%',
+                  maxHeight: '100%',
+                  objectFit: 'contain'
+                }}
+              />
+            ) : selectedScreenshot.cloudflareUrl ? (
+              <img
+                src={selectedScreenshot.cloudflareUrl}
+                alt={selectedScreenshot.title || selectedScreenshot.filename}
+                style={{
+                  maxWidth: '100%',
+                  maxHeight: '100%',
+                  objectFit: 'contain'
+                }}
+              />
+            ) : (
+              <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#666'}}>
+                Screenshot file not available
+              </div>
+            )}
+          </div>
+
+          {/* Title below screenshot */}
+          <div style={{marginTop: 16}}>
+            {editingScreenshotFilename ? (
+              <input
+                type="text"
+                style={styles.filenameInput}
+                value={tempScreenshotFilename}
+                onChange={(e) => setTempScreenshotFilename(e.target.value)}
+                onBlur={() => {
+                  if (tempScreenshotFilename.trim()) {
+                    renameScreenshot(selectedScreenshot, tempScreenshotFilename.trim())
+                  }
+                  setEditingScreenshotFilename(false)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    if (tempScreenshotFilename.trim()) {
+                      renameScreenshot(selectedScreenshot, tempScreenshotFilename.trim())
+                    }
+                    setEditingScreenshotFilename(false)
+                  } else if (e.key === 'Escape') {
+                    setEditingScreenshotFilename(false)
+                  }
+                }}
+                autoFocus
+              />
+            ) : (
+              <h1
+                style={{...styles.videoDetailTitle, cursor: 'pointer'}}
+                onClick={() => {
+                  setTempScreenshotFilename(selectedScreenshot.title || selectedScreenshot.filename)
+                  setEditingScreenshotFilename(true)
+                }}
+                title="Click to rename"
+              >
+                {selectedScreenshot.title || selectedScreenshot.filename}
+              </h1>
+            )}
+          </div>
+
+          <div style={styles.videoDetailMeta}>
+            {formatDate(selectedScreenshot.date)} • {formatSize(selectedScreenshot.size)}
+          </div>
+
+          {/* Cloudflare URL */}
+          {selectedScreenshot.cloudflareUrl && (
+            <div style={styles.cloudflareUrlBox}>
+              <span style={styles.cloudflareLabel}>Shared URL:</span>
+              <a
+                href={selectedScreenshot.cloudflareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={styles.cloudflareLink}
+              >
+                {selectedScreenshot.cloudflareUrl}
+              </a>
+              <button
+                style={styles.copyUrlButton}
+                onClick={() => copyToClipboard(selectedScreenshot.cloudflareUrl!)}
+              >
+                Copy
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Right column: Actions */}
+        <div style={styles.sidebarColumn}>
+          <div style={{...styles.sidebarContent, paddingTop: 0}}>
+            <h3 style={{fontSize: 14, fontWeight: 600, color: '#fff', marginBottom: 12}}>Actions</h3>
+
+            {selectedScreenshot.path && (
+              <>
+                <button
+                  style={styles.sidebarActionButton}
+                  onClick={() => {
+                    setEditingScreenshot(selectedScreenshot)
+                    setSelectedScreenshot(null)
+                  }}
+                  title="Open in Image Editor"
+                >
+                  Edit Screenshot
+                </button>
+                <button
+                  style={styles.sidebarActionButton}
+                  onClick={async () => {
+                    try {
+                      await invoke('open_file', { path: selectedScreenshot.path })
+                      addLog('Screenshot opened')
+                    } catch (e) {
+                      alert(`Failed to open file: ${e}`)
+                    }
+                  }}
+                  title="Open in Default Viewer"
+                >
+                  Open in Viewer
+                </button>
+                <button
+                  style={styles.sidebarActionButton}
+                  onClick={async () => {
+                    try {
+                      await invoke('copy_file_to_clipboard', { path: selectedScreenshot.path })
+                      addLog('Screenshot file copied to clipboard!')
+                      playSound('stop')
+                    } catch (e) {
+                      alert(`Failed to copy file: ${e}`)
+                    }
+                  }}
+                  title="Copy File to Clipboard"
+                >
+                  Copy File
+                </button>
+              </>
+            )}
+
+            {selectedScreenshot.cloudflareUrl && (
+              <>
+                <button
+                  style={styles.sidebarActionButton}
+                  onClick={() => {
+                    window.open(selectedScreenshot.cloudflareUrl, '_blank')
+                  }}
+                  title="Open in New Tab"
+                >
+                  Open in Browser
+                </button>
+                <button
+                  style={styles.sidebarActionButton}
+                  onClick={() => {
+                    copyToClipboard(selectedScreenshot.cloudflareUrl!)
+                    addLog('URL copied to clipboard!')
+                  }}
+                  title="Copy URL to Clipboard"
+                >
+                  Copy URL
+                </button>
+              </>
+            )}
+
+            <button
+              style={{...styles.sidebarActionButton, background: '#221111', borderColor: '#441111', color: '#ff4444'}}
+              onClick={() => {
+                if (confirm('Delete screenshot from list? (File will remain on disk)')) {
+                  const updated = screenshots.filter(s => s.id !== selectedScreenshot.id)
+                  setScreenshots(updated)
+                  localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                  setSelectedScreenshot(null)
+                  addLog('Screenshot removed from list')
+                }
+              }}
+              title="Delete Screenshot"
+            >
+              Delete from List
+            </button>
+          </div>
+        </div>
+      </div>
     )
   }
 

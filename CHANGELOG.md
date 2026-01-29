@@ -2,6 +2,18 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.136] - 2026-01-29
+
+### Added
+- **Screenshot detail view** (NCAS-15)
+  - Clicking a screenshot now opens a detail view similar to the video page
+  - Large image display with zoom capability
+  - Editable AI-generated title
+  - Metadata display (date, size)
+  - Cloudflare shared URL with copy button
+  - Action buttons: Edit, Open in Viewer, Copy File, Open in Browser, Delete
+  - ESC key navigation to go back
+
 ## [0.1.135] - 2026-01-29
 
 ### Removed
