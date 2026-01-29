@@ -2,6 +2,20 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.125] - 2026-01-29
+
+### Changed
+- **Removed all emojis from the app** - Replaced emoji icons with text labels throughout the UI (NCAS-19)
+  - Tray menu: Cleaner text-only menu items
+  - Settings sidebar: Text-only navigation
+  - Action buttons: "Open", "Copy", "Link", "Cloud", "Edit" instead of emoji icons
+  - Recording controls: Plain text labels
+
+### Fixed
+- **Normalized Import button styling** - Import button now uses consistent dark styling instead of bright blue (NCAS-20)
+  - Matches other buttons in the header (Clean Up, Cloudflare Admin)
+  - Follows Vercel-style design: subtle, dark background with border
+
 ## [0.1.124] - 2026-01-29
 
 ### Fixed

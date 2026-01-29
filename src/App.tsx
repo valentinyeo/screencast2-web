@@ -223,6 +223,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.125',
+    date: '2026-01-29',
+    changes: [
+      { type: 'changed', text: 'Removed all emojis from the app - replaced with text labels (NCAS-19)' },
+    ]
+  },
+  {
     version: '0.1.124',
     date: '2026-01-29',
     changes: [
@@ -4572,7 +4579,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   </>
                 ) : (
                   <div style={{color: '#666', fontSize: 12, padding: '8px 0'}}>
-                    ☁ Cloud-only (local file cleaned up)
+                    Cloud-only (local file cleaned up)
                   </div>
                 )}
                 {selectedVideo.transcript && (
@@ -4679,7 +4686,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           zIndex: 9999,
           boxShadow: '0 -2px 10px rgba(0,0,0,0.3)',
         }}>
-          <div style={{ color: '#fff', fontSize: 13 }}>📥 {importProgress || 'Importing...'}</div>
+          <div style={{ color: '#fff', fontSize: 13 }}>{importProgress || 'Importing...'}</div>
         </div>
       )}
       </>
@@ -4704,8 +4711,8 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               )}
               <button
                 style={{
-                  background: importing ? '#333' : '#2563eb',
-                  border: '1px solid #3b82f6',
+                  background: '#1a1a1a',
+                  border: '1px solid #333',
                   color: '#fff',
                   padding: '8px 16px',
                   borderRadius: 6,
@@ -4717,7 +4724,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 disabled={importing}
                 title="Import and compress existing video files"
               >
-                {importing ? '⏳ Importing...' : '📥 Import Videos'}
+                {importing ? 'Importing...' : 'Import'}
               </button>
               <button
                 style={{
@@ -4747,14 +4754,14 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 onClick={() => window.open('https://dash.cloudflare.com/7865043d9ae730882b77f3d5d670c158/r2/default/buckets/screencast2', '_blank')}
                 title="Open Cloudflare R2 dashboard"
               >
-                ☁ Cloudflare Admin
+                Cloudflare Admin
               </button>
             </div>
           </div>
 
           {videos.length === 0 ? (
             <div style={styles.emptyState}>
-              <div style={styles.emptyIcon}>🎬</div>
+              <div style={styles.emptyIcon}></div>
               <div style={styles.emptyText}>No recordings yet</div>
               <div style={styles.emptyHint}>Press Record or Ctrl+Shift+R to start</div>
             </div>
@@ -4767,7 +4774,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   onClick={() => setSelectedVideo(video)}
                 >
                   <div style={styles.videoThumbnail}>
-                    <span style={styles.videoPlayIcon}>▶</span>
+                    <span style={styles.videoPlayIcon}></span>
                     <span style={styles.videoDuration}>{formatDuration(video.duration)}</span>
                   </div>
                   <div style={styles.videoInfo}>
@@ -4779,7 +4786,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   </div>
                   <div style={styles.videoActions}>
                     {video.cloudflareUrl && (
-                      <span style={styles.cloudflaredBadge} title="Shared to Cloudflare">☁</span>
+                      <span style={styles.cloudflaredBadge} title="Shared to Cloudflare">CF</span>
                     )}
                     {video.transcribing ? (
                       <span style={styles.transcribingIndicator}>...</span>
@@ -4793,7 +4800,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           onClick={(e) => { e.stopPropagation(); openVideo(video); }}
                           title="Open File"
                         >
-                          ▶
+                          Open
                         </button>
                         <button
                           style={styles.actionIconButton}
@@ -4808,7 +4815,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           }}
                           title="Copy File"
                         >
-                          📋
+                          Copy
                         </button>
                       </>
                     )}
@@ -4821,7 +4828,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             await navigator.clipboard.writeText(video.transcript!);
                             const btn = e.currentTarget;
                             const originalText = btn.textContent;
-                            btn.textContent = '✓';
+                            btn.textContent = 'OK';
                             setTimeout(() => { btn.textContent = originalText; }, 1000);
                             addLog('Transcript copied to clipboard!');
                           } catch (err) {
@@ -4830,7 +4837,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         }}
                         title="Copy Transcript (Ctrl+Shift+C)"
                       >
-                        📝
+                        Text
                       </button>
                     )}
                     {video.cloudflareUrl && (
@@ -4847,7 +4854,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         }}
                         title="Copy Link"
                       >
-                        🔗
+                        Link
                       </button>
                     )}
                     <button
@@ -4856,7 +4863,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       disabled={uploading}
                       title={video.cloudflareUrl ? 'Re-share to Cloudflare' : 'Share to Cloudflare'}
                     >
-                      ☁
+                      Cloud
                     </button>
                     <button
                       style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
@@ -4889,7 +4896,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
 
           {screenshots.length === 0 ? (
             <div style={styles.emptyState}>
-              <div style={styles.emptyIcon}>📸</div>
+              <div style={styles.emptyIcon}></div>
               <div style={styles.emptyText}>No screenshots yet</div>
               <div style={styles.emptyHint}>Press Ctrl+Alt+S to capture screenshot</div>
             </div>
@@ -5016,7 +5023,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         loading="lazy"
                       />
                     ) : (
-                      <span style={{ color: '#666', fontSize: 48 }}>📸</span>
+                      <span style={{ color: '#666', fontSize: 16 }}>No preview</span>
                     )}
                     {screenshot.cloudflareUrl && (
                       <div style={{
@@ -5030,7 +5037,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         fontSize: 11,
                         fontWeight: 500
                       }}>
-                        ☁ {screenshot.path ? 'Uploaded' : 'Cloud only'}
+                        {screenshot.path ? 'Uploaded' : 'Cloud only'}
                       </div>
                     )}
                   </div>
@@ -5046,7 +5053,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap'
                     }}>
-                      {screenshot.analyzing ? '🔍 Analyzing...' : (screenshot.title || screenshot.filename)}
+                      {screenshot.analyzing ? 'Analyzing...' : (screenshot.title || screenshot.filename)}
                     </div>
                     <div style={{
                       color: '#888',
@@ -5109,7 +5116,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           onMouseLeave={(e) => e.currentTarget.style.background = '#2a4a2a'}
                           title="Analyze with AI (A)"
                         >
-                          🔍 Analyze
+                          Analyze
                         </button>
                       )}
                       {screenshot.path && (
@@ -5224,25 +5231,25 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               style={{...styles.sidebarItem, ...(settingsTab === 'general' ? styles.sidebarItemActive : {})}}
               onClick={() => setSettingsTab('general')}
             >
-              <span style={styles.sidebarIcon}>⚙️</span> General
+              <span style={styles.sidebarIcon}></span> General
             </button>
             <button
               style={{...styles.sidebarItem, ...(settingsTab === 'shortcuts' ? styles.sidebarItemActive : {})}}
               onClick={() => setSettingsTab('shortcuts')}
             >
-              <span style={styles.sidebarIcon}>⌨️</span> Shortcuts
+              <span style={styles.sidebarIcon}></span> Shortcuts
             </button>
             <button
               style={{...styles.sidebarItem, ...(settingsTab === 'whatsnew' ? styles.sidebarItemActive : {})}}
               onClick={() => setSettingsTab('whatsnew')}
             >
-              <span style={styles.sidebarIcon}>✨</span> What's New
+              <span style={styles.sidebarIcon}></span> What's New
             </button>
             <button
               style={{...styles.sidebarItem, ...(settingsTab === 'debug' ? styles.sidebarItemActive : {})}}
               onClick={() => setSettingsTab('debug')}
             >
-              <span style={styles.sidebarIcon}>🐛</span> Debug Log
+              <span style={styles.sidebarIcon}></span> Debug Log
             </button>
           </div>
           <div style={styles.sidebarFooter}>
@@ -5364,7 +5371,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     </div>
                   </div>
                   {ffmpegAvailable ? (
-                    <span style={{...styles.settingValue, color: '#4ade80'}}>✓ Installed</span>
+                    <span style={{...styles.settingValue, color: '#4ade80'}}>Installed</span>
                   ) : (
                     <button
                       style={{...styles.browseButton, opacity: ffmpegInstalling ? 0.5 : 1}}
@@ -5484,35 +5491,35 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       <div style={styles.settingTitle}>Ctrl + Alt + R</div>
                       <div style={styles.settingDesc}>Start/Stop screen recording (FFmpeg)</div>
                     </div>
-                    <span style={{ color: '#4a9eff', fontSize: 20 }}>🎥</span>
+                    <span style={{ color: '#4a9eff', fontSize: 13, fontFamily: 'monospace' }}>REC</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={styles.settingTitle}>Ctrl + Alt + S</div>
                       <div style={styles.settingDesc}>Take screenshot → Upload → Copy URL to clipboard</div>
                     </div>
-                    <span style={{ color: '#4a9eff', fontSize: 20 }}>📸</span>
+                    <span style={{ color: '#4a9eff', fontSize: 13, fontFamily: 'monospace' }}>CAP</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={styles.settingTitle}>Ctrl + Alt + D</div>
                       <div style={styles.settingDesc}>Take screenshot → Open editor immediately</div>
                     </div>
-                    <span style={{ color: '#4a9eff', fontSize: 20 }}>✏️</span>
+                    <span style={{ color: '#4a9eff', fontSize: 13, fontFamily: 'monospace' }}>EDIT</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={styles.settingTitle}>Ctrl + Alt + F</div>
                       <div style={styles.settingDesc}>Take screenshot → Copy image file to clipboard (for pasting into apps)</div>
                     </div>
-                    <span style={{ color: '#4a9eff', fontSize: 20 }}>📋</span>
+                    <span style={{ color: '#4a9eff', fontSize: 13, fontFamily: 'monospace' }}>FILE</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={styles.settingTitle}>Ctrl + Alt + W</div>
                       <div style={styles.settingDesc}>Capture active window only (excludes taskbar) → Upload → Copy URL</div>
                     </div>
-                    <span style={{ color: '#4a9eff', fontSize: 20 }}>🪟</span>
+                    <span style={{ color: '#4a9eff', fontSize: 13, fontFamily: 'monospace' }}>WIN</span>
                   </div>
                 </div>
               </div>
@@ -5643,7 +5650,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     style={styles.clearLogsButton}
                     onClick={openLogFile}
                   >
-                    📁 Open File
+                    Open File
                   </button>
                   <button
                     style={styles.clearLogsButton}
@@ -5689,7 +5696,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 onClick={ffmpegRecording ? stopQuickRecord : stop}
                 style={styles.stopButtonSmall}
               >
-                ⏹ Stop ({String(m).padStart(2,'0')}:{String(s).padStart(2,'0')})
+                Stop ({String(m).padStart(2,'0')}:{String(s).padStart(2,'0')})
               </button>
               {/* Pause/Resume - works for both browser and FFmpeg recordings */}
               {state === 'paused' ? (
@@ -5698,7 +5705,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   style={styles.secondaryButton}
                   title="Resume recording"
                 >
-                  ▶ Resume
+                  Resume
                 </button>
               ) : (
                 <button
@@ -5706,7 +5713,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   style={styles.secondaryButton}
                   title="Pause recording"
                 >
-                  ⏸ Pause
+                  Pause
                 </button>
               )}
               <button
@@ -5714,21 +5721,21 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 style={styles.secondaryButton}
                 title="Discard and start over"
               >
-                ↻ Restart
+                Restart
               </button>
               <button
                 onClick={ffmpegRecording ? cancelQuickRecord : cancelRecording}
                 style={styles.cancelButton}
                 title="Discard recording"
               >
-                ✕ Cancel
+                Cancel
               </button>
             </>
           ) : (
             <>
               {/* Microphone selector */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginRight: 8 }}>
-                <span style={{ fontSize: 16 }}>🎤</span>
+                <span style={{ fontSize: 13, fontFamily: 'monospace' }}>MIC</span>
                 <select
                   value={selectedMic}
                   onChange={(e) => {
@@ -5749,7 +5756,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   title="Select microphone for recording"
                 >
                   <option value="default">Default Mic</option>
-                  <option value="none">🔇 No Audio</option>
+                  <option value="none">No Audio</option>
                   {microphones.filter(m => m.deviceId !== 'default').map(mic => (
                     <option key={mic.deviceId} value={mic.deviceId}>
                       {mic.label || `Microphone ${mic.deviceId.slice(0, 8)}`}
@@ -5761,7 +5768,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 onClick={ffmpegAvailable ? startQuickRecord : start}
                 style={styles.recordButtonSmall}
               >
-                ● Record
+                Record
               </button>
               {ffmpegAvailable && (
                 <button onClick={start} style={styles.secondaryButton}>
@@ -5784,8 +5791,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   ...styles.settingsButtonSmall,
                   fontSize: 11,
                   padding: '4px 8px',
-                  background: importing ? '#333' : '#2563eb',
-                  border: '1px solid #3b82f6',
                   opacity: importing ? 0.6 : 1,
                   cursor: importing ? 'not-allowed' : 'pointer'
                 }}
@@ -5793,7 +5798,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 disabled={importing}
                 title="Import and compress existing video files"
               >
-                {importing ? '⏳ Importing...' : '📥 Import'}
+                {importing ? 'Importing...' : 'Import'}
               </button>
             </>
           )}
@@ -5803,11 +5808,11 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               onClick={cleanupUploadedFiles}
               title="Delete local files that have been uploaded to Cloudflare (videos + screenshots)"
             >
-              🧹 Clean Up
+              Clean Up
             </button>
           )}
           <button style={styles.settingsButtonSmall} onClick={() => setView('settings')}>
-            ⚙️
+            Settings
           </button>
         </div>
       </div>
@@ -5839,7 +5844,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           onClick={toggleViewMode}
           title={viewMode === 'tile' ? 'Switch to list view' : 'Switch to tile view'}
         >
-          {viewMode === 'tile' ? '☰' : '⊞'}
+          {viewMode === 'tile' ? 'List' : 'Grid'}
         </button>
       </div>
 
@@ -5869,7 +5874,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       onClick={() => setSelectedVideo(video)}
                     >
                       <div style={styles.videoThumbnailMain}>
-                        <span style={styles.videoPlayIcon}>▶</span>
+                        <span style={styles.videoPlayIcon}></span>
                         <span style={styles.videoDuration}>{formatDuration(video.duration)}</span>
                       </div>
                       <div style={styles.videoInfoMain}>
@@ -5881,10 +5886,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       </div>
                       <div style={styles.videoActionsMain}>
                         {video.cloudflareUrl && (
-                          <span style={styles.cloudflaredBadge} title="Shared to Cloudflare">☁</span>
+                          <span style={styles.cloudflaredBadge} title="Shared to Cloudflare">CF</span>
                         )}
                         {!video.path && video.cloudflareUrl && (
-                          <span style={{...styles.cloudflaredBadge, background: '#333', color: '#888'}} title="Local file cleaned up">☁ only</span>
+                          <span style={{...styles.cloudflaredBadge, background: '#333', color: '#888'}} title="Local file cleaned up">Cloud only</span>
                         )}
                         {video.path && (
                           <>
@@ -5893,7 +5898,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                               onClick={(e) => { e.stopPropagation(); openVideo(video); }}
                               title="Open File"
                             >
-                              ▶
+                              Open
                             </button>
                             <button
                               style={styles.actionIconButton}
@@ -5908,7 +5913,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                               }}
                               title="Copy File"
                             >
-                              📋
+                              Copy
                             </button>
                           </>
                         )}
@@ -5926,7 +5931,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             }}
                             title="Copy Link"
                           >
-                            🔗
+                            Link
                           </button>
                         )}
                         <button
@@ -5935,7 +5940,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           disabled={uploading}
                           title={video.cloudflareUrl ? 'Re-share to Cloudflare' : 'Share to Cloudflare'}
                         >
-                          ☁
+                          Cloud
                         </button>
                         <button
                           style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
@@ -6014,7 +6019,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                               preload="metadata"
                             />
                           ) : (
-                            <span style={{ color: '#444', fontSize: 48 }}>▶</span>
+                            <span style={{ color: '#444', fontSize: 16 }}>Play</span>
                           )}
                           <div style={{
                             position: 'absolute',
@@ -6041,7 +6046,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                               fontSize: 11,
                               fontWeight: 500
                             }}>
-                              ☁ {video.path ? 'Uploaded' : 'Cloud only'}
+                              {video.path ? 'Uploaded' : 'Cloud only'}
                             </div>
                           )}
                         </div>
@@ -6214,12 +6219,12 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             loading="lazy"
                           />
                         ) : (
-                          <span style={{ color: '#666', fontSize: 16 }}>📸</span>
+                          <span style={{ color: '#666', fontSize: 12 }}>IMG</span>
                         )}
                       </div>
                       <div style={styles.videoInfoMain}>
                         <div style={styles.videoNameMain}>
-                          {screenshot.analyzing ? '🔍 Analyzing...' : (screenshot.title || screenshot.filename)}
+                          {screenshot.analyzing ? 'Analyzing...' : (screenshot.title || screenshot.filename)}
                         </div>
                         <div style={styles.videoMetaMain}>
                           {formatDate(screenshot.date)} • {formatSize(screenshot.size)}
@@ -6228,7 +6233,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       </div>
                       <div style={styles.videoActionsMain}>
                         {!screenshot.path && screenshot.cloudflareUrl && (
-                          <span style={{...styles.cloudflaredBadge, background: '#333', color: '#888'}} title="Local file cleaned up">☁ only</span>
+                          <span style={{...styles.cloudflaredBadge, background: '#333', color: '#888'}} title="Local file cleaned up">Cloud only</span>
                         )}
                         {screenshot.cloudflareUrl && (
                           <button
@@ -6244,7 +6249,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             }}
                             title="Copy URL (C)"
                           >
-                            🔗
+                            Link
                           </button>
                         )}
                         {screenshot.cloudflareUrl && (
@@ -6256,7 +6261,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             }}
                             title="Open in Cloudflare"
                           >
-                            ☁
+                            Cloud
                           </button>
                         )}
                         {(screenshot.path || screenshot.cloudflareUrl) && (
@@ -6268,7 +6273,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             }}
                             title="Edit Screenshot (E)"
                           >
-                            ✏️
+                            Edit
                           </button>
                         )}
                         {screenshot.path && (
@@ -6286,7 +6291,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             }}
                             title="Copy File (F)"
                           >
-                            📋
+                            Copy
                           </button>
                         )}
                         <button
@@ -6439,7 +6444,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                               loading="lazy"
                             />
                           ) : (
-                            <span style={{ color: '#666', fontSize: 48 }}>📸</span>
+                            <span style={{ color: '#666', fontSize: 16 }}>No preview</span>
                           )}
                           {screenshot.cloudflareUrl && (
                             <div style={{
@@ -6453,7 +6458,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                               fontSize: 11,
                               fontWeight: 500
                             }}>
-                              ☁ {screenshot.path ? 'Uploaded' : 'Cloud only'}
+                              {screenshot.path ? 'Uploaded' : 'Cloud only'}
                             </div>
                           )}
                         </div>
@@ -6469,7 +6474,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap'
                           }}>
-                            {screenshot.analyzing ? '🔍 Analyzing...' : (screenshot.title || screenshot.filename)}
+                            {screenshot.analyzing ? 'Analyzing...' : (screenshot.title || screenshot.filename)}
                           </div>
                           <div style={{
                             color: '#888',
@@ -6496,7 +6501,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                 }}
                                 title="Copy URL (C)"
                               >
-                                🔗
+                                Link
                               </button>
                             )}
                             {screenshot.cloudflareUrl && (
@@ -6508,7 +6513,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                 }}
                                 title="Open in Cloudflare"
                               >
-                                ☁
+                                Cloud
                               </button>
                             )}
                             {(screenshot.path || screenshot.cloudflareUrl) && (
@@ -6520,7 +6525,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                 }}
                                 title="Edit Screenshot (E)"
                               >
-                                ✏️
+                                Edit
                               </button>
                             )}
                             {screenshot.path && (
@@ -6538,7 +6543,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                 }}
                                 title="Copy File (F)"
                               >
-                                📋
+                                Copy
                               </button>
                             )}
                             <button

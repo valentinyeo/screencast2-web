@@ -184,16 +184,16 @@ fn build_tray_menu(app: &AppHandle, recording: bool) -> tauri::Result<Menu<tauri
     let toggle = MenuItem::with_id(
         app,
         "toggle",
-        if recording { "⏹ Stop Recording" } else { "● Start Recording" },
+        if recording { "Stop Recording" } else { "Start Recording" },
         true,
         None::<&str>,
     )?;
-    let pause_rec = MenuItem::with_id(app, "pause_recording", "⏸ Pause/Resume", recording, None::<&str>)?;
-    let restart_rec = MenuItem::with_id(app, "restart_recording", "↻ Restart Recording", recording, None::<&str>)?;
-    let cancel_rec = MenuItem::with_id(app, "cancel_recording", "✕ Cancel Recording", recording, None::<&str>)?;
+    let pause_rec = MenuItem::with_id(app, "pause_recording", "Pause/Resume", recording, None::<&str>)?;
+    let restart_rec = MenuItem::with_id(app, "restart_recording", "Restart Recording", recording, None::<&str>)?;
+    let cancel_rec = MenuItem::with_id(app, "cancel_recording", "Cancel Recording", recording, None::<&str>)?;
 
     // Cleanup option (only enabled when NOT recording)
-    let kill_ffmpeg = MenuItem::with_id(app, "kill_ffmpeg", "⚠ Kill Stuck FFmpeg", !recording, None::<&str>)?;
+    let kill_ffmpeg = MenuItem::with_id(app, "kill_ffmpeg", "Kill Stuck FFmpeg", !recording, None::<&str>)?;
 
     // Window controls
     let show = MenuItem::with_id(app, "show", "Show Window", true, None::<&str>)?;
