@@ -37,20 +37,28 @@ CLAUDE_CODE_TASK_LIST_ID=5f8ab948-5214-41c0-9e69-83d6ee52992f claude
 
 Tasks are synced from the Hypertask board. Each task has a `NCAS-X` ID for cross-reference.
 
-**Last Sync: 2026-01-29**
+**Last Sync: 2026-01-29 16:40**
 
-| Hypertask ID | Status | Description |
-|--------------|--------|-------------|
-| NCAS-10 | ⚠️ Pending | FFmpeg stays active on failed screencast (URGENT) |
-| NCAS-9 | ❓ Clarify | Ctrl+Shift+D not working (app uses Ctrl+Alt+D - is this a typo?) |
-| NCAS-8 | ⚠️ Pending | Add Cloudflare admin link to main view |
-| NCAS-7 | ⚠️ Pending | Remove double popup from cleanup button |
-| NCAS-6 | ⚠️ Pending | Make screenshot capture instant |
-| NCAS-5 | ✅ Done | Ctrl+Alt+F to copy image file (implemented) |
-| NCAS-4 | ✅ Done | Ctrl+Alt+D to open editor after screenshot (implemented) |
-| NCAS-3 | ✅ Done | Softer confirmation sounds (implemented v0.1.40) |
-| NCAS-2 | ✅ Done | Button to copy file to clipboard (implemented) |
-| NCAS-1 | ✅ Done | AI-powered screenshot naming (implemented v0.1.49) |
+| Hypertask ID | Section | Priority | Description |
+|--------------|---------|----------|-------------|
+| NCAS-16 | ✅ Done | - | ESC key navigation (v0.1.120) |
+| NCAS-15 | 📋 Todo | - | Big screenshot detail view (like video page) |
+| NCAS-14 | 📋 Todo | 🔴 Urgent | Active window screenshot (exclude taskbar) |
+| NCAS-13 | ✅ Done | 🔴 Urgent | Tray icon red dot when recording (v0.1.53) |
+| NCAS-12 | ✅ Done | - | Remove all confirmation toasts (v0.1.116) |
+| NCAS-11 | ✅ Done | - | Open app after recording (v0.1.114) |
+| NCAS-10 | ✅ Done | 🔴 Urgent | FFmpeg orphan cleanup (v0.1.112-113) |
+| NCAS-9 | ✅ Done | - | Ctrl+Alt+D opens editor (was typo - v0.1.106) |
+| NCAS-8 | ✅ Done | 🟡 High | Cloudflare admin link (v0.1.116) |
+| NCAS-7 | ✅ Done | - | Remove cleanup double popup (v0.1.116) |
+| NCAS-6 | ✅ Done | - | Instant screenshot capture (v0.1.117) |
+| NCAS-5 | ✅ Done | - | Ctrl+Alt+F copy file (v0.1.106) |
+| NCAS-4 | ✅ Done | - | Ctrl+Alt+D editor after screenshot (v0.1.106) |
+| NCAS-3 | ✅ Done | - | Softer confirmation sounds (v0.1.106) |
+| NCAS-2 | ✅ Done | - | Copy file button per screenshot (v0.1.110) |
+| NCAS-1 | 📋 Todo | 🔴 Urgent | AI-powered screenshot naming (reported broken) |
+
+**Section Legend:** 📋 Todo | 🔧 Doing | 🔍 Review | ✅ Done
 
 All Claude sessions on this project will share the same tasks and see real-time updates. Subagents automatically inherit the parent session's task list.
 
@@ -105,7 +113,7 @@ See `/home/valentin/.claude/CLAUDE.md` for detailed task system documentation.
 
 ## Version Management
 
-**Current Version:** 0.1.120
+**Current Version:** 0.1.121
 
 **CRITICAL: Bump version before EVERY push!**
 

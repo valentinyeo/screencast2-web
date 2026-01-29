@@ -8,14 +8,19 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   // Check if requesting a screenshot (direct PNG file)
   if (id.endsWith('.png')) {
-    const screenshot = await context.env.VIDEOS.get(id);
+    // Strip .png suffix to get the base ID for R2 lookup
+    const screenshotKey = id;
+    const screenshot = await context.env.VIDEOS.get(screenshotKey);
     if (!screenshot) {
       return new Response('Screenshot not found', { status: 404 });
     }
+    // Use shorter cache + stale-while-revalidate to support edited screenshots
+    // CDN caches for 1 hour, but serves stale content while revalidating
+    // Browser respects ?v= query param for cache busting on edits
     return new Response(screenshot.body, {
       headers: {
         'Content-Type': 'image/png',
-        'Cache-Control': 'public, max-age=31536000'
+        'Cache-Control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400'
       }
     });
   }

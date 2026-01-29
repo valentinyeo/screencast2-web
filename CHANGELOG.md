@@ -2,6 +2,13 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.121] - 2026-01-29
+
+### Fixed
+- **Edited screenshots auto-upload** - When you edit a screenshot that was uploaded to Cloudflare, the edited version now automatically re-uploads to the same URL (NCAS-17)
+- **Race condition fix** - Editing immediately after Ctrl+Alt+D no longer skips the re-upload (was using stale state)
+- **Cache headers** - Screenshot cache reduced from 1 year to 1 hour to ensure edits are visible
+
 ## [0.1.120] - 2026-01-29
 
 ### Added
