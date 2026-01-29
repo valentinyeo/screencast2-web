@@ -223,6 +223,14 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.138',
+    date: '2026-01-29',
+    changes: [
+      { type: 'added', text: 'DevTools enabled - press F12 or right-click anywhere to open Developer Tools (NCAS-27)' },
+      { type: 'improved', text: 'Console now accessible for debugging and viewing [AI DEBUG] logs' },
+    ]
+  },
+  {
     version: '0.1.136',
     date: '2026-01-29',
     changes: [
@@ -2204,42 +2212,54 @@ export default function App() {
         setEditingScreenshot(screenshotInfo)
         playSound('stop')
 
-        // Background: read file and upload (don't block editor)
-        if (uploadSecret) {
-          ;(async () => {
-            try {
-              const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
-              const screenshotBlob = new Blob([new Uint8Array(screenshotBytes)], { type: 'image/png' })
+        // Background: upload to Cloudflare + AI analysis (don't block editor)
+        ;(async () => {
+          try {
+            const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
+            const screenshotBlob = new Blob([new Uint8Array(screenshotBytes)], { type: 'image/png' })
 
-              const formData = new FormData()
-              formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
-              formData.append('id', screenshotId)
+            let cloudflareUrl = ''
 
-              const uploadResponse = await tauriFetch('https://screencast2.com/api/upload-screenshot', {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${uploadSecret}` },
-                body: formData
-              })
+            // Upload to Cloudflare if upload secret is configured
+            if (uploadSecret) {
+              try {
+                const formData = new FormData()
+                formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
+                formData.append('id', screenshotId)
 
-              if (uploadResponse.ok) {
-                const screenshotUrl = `https://screencast2.com/${screenshotId}.png`
-                addLog(`Screenshot uploaded: ${screenshotUrl}`)
-                // Update screenshot with cloudflare URL and size
-                setScreenshots(prev => {
-                  const updated = prev.map(s =>
-                    s.id === screenshotId ? { ...s, size: screenshotBlob.size, cloudflareUrl: screenshotUrl } : s
-                  )
-                  localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
-                  return updated
+                const uploadResponse = await tauriFetch('https://screencast2.com/api/upload-screenshot', {
+                  method: 'POST',
+                  headers: { 'Authorization': `Bearer ${uploadSecret}` },
+                  body: formData
                 })
-                // Analyze with AI
-                analyzeScreenshot({ ...screenshotInfo, size: screenshotBlob.size, cloudflareUrl: screenshotUrl })
+
+                if (uploadResponse.ok) {
+                  cloudflareUrl = `https://screencast2.com/${screenshotId}.png`
+                  addLog(`Screenshot uploaded: ${cloudflareUrl}`)
+                  // Update screenshot with cloudflare URL and size
+                  setScreenshots(prev => {
+                    const updated = prev.map(s =>
+                      s.id === screenshotId ? { ...s, size: screenshotBlob.size, cloudflareUrl } : s
+                    )
+                    localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                    return updated
+                  })
+                }
+              } catch (uploadError) {
+                addLog(`Upload failed: ${uploadError}`)
               }
-            } catch (e) {
-              addLog(`Background upload failed: ${e}`)
             }
-          })()
-        }
+
+            // Always run AI analysis (works with or without Cloudflare URL)
+            analyzeScreenshot({
+              ...screenshotInfo,
+              size: screenshotBlob.size,
+              cloudflareUrl: cloudflareUrl || undefined
+            })
+          } catch (e) {
+            addLog(`Background processing failed: ${e}`)
+          }
+        })()
       } catch (e) {
         addLog(`Screenshot+Edit failed: ${e}`)
       }
@@ -2285,41 +2305,53 @@ export default function App() {
           return updated
         })
 
-        // Background: read file and upload
-        if (uploadSecret) {
-          ;(async () => {
-            try {
-              const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
-              const screenshotBlob = new Blob([new Uint8Array(screenshotBytes)], { type: 'image/png' })
+        // Background: upload to Cloudflare + AI analysis
+        ;(async () => {
+          try {
+            const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
+            const screenshotBlob = new Blob([new Uint8Array(screenshotBytes)], { type: 'image/png' })
 
-              const formData = new FormData()
-              formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
-              formData.append('id', screenshotId)
+            let cloudflareUrl = ''
 
-              const uploadResponse = await tauriFetch('https://screencast2.com/api/upload-screenshot', {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${uploadSecret}` },
-                body: formData
-              })
+            // Upload to Cloudflare if upload secret is configured
+            if (uploadSecret) {
+              try {
+                const formData = new FormData()
+                formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
+                formData.append('id', screenshotId)
 
-              if (uploadResponse.ok) {
-                const screenshotUrl = `https://screencast2.com/${screenshotId}.png`
-                addLog(`Screenshot uploaded: ${screenshotUrl}`)
-                setScreenshots(prev => {
-                  const updated = prev.map(s =>
-                    s.id === screenshotId ? { ...s, size: screenshotBlob.size, cloudflareUrl: screenshotUrl } : s
-                  )
-                  localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
-                  return updated
+                const uploadResponse = await tauriFetch('https://screencast2.com/api/upload-screenshot', {
+                  method: 'POST',
+                  headers: { 'Authorization': `Bearer ${uploadSecret}` },
+                  body: formData
                 })
-                // Analyze with AI
-                analyzeScreenshot({ ...screenshotInfo, size: screenshotBlob.size, cloudflareUrl: screenshotUrl })
+
+                if (uploadResponse.ok) {
+                  cloudflareUrl = `https://screencast2.com/${screenshotId}.png`
+                  addLog(`Screenshot uploaded: ${cloudflareUrl}`)
+                  setScreenshots(prev => {
+                    const updated = prev.map(s =>
+                      s.id === screenshotId ? { ...s, size: screenshotBlob.size, cloudflareUrl } : s
+                    )
+                    localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                    return updated
+                  })
+                }
+              } catch (uploadError) {
+                addLog(`Upload failed: ${uploadError}`)
               }
-            } catch (e) {
-              addLog(`Background upload failed: ${e}`)
             }
-          })()
-        }
+
+            // Always run AI analysis (works with or without Cloudflare URL)
+            analyzeScreenshot({
+              ...screenshotInfo,
+              size: screenshotBlob.size,
+              cloudflareUrl: cloudflareUrl || undefined
+            })
+          } catch (e) {
+            addLog(`Background processing failed: ${e}`)
+          }
+        })()
       } catch (e) {
         addLog(`Screenshot+Copy failed: ${e}`)
       }
@@ -2533,7 +2565,7 @@ export default function App() {
           'HTTP-Referer': 'https://screencast2.app'
         },
         body: JSON.stringify({
-          model: 'google/gemini-3-flash-preview',
+          model: 'google/gemini-2.0-flash-exp:free',
           messages: [
             {
               role: 'user',

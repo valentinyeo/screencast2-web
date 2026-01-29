@@ -2,6 +2,18 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.138] - 2026-01-29
+
+### Fixed
+- **AI screenshot naming now works** (NCAS-1)
+  - Fixed invalid OpenRouter model name (was `gemini-3-flash-preview`, now using `gemini-2.0-flash-exp:free`)
+  - Screenshots should now get AI-generated descriptive titles automatically after upload
+
+### Added
+- **DevTools enabled** (NCAS-27)
+  - Press F12 or right-click anywhere to open Developer Tools
+  - Useful for debugging and viewing console logs
+
 ## [0.1.136] - 2026-01-29
 
 ### Added
