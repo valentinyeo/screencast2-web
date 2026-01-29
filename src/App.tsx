@@ -223,6 +223,15 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.128',
+    date: '2026-01-29',
+    changes: [
+      { type: 'fixed', text: 'AI-powered screenshot naming now works correctly - fixed race condition (NCAS-1)' },
+      { type: 'fixed', text: 'cleanupUploadedFiles now uses callback pattern to avoid stale closure' },
+      { type: 'added', text: 'Debug logging ([AI DEBUG]) in browser console for troubleshooting' },
+    ]
+  },
+  {
     version: '0.1.127',
     date: '2026-01-29',
     changes: [
@@ -2407,11 +2416,17 @@ export default function App() {
     }
 
     addLog(`[AI] Analyzing screenshot: ${screenshotInfo.filename}`)
+    console.log('[AI DEBUG] analyzeScreenshot called for:', screenshotInfo.id, screenshotInfo.filename)
+    console.log('[AI DEBUG] API key present:', !!storedOpenRouterKey)
 
-    // Mark as analyzing
-    setScreenshots(prev => prev.map(s =>
-      s.id === screenshotInfo.id ? { ...s, analyzing: true } : s
-    ))
+    // Mark as analyzing (with localStorage sync to prevent state loss)
+    setScreenshots(prev => {
+      const updated = prev.map(s =>
+        s.id === screenshotInfo.id ? { ...s, analyzing: true } : s
+      )
+      localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+      return updated
+    })
 
     try {
       // Read screenshot file and convert to base64
@@ -2487,6 +2502,7 @@ export default function App() {
         const analysisData = await analysisResponse.json()
         addLog(`[AI] Response data: ${JSON.stringify(analysisData).slice(0, 200)}...`)
         const title = analysisData.choices?.[0]?.message?.content?.trim() || ''
+        console.log('[AI DEBUG] Title received from API:', title || '(empty)')
         if (!title) {
           addLog('[AI] Warning: Empty title received from AI')
         }
@@ -2529,26 +2545,38 @@ export default function App() {
         }
 
         // Update screenshot with title and new path
+        console.log('[AI DEBUG] About to update state with title:', title, 'for id:', screenshotInfo.id)
         setScreenshots(prev => {
+          console.log('[AI DEBUG] Current state before update:', prev.find(s => s.id === screenshotInfo.id)?.title)
           const updated = prev.map(s =>
             s.id === screenshotInfo.id ? { ...s, title, analyzing: false, path: newPath, filename: newFilename } : s
           )
+          console.log('[AI DEBUG] State update completed, saving to localStorage')
           localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
           return updated
         })
       } else {
         const errorText = await analysisResponse.text()
         addLog(`[AI] Analysis failed (${analysisResponse.status}): ${errorText}`)
-        setScreenshots(prev => prev.map(s =>
-          s.id === screenshotInfo.id ? { ...s, analyzing: false } : s
-        ))
+        console.log('[AI DEBUG] Analysis API failed:', analysisResponse.status)
+        setScreenshots(prev => {
+          const updated = prev.map(s =>
+            s.id === screenshotInfo.id ? { ...s, analyzing: false } : s
+          )
+          localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+          return updated
+        })
       }
     } catch (error) {
       addLog(`[AI] Analysis error: ${error}`)
-      console.error('[AI] Screenshot analysis error:', error)
-      setScreenshots(prev => prev.map(s =>
-        s.id === screenshotInfo.id ? { ...s, analyzing: false } : s
-      ))
+      console.error('[AI DEBUG] Screenshot analysis error:', error)
+      setScreenshots(prev => {
+        const updated = prev.map(s =>
+          s.id === screenshotInfo.id ? { ...s, analyzing: false } : s
+        )
+        localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+        return updated
+      })
     }
   }
 
@@ -2967,14 +2995,17 @@ export default function App() {
     }
 
     // Update screenshots to remove path (mark as cloud-only)
+    // IMPORTANT: Use callback pattern to avoid stale closure overwriting AI-generated titles
     if (uploadedScreenshots.length > 0) {
-      const updatedScreenshots = screenshots.map(s =>
-        uploadedScreenshots.find(us => us.id === s.id)
-          ? { ...s, path: '' }
-          : s
-      )
-      setScreenshots(updatedScreenshots)
-      localStorage.setItem('sc2-screenshots', JSON.stringify(updatedScreenshots))
+      setScreenshots(prev => {
+        const updated = prev.map(s =>
+          uploadedScreenshots.find(us => us.id === s.id)
+            ? { ...s, path: '' }
+            : s
+        )
+        localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+        return updated
+      })
     }
 
     // Log result (no popup)

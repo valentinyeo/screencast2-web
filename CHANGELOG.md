@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.128] - 2026-01-29
+
+### Fixed
+- **AI-powered screenshot naming now works correctly** - Fixed race condition where stale closures overwrote AI-generated titles (NCAS-1)
+  - Primary fix: `cleanupUploadedFiles` now uses callback pattern to read current state instead of stale closure
+  - Added localStorage syncs to all state updates in `analyzeScreenshot` to prevent data loss
+  - Added debug logging (`[AI DEBUG]`) to browser console for troubleshooting
+
 ## [0.1.127] - 2026-01-29
 
 ### Added
