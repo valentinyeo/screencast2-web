@@ -223,6 +223,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.117',
+    date: '2026-01-29',
+    changes: [
+      { type: 'improved', text: 'Instant screenshot capture - clipboard copy and sound feedback happen immediately, upload runs in background' },
+    ]
+  },
+  {
     version: '0.1.116',
     date: '2026-01-29',
     changes: [
@@ -1898,93 +1905,129 @@ export default function App() {
         })
 
         addLog(`Screenshot captured: ${screenshotPath}`)
-        
 
-        // Generate short ID for screenshot
-        const screenshotId = generateShortId()
-
-        // Read screenshot file
-        const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
-        const screenshotBlob = new Blob([new Uint8Array(screenshotBytes)], { type: 'image/png' })
-
-        // Upload to Cloudflare
-        if (!uploadSecret) {
-          addLog('ERROR: Missing upload secret for screenshot upload')
-          alert('Please set your Upload Secret in Settings to upload screenshots')
-          return
+        // INSTANT FEEDBACK: Copy file to clipboard immediately after capture
+        try {
+          await invoke('copy_file_to_clipboard', { path: screenshotPath })
+          addLog('Screenshot copied to clipboard!')
+        } catch (imgErr) {
+          addLog(`Image clipboard failed: ${imgErr}`)
         }
 
-        const formData = new FormData()
-        formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
-        formData.append('id', screenshotId)
+        // Play success sound and show tray confirmation IMMEDIATELY
+        playSound('stop')
+        invoke('show_tray_success').catch(() => {})
 
-        const apiUrl = 'https://screencast2.com/api/upload-screenshot'
-        addLog(`Uploading screenshot to: ${apiUrl}`)
-
-        const uploadResponse = await tauriFetch(apiUrl, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${uploadSecret}`
-          },
-          body: formData
-        })
-
-        if (uploadResponse.ok) {
-          const screenshotUrl = `https://screencast2.com/${screenshotId}.png`
-          addLog(`Screenshot uploaded: ${screenshotUrl}`)
-
-          // Save screenshot metadata to localStorage
+        // Check upload secret early
+        if (!uploadSecret) {
+          addLog('WARNING: No upload secret - screenshot saved locally only')
+          // Still save to screenshots list (local only)
           const filename = screenshotPath.split(/[\\/]/).pop() || 'screenshot.png'
           const screenshotInfo: ScreenshotInfo = {
-            id: screenshotId,
+            id: generateShortId(),
             filename,
             path: screenshotPath,
             date: new Date().toISOString(),
-            size: screenshotBlob.size,
-            cloudflareUrl: screenshotUrl
+            size: 0, // Unknown without reading file
+            cloudflareUrl: ''
           }
-
-          const updatedScreenshots = [screenshotInfo, ...screenshots]
-          setScreenshots(updatedScreenshots)
-          localStorage.setItem('sc2-screenshots', JSON.stringify(updatedScreenshots))
-
-          // Copy both screenshot file AND URL to clipboard (both appear in Win+V history)
-          // First: copy screenshot image file
-          try {
-            await invoke('copy_file_to_clipboard', { path: screenshotPath })
-            addLog('Screenshot image copied to clipboard!')
-          } catch (imgErr) {
-            addLog(`Image clipboard failed: ${imgErr}`)
-          }
-
-          // Second: copy URL (this becomes the active clipboard item for Ctrl+V)
-          try {
-            await invoke('copy_text_to_clipboard', { text: screenshotUrl })
-            addLog('Screenshot URL copied to clipboard!')
-          } catch (clipboardError) {
-            addLog(`URL clipboard failed: ${clipboardError}`)
-          }
-
-          // Play success sound and show tray icon confirmation
-          playSound('stop')
-          await invoke('show_tray_success')
-
-          // Analyze screenshot with AI (in background, don't block)
-          setTimeout(() => {
-            analyzeScreenshot(screenshotInfo)
-          }, 500)
-        } else {
-          const errorText = await uploadResponse.text()
-          addLog(`Screenshot upload failed: ${errorText}`)
-          alert('Screenshot upload failed. Check logs for details.')
+          setScreenshots(prev => {
+            const updated = [screenshotInfo, ...prev]
+            localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+            return updated
+          })
+          return
         }
+
+        // Generate ID for this screenshot
+        const screenshotId = generateShortId()
+        const filename = screenshotPath.split(/[\\/]/).pop() || 'screenshot.png'
+
+        // Add to screenshots list IMMEDIATELY (marked as uploading)
+        const initialScreenshotInfo: ScreenshotInfo = {
+          id: screenshotId,
+          filename,
+          path: screenshotPath,
+          date: new Date().toISOString(),
+          size: 0,
+          cloudflareUrl: '' // Will be filled after upload
+        }
+        setScreenshots(prev => {
+          const updated = [initialScreenshotInfo, ...prev]
+          localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+          return updated
+        })
+
+        // BACKGROUND UPLOAD: Don't block the user
+        ;(async () => {
+          try {
+            // Read file for upload
+            const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
+            const screenshotBlob = new Blob([new Uint8Array(screenshotBytes)], { type: 'image/png' })
+
+            const formData = new FormData()
+            formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
+            formData.append('id', screenshotId)
+
+            const apiUrl = 'https://screencast2.com/api/upload-screenshot'
+            addLog(`Uploading screenshot to: ${apiUrl}`)
+
+            const uploadResponse = await tauriFetch(apiUrl, {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${uploadSecret}`
+              },
+              body: formData
+            })
+
+            if (uploadResponse.ok) {
+              const screenshotUrl = `https://screencast2.com/${screenshotId}.png`
+              addLog(`Screenshot uploaded: ${screenshotUrl}`)
+
+              // Update screenshot with cloudflare URL
+              setScreenshots(prev => {
+                const updated = prev.map(s =>
+                  s.id === screenshotId
+                    ? { ...s, size: screenshotBlob.size, cloudflareUrl: screenshotUrl }
+                    : s
+                )
+                localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                return updated
+              })
+
+              // Copy URL to clipboard (user can paste the link)
+              try {
+                await invoke('copy_text_to_clipboard', { text: screenshotUrl })
+                addLog('Screenshot URL copied to clipboard!')
+              } catch (clipboardError) {
+                addLog(`URL clipboard failed: ${clipboardError}`)
+              }
+
+              // Analyze screenshot with AI
+              const finalInfo: ScreenshotInfo = {
+                id: screenshotId,
+                filename,
+                path: screenshotPath,
+                date: initialScreenshotInfo.date,
+                size: screenshotBlob.size,
+                cloudflareUrl: screenshotUrl
+              }
+              analyzeScreenshot(finalInfo)
+            } else {
+              const errorText = await uploadResponse.text()
+              addLog(`Screenshot upload failed: ${errorText}`)
+            }
+          } catch (uploadError) {
+            addLog(`Background upload failed: ${uploadError}`)
+          }
+        })()
+
       } catch (e) {
         addLog(`Screenshot failed: ${e}`)
-        alert(`Screenshot failed: ${e}`)
       }
     })
     return () => { unlisten.then(fn => fn()) }
-  }, [saveLocation, uploadSecret, screenshots])
+  }, [saveLocation, uploadSecret])
 
   // Listen for screenshot-and-edit event (Ctrl+Alt+D hotkey) - take screenshot and open editor
   useEffect(() => {
@@ -1994,70 +2037,77 @@ export default function App() {
         playSound('start')
         addLog('Screenshot+Edit hotkey triggered')
 
-        // Capture screenshot using native Windows API (instant, no FFmpeg startup delay)
+        // Capture screenshot using native Windows API (instant)
         const screenshotPath = await invoke<string>('capture_screenshot', {
           outputDir: saveLocation
         })
 
         addLog(`Screenshot captured: ${screenshotPath}`)
 
-        // Generate short ID for screenshot
+        // Generate ID and metadata IMMEDIATELY (don't read file yet)
         const screenshotId = generateShortId()
-
-        // Read screenshot file
-        const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
-        const screenshotBlob = new Blob([new Uint8Array(screenshotBytes)], { type: 'image/png' })
-
-        // Save screenshot metadata to localStorage (upload happens in background)
         const filename = screenshotPath.split(/[\\/]/).pop() || 'screenshot.png'
         const screenshotInfo: ScreenshotInfo = {
           id: screenshotId,
           filename,
           path: screenshotPath,
           date: new Date().toISOString(),
-          size: screenshotBlob.size
+          size: 0 // Will be filled after upload
         }
 
-        const updatedScreenshots = [screenshotInfo, ...screenshots]
-        setScreenshots(updatedScreenshots)
-        localStorage.setItem('sc2-screenshots', JSON.stringify(updatedScreenshots))
+        // Add to list IMMEDIATELY
+        setScreenshots(prev => {
+          const updated = [screenshotInfo, ...prev]
+          localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+          return updated
+        })
 
-        // Open the editor immediately
+        // Open the editor IMMEDIATELY
         setEditingScreenshot(screenshotInfo)
         playSound('stop')
 
-        // Upload in background (don't block editor)
+        // Background: read file and upload (don't block editor)
         if (uploadSecret) {
-          const formData = new FormData()
-          formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
-          formData.append('id', screenshotId)
+          ;(async () => {
+            try {
+              const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
+              const screenshotBlob = new Blob([new Uint8Array(screenshotBytes)], { type: 'image/png' })
 
-          tauriFetch('https://screencast2.com/api/upload-screenshot', {
-            method: 'POST',
-            headers: { 'Authorization': `Bearer ${uploadSecret}` },
-            body: formData
-          }).then(async (uploadResponse) => {
-            if (uploadResponse.ok) {
-              const screenshotUrl = `https://screencast2.com/${screenshotId}.png`
-              addLog(`Screenshot uploaded: ${screenshotUrl}`)
-              // Update screenshot with cloudflare URL
-              setScreenshots(prev => prev.map(s =>
-                s.id === screenshotId ? { ...s, cloudflareUrl: screenshotUrl } : s
-              ))
-              localStorage.setItem('sc2-screenshots', JSON.stringify(
-                screenshots.map(s => s.id === screenshotId ? { ...s, cloudflareUrl: screenshotUrl } : s)
-              ))
-              // Analyze with AI after upload completes
-              analyzeScreenshot(screenshotInfo)
+              const formData = new FormData()
+              formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
+              formData.append('id', screenshotId)
+
+              const uploadResponse = await tauriFetch('https://screencast2.com/api/upload-screenshot', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${uploadSecret}` },
+                body: formData
+              })
+
+              if (uploadResponse.ok) {
+                const screenshotUrl = `https://screencast2.com/${screenshotId}.png`
+                addLog(`Screenshot uploaded: ${screenshotUrl}`)
+                // Update screenshot with cloudflare URL and size
+                setScreenshots(prev => {
+                  const updated = prev.map(s =>
+                    s.id === screenshotId ? { ...s, size: screenshotBlob.size, cloudflareUrl: screenshotUrl } : s
+                  )
+                  localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                  return updated
+                })
+                // Analyze with AI
+                analyzeScreenshot({ ...screenshotInfo, size: screenshotBlob.size, cloudflareUrl: screenshotUrl })
+              }
+            } catch (e) {
+              addLog(`Background upload failed: ${e}`)
             }
-          }).catch(e => addLog(`Background upload failed: ${e}`))
+          })()
         }
       } catch (e) {
         addLog(`Screenshot+Edit failed: ${e}`)
       }
     })
     return () => { unlisten.then(fn => fn()) }
-  }, [saveLocation, uploadSecret, screenshots])
+  }, [saveLocation, uploadSecret])
 
   // Listen for screenshot-and-copy-file event (Ctrl+Alt+F hotkey) - take screenshot and copy file to clipboard
   useEffect(() => {
@@ -2067,68 +2117,77 @@ export default function App() {
         playSound('start')
         addLog('Screenshot+Copy hotkey triggered')
 
-        // Capture screenshot using native Windows API (instant, no FFmpeg startup delay)
+        // Capture screenshot using native Windows API (instant)
         const screenshotPath = await invoke<string>('capture_screenshot', {
           outputDir: saveLocation
         })
 
         addLog(`Screenshot captured: ${screenshotPath}`)
 
-        // Generate short ID for screenshot
+        // Copy file to clipboard IMMEDIATELY (uses path, doesn't need to read file)
+        await invoke('copy_file_to_clipboard', { path: screenshotPath })
+        addLog('Screenshot file copied to clipboard!')
+        playSound('stop')
+        invoke('show_tray_success').catch(() => {})
+
+        // Generate ID and add to list (don't block on file read)
         const screenshotId = generateShortId()
-
-        // Read screenshot file
-        const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
-        const screenshotBlob = new Blob([new Uint8Array(screenshotBytes)], { type: 'image/png' })
-
-        // Save screenshot metadata to localStorage
         const filename = screenshotPath.split(/[\\/]/).pop() || 'screenshot.png'
         const screenshotInfo: ScreenshotInfo = {
           id: screenshotId,
           filename,
           path: screenshotPath,
           date: new Date().toISOString(),
-          size: screenshotBlob.size
+          size: 0 // Will be filled after upload
         }
 
-        const updatedScreenshots = [screenshotInfo, ...screenshots]
-        setScreenshots(updatedScreenshots)
-        localStorage.setItem('sc2-screenshots', JSON.stringify(updatedScreenshots))
+        setScreenshots(prev => {
+          const updated = [screenshotInfo, ...prev]
+          localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+          return updated
+        })
 
-        // Copy file to clipboard (NOT the URL - the actual image file)
-        await invoke('copy_file_to_clipboard', { path: screenshotPath })
-        addLog('Screenshot file copied to clipboard!')
-        playSound('stop')
-        await invoke('show_tray_success')
-
-        // Upload in background (for archival purposes)
+        // Background: read file and upload
         if (uploadSecret) {
-          const formData = new FormData()
-          formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
-          formData.append('id', screenshotId)
+          ;(async () => {
+            try {
+              const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
+              const screenshotBlob = new Blob([new Uint8Array(screenshotBytes)], { type: 'image/png' })
 
-          tauriFetch('https://screencast2.com/api/upload-screenshot', {
-            method: 'POST',
-            headers: { 'Authorization': `Bearer ${uploadSecret}` },
-            body: formData
-          }).then(async (uploadResponse) => {
-            if (uploadResponse.ok) {
-              const screenshotUrl = `https://screencast2.com/${screenshotId}.png`
-              addLog(`Screenshot uploaded: ${screenshotUrl}`)
-              setScreenshots(prev => prev.map(s =>
-                s.id === screenshotId ? { ...s, cloudflareUrl: screenshotUrl } : s
-              ))
-              // Analyze with AI after upload completes
-              analyzeScreenshot(screenshotInfo)
+              const formData = new FormData()
+              formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
+              formData.append('id', screenshotId)
+
+              const uploadResponse = await tauriFetch('https://screencast2.com/api/upload-screenshot', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${uploadSecret}` },
+                body: formData
+              })
+
+              if (uploadResponse.ok) {
+                const screenshotUrl = `https://screencast2.com/${screenshotId}.png`
+                addLog(`Screenshot uploaded: ${screenshotUrl}`)
+                setScreenshots(prev => {
+                  const updated = prev.map(s =>
+                    s.id === screenshotId ? { ...s, size: screenshotBlob.size, cloudflareUrl: screenshotUrl } : s
+                  )
+                  localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                  return updated
+                })
+                // Analyze with AI
+                analyzeScreenshot({ ...screenshotInfo, size: screenshotBlob.size, cloudflareUrl: screenshotUrl })
+              }
+            } catch (e) {
+              addLog(`Background upload failed: ${e}`)
             }
-          }).catch(e => addLog(`Background upload failed: ${e}`))
+          })()
         }
       } catch (e) {
         addLog(`Screenshot+Copy failed: ${e}`)
       }
     })
     return () => { unlisten.then(fn => fn()) }
-  }, [saveLocation, uploadSecret, screenshots])
+  }, [saveLocation, uploadSecret])
 
   // Analyze screenshot with AI vision to generate a descriptive title
   const analyzeScreenshot = async (screenshotInfo: ScreenshotInfo) => {

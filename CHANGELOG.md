@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.117] - 2026-01-29
+
+### Improved
+- **Instant screenshot capture** - Clipboard copy and sound feedback happen immediately after capture, upload runs in background
+- All three screenshot hotkeys (Ctrl+Alt+S, Ctrl+Alt+D, Ctrl+Alt+F) now feel instant
+
 ## [0.1.116] - 2026-01-29
 
 ### Removed
