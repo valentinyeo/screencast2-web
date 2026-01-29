@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { downloadDir } from '@tauri-apps/api/path'
 import { open } from '@tauri-apps/plugin-dialog'
+import { open as openUrl } from '@tauri-apps/plugin-shell'
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
 import { Plyr } from 'plyr-react'
 import 'plyr-react/plyr.css'
@@ -222,6 +223,14 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.141',
+    date: '2026-01-29',
+    changes: [
+      { type: 'fixed', text: 'Cloudflare Admin button now works - opens R2 dashboard in browser (NCAS-8, NCAS-32)' },
+      { type: 'improved', text: 'Changed from window.open() to Tauri shell API for proper external URL handling' },
+    ]
+  },
   {
     version: '0.1.140',
     date: '2026-01-29',
@@ -6098,7 +6107,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           )}
           <button
             style={{...styles.settingsButtonSmall, fontSize: 11, padding: '4px 8px'}}
-            onClick={() => window.open('https://dash.cloudflare.com/7865043d9ae730882b77f3d5d670c158/r2/default/buckets/screencast2', '_blank')}
+            onClick={() => openUrl('https://dash.cloudflare.com/7865043d9ae730882b77f3d5d670c158/r2/default/buckets/screencast2')}
             title="Open Cloudflare R2 dashboard"
           >
             CF Admin

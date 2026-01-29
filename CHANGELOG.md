@@ -2,6 +2,13 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.141] - 2026-01-29
+
+### Fixed
+- **Cloudflare Admin button now works** (NCAS-8, NCAS-32)
+  - Changed from `window.open()` to Tauri's `shell.open()` API
+  - Button now correctly opens default browser to R2 dashboard
+
 ## [0.1.140] - 2026-01-29
 
 ### Improved
