@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.140] - 2026-01-29
+
+### Improved
+- **Upgraded to Gemini 3 Flash Preview**
+  - Switched from Gemini 2.0 Flash to Gemini 3 Flash Preview for AI screenshot recognition
+  - Faster inference and more accurate screenshot titles
+  - Latest Google model via OpenRouter (still free)
+
 ## [0.1.139] - 2026-01-29
 
 ### Fixed
