@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.118] - 2026-01-29
+
+### Changed
+- **Screenshot+Edit hotkey** - Changed from Ctrl+Alt+D to Ctrl+Shift+D
+
 ## [0.1.117] - 2026-01-29
 
 ### Improved

@@ -1600,8 +1600,8 @@ pub fn run() {
                 }
             })?;
 
-            // Register global hotkey (Ctrl+Alt+D) - take screenshot and open editor
-            let screenshot_edit_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyD);
+            // Register global hotkey (Ctrl+Shift+D) - take screenshot and open editor
+            let screenshot_edit_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyD);
             let handle_for_screenshot_edit = app.handle().clone();
 
             app.global_shortcut().on_shortcut(screenshot_edit_shortcut, move |_app, _shortcut, event| {

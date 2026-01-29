@@ -223,6 +223,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.118',
+    date: '2026-01-29',
+    changes: [
+      { type: 'changed', text: 'Screenshot+Edit hotkey changed from Ctrl+Alt+D to Ctrl+Shift+D' },
+    ]
+  },
+  {
     version: '0.1.117',
     date: '2026-01-29',
     changes: [
@@ -315,7 +322,7 @@ const CHANGELOG = [
     date: '2026-01-27',
     changes: [
       { type: 'added', text: 'Copy File (F) button - copy screenshot image file to clipboard' },
-      { type: 'added', text: 'Ctrl+Alt+D hotkey - take screenshot and open editor immediately' },
+      { type: 'added', text: 'Ctrl+Shift+D hotkey - take screenshot and open editor immediately' },
       { type: 'added', text: 'Ctrl+Alt+F hotkey - take screenshot and copy file to clipboard' },
       { type: 'improved', text: 'Pleasant sounds - soft musical chimes replace harsh Windows beeps' },
     ]
@@ -2029,7 +2036,7 @@ export default function App() {
     return () => { unlisten.then(fn => fn()) }
   }, [saveLocation, uploadSecret])
 
-  // Listen for screenshot-and-edit event (Ctrl+Alt+D hotkey) - take screenshot and open editor
+  // Listen for screenshot-and-edit event (Ctrl+Shift+D hotkey) - take screenshot and open editor
   useEffect(() => {
     const unlisten = listen('screenshot-and-edit', async () => {
       try {
