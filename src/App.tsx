@@ -223,6 +223,15 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.129',
+    date: '2026-01-29',
+    changes: [
+      { type: 'fixed', text: 'Tray icon red dot now shows when recording - fixed missing resource bundling (NCAS-13)' },
+      { type: 'fixed', text: 'Upgraded to Fluent UI icons: gray circle (idle), red circle (recording), green checkmark (success)' },
+      { type: 'fixed', text: 'Success feedback after FFmpeg recording - tray icon flashes green when recording stops' },
+    ]
+  },
+  {
     version: '0.1.128',
     date: '2026-01-29',
     changes: [
@@ -1940,6 +1949,7 @@ export default function App() {
     setFfmpegOutputPath(null)
     recordingStartTime.current = null
     invoke('set_recording_state', { recording: false }).catch(() => {})
+    invoke('show_tray_success').catch(() => {})
   }, [videos, seconds])
 
   // Listen for quick-record event (FFmpeg full-screen, no picker)

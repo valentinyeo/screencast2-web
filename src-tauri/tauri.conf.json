@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Screencast2",
-  "version": "0.1.128",
+  "version": "0.1.129",
   "identifier": "com.screencast2.recorder",
   "build": {
     "frontendDist": "../dist",
@@ -42,7 +42,9 @@
       "icons/icon.ico"
     ],
     "resources": [
-      "icons/32x32_recording.png"
+      "icons/32x32.png",
+      "icons/32x32_recording.png",
+      "icons/32x32_success.png"
     ],
     "windows": {
       "nsis": {

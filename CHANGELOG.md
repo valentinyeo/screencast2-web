@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.129] - 2026-01-29
+
+### Fixed
+- **Tray icon red dot now shows when recording** - Fixed missing resource bundling for tray icon files (NCAS-13)
+  - All icon variants (idle, recording, success) are now properly bundled in the app
+  - Upgraded to Fluent UI icons: gray circle (idle), red circle (recording), green checkmark (success)
+- **Success feedback after FFmpeg recording** - Tray icon now flashes green checkmark when recording stops
+
 ## [0.1.128] - 2026-01-29
 
 ### Fixed
