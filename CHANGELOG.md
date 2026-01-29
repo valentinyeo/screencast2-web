@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.132] - 2026-01-29
+
+### Changed
+- **Upgraded AI model for screenshot naming** - Switched from Gemini 1.5 Flash to Gemini 3 Flash Preview
+
 ## [0.1.131] - 2026-01-29
 
 ### Added

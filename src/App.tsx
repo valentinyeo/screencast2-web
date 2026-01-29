@@ -223,6 +223,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.132',
+    date: '2026-01-29',
+    changes: [
+      { type: 'changed', text: 'Upgraded AI model for screenshot naming - now using Gemini 3 Flash Preview' },
+    ]
+  },
+  {
     version: '0.1.131',
     date: '2026-01-29',
     changes: [
@@ -2493,7 +2500,7 @@ export default function App() {
           'HTTP-Referer': 'https://screencast2.app'
         },
         body: JSON.stringify({
-          model: 'google/gemini-flash-1.5',
+          model: 'google/gemini-3-flash-preview',
           messages: [
             {
               role: 'user',
