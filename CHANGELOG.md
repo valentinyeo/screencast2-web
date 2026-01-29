@@ -2,6 +2,17 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.135] - 2026-01-29
+
+### Removed
+- **Removed duplicate Recent Videos view** - The main view already has video listing with grid/list toggle, so the separate "Recent Videos" page was redundant (NCAS-29)
+
+### Added
+- **Cloudflare Admin button on main view** - Quick access to R2 dashboard directly from the main screen
+
+### Improved
+- After recording, the app now navigates directly to the main view instead of a separate videos page
+
 ## [0.1.134] - 2026-01-29
 
 ### Fixed

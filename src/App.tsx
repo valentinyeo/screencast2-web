@@ -77,7 +77,7 @@ function playSound(type: 'start' | 'stop'): void {
 }
 
 type RecordingState = 'idle' | 'recording' | 'paused'
-type View = 'main' | 'settings' | 'videos' | 'screenshots'
+type View = 'main' | 'settings' | 'screenshots'
 type SettingsTab = 'general' | 'shortcuts' | 'whatsnew' | 'debug'
 type Codec = 'av1' | 'vp9' | 'mp4'
 type Bitrate = '500000' | '1000000' | '2000000' | '4000000' | '8000000'
@@ -222,6 +222,15 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.135',
+    date: '2026-01-29',
+    changes: [
+      { type: 'removed', text: 'Removed duplicate Recent Videos view - main view now has all features (NCAS-29)' },
+      { type: 'added', text: 'Cloudflare Admin button added to main view for quick R2 dashboard access' },
+      { type: 'improved', text: 'After recording, now goes directly to main view instead of separate videos page' },
+    ]
+  },
   {
     version: '0.1.134',
     date: '2026-01-29',
@@ -1712,7 +1721,7 @@ export default function App() {
             getCurrentWindow().show().catch(() => {})
             getCurrentWindow().maximize().catch(() => {})
             getCurrentWindow().setFocus().catch(() => {})
-            setView('videos')
+            setView('main')
             setSelectedVideo(videoInfo)
           }, 500)
 
@@ -4170,19 +4179,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [selectedVideo, editingFilename, activeTab])
 
-  // Videos view Escape key handler (must be at top level, not inside conditional)
-  useEffect(() => {
-    if (view !== 'videos') return
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setView('main')
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [view])
-
   // Settings view Escape key handler
   useEffect(() => {
     if (view !== 'settings') return
@@ -4867,195 +4863,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         </div>
       )}
       </>
-    )
-  }
-
-  // Videos view
-  if (view === 'videos') {
-    return (
-      <div style={styles.settingsLayout}>
-        <main style={{...styles.content, padding: 24, width: '100%'}}>
-          <div style={styles.contentHeader}>
-            <button style={styles.backButton} onClick={() => setView('main')}>
-              ← Back
-            </button>
-            <h1 style={styles.pageTitle}>Recent Videos</h1>
-            <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
-              {importing && (
-                <span style={{ fontSize: 12, color: '#888' }}>
-                  {importProgress || 'Importing...'}
-                </span>
-              )}
-              <button
-                style={{
-                  background: '#1a1a1a',
-                  border: '1px solid #333',
-                  color: '#fff',
-                  padding: '8px 16px',
-                  borderRadius: 6,
-                  cursor: importing ? 'not-allowed' : 'pointer',
-                  fontSize: 13,
-                  opacity: importing ? 0.6 : 1
-                }}
-                onClick={importVideos}
-                disabled={importing}
-                title="Import and compress existing video files"
-              >
-                {importing ? 'Importing...' : 'Import'}
-              </button>
-              <button
-                style={{
-                  background: '#1a1a1a',
-                  border: '1px solid #333',
-                  color: '#fff',
-                  padding: '8px 16px',
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                  fontSize: 13
-                }}
-                onClick={cleanupUploadedFiles}
-                title="Delete local files that have been uploaded to Cloudflare"
-              >
-                Clean Up Uploaded Files
-              </button>
-              <button
-                style={{
-                  background: '#1a1a1a',
-                  border: '1px solid #333',
-                  color: '#fff',
-                  padding: '8px 16px',
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                  fontSize: 13
-                }}
-                onClick={() => window.open('https://dash.cloudflare.com/7865043d9ae730882b77f3d5d670c158/r2/default/buckets/screencast2', '_blank')}
-                title="Open Cloudflare R2 dashboard"
-              >
-                Cloudflare Admin
-              </button>
-            </div>
-          </div>
-
-          {videos.length === 0 ? (
-            <div style={styles.emptyState}>
-              <div style={styles.emptyIcon}></div>
-              <div style={styles.emptyText}>No recordings yet</div>
-              <div style={styles.emptyHint}>Press Record or Ctrl+Shift+R to start</div>
-            </div>
-          ) : (
-            <div style={styles.videoList}>
-              {videos.map(video => (
-                <div
-                  key={video.id}
-                  style={styles.videoCard}
-                  onClick={() => setSelectedVideo(video)}
-                >
-                  <div style={styles.videoThumbnail}>
-                    <span style={styles.videoPlayIcon}></span>
-                    <span style={styles.videoDuration}>{formatDuration(video.duration)}</span>
-                  </div>
-                  <div style={styles.videoInfo}>
-                    <div style={styles.videoName}>{video.filename}</div>
-                    <div style={styles.videoMeta}>
-                      {formatDate(video.date)} • {formatSize(video.size)}
-                      {video.transcript && ' • Transcribed'}
-                    </div>
-                  </div>
-                  <div style={styles.videoActions}>
-                    {video.cloudflareUrl && (
-                      <span style={styles.cloudflaredBadge} title="Shared to Cloudflare">CF</span>
-                    )}
-                    {video.transcribing ? (
-                      <span style={styles.transcribingIndicator}>...</span>
-                    ) : video.transcript ? (
-                      <span style={styles.transcribedBadge} title="Transcribed">T</span>
-                    ) : null}
-                    {video.path && (
-                      <>
-                        <button
-                          style={styles.actionIconButton}
-                          onClick={(e) => { e.stopPropagation(); openVideo(video); }}
-                          title="Open File"
-                        >
-                          Open
-                        </button>
-                        <button
-                          style={styles.actionIconButton}
-                          onClick={async (e) => {
-                            e.stopPropagation();
-                            try {
-                              await invoke('copy_file_to_clipboard', { path: video.path });
-                              addLog('File copied to clipboard!');
-                            } catch (err) {
-                              addLog(`Failed to copy file: ${err}`);
-                            }
-                          }}
-                          title="Copy File"
-                        >
-                          Copy
-                        </button>
-                      </>
-                    )}
-                    {video.transcript && (
-                      <button
-                        style={styles.actionIconButton}
-                        onClick={async (e) => {
-                          e.stopPropagation();
-                          try {
-                            await navigator.clipboard.writeText(video.transcript!);
-                            const btn = e.currentTarget;
-                            const originalText = btn.textContent;
-                            btn.textContent = 'OK';
-                            setTimeout(() => { btn.textContent = originalText; }, 1000);
-                            addLog('Transcript copied to clipboard!');
-                          } catch (err) {
-                            addLog(`Failed to copy transcript: ${err}`);
-                          }
-                        }}
-                        title="Copy Transcript (Ctrl+Shift+C)"
-                      >
-                        Text
-                      </button>
-                    )}
-                    {video.cloudflareUrl && (
-                      <button
-                        style={styles.actionIconButton}
-                        onClick={async (e) => {
-                          e.stopPropagation();
-                          try {
-                            await navigator.clipboard.writeText(video.cloudflareUrl!);
-                            addLog('Link copied to clipboard!');
-                          } catch (err) {
-                            addLog(`Failed to copy link: ${err}`);
-                          }
-                        }}
-                        title="Copy Link"
-                      >
-                        Link
-                      </button>
-                    )}
-                    <button
-                      style={{...styles.actionIconButton, ...(uploading ? styles.actionIconButtonDisabled : {})}}
-                      onClick={(e) => { e.stopPropagation(); uploadToCloudflare(video); }}
-                      disabled={uploading}
-                      title={video.cloudflareUrl ? 'Re-share to Cloudflare' : 'Share to Cloudflare'}
-                    >
-                      Cloud
-                    </button>
-                    <button
-                      style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
-                      onClick={(e) => { e.stopPropagation(); deleteVideo(video, false); }}
-                      title="Remove from list"
-                    >
-                      ×
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </main>
-      </div>
     )
   }
 
@@ -6025,6 +5832,13 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               Clean Up
             </button>
           )}
+          <button
+            style={{...styles.settingsButtonSmall, fontSize: 11, padding: '4px 8px'}}
+            onClick={() => window.open('https://dash.cloudflare.com/7865043d9ae730882b77f3d5d670c158/r2/default/buckets/screencast2', '_blank')}
+            title="Open Cloudflare R2 dashboard"
+          >
+            CF Admin
+          </button>
           <button style={styles.settingsButtonSmall} onClick={() => setView('settings')}>
             Settings
           </button>
