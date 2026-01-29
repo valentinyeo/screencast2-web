@@ -2,6 +2,16 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.112] - 2026-01-29
+
+### Added
+- **Kill Stuck FFmpeg** - New tray menu option to kill orphaned FFmpeg processes that keep running after a crash
+- **Auto-cleanup on startup** - App now automatically kills any orphaned FFmpeg processes when it starts
+- **Force kill timeout** - If FFmpeg doesn't stop gracefully within 5 seconds, it's force killed
+
+### Fixed
+- **Runaway FFmpeg processes** - FFmpeg no longer continues running indefinitely after recording failures
+
 ## [0.1.111] - 2026-01-29
 
 ### Improved

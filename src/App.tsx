@@ -223,6 +223,15 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.112',
+    date: '2026-01-29',
+    changes: [
+      { type: 'added', text: 'Kill Stuck FFmpeg - new tray menu option to kill orphaned FFmpeg processes' },
+      { type: 'added', text: 'Auto-cleanup on startup - kills any orphaned FFmpeg processes when app starts' },
+      { type: 'fixed', text: 'Runaway FFmpeg processes no longer continue after recording failures' },
+    ]
+  },
+  {
     version: '0.1.111',
     date: '2026-01-29',
     changes: [

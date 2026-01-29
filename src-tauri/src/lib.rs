@@ -173,6 +173,7 @@ fn build_tray_menu(app: &AppHandle, recording: bool) -> tauri::Result<Menu<tauri
     let version = env!("CARGO_PKG_VERSION");
     let sep = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
+    let sep3 = PredefinedMenuItem::separator(app)?;
 
     // Version (disabled, just for info)
     let version_item = MenuItem::with_id(app, "version", format!("Screencast v{}", version), false, None::<&str>)?;
@@ -188,6 +189,9 @@ fn build_tray_menu(app: &AppHandle, recording: bool) -> tauri::Result<Menu<tauri
     let pause_rec = MenuItem::with_id(app, "pause_recording", "⏸ Pause/Resume", recording, None::<&str>)?;
     let restart_rec = MenuItem::with_id(app, "restart_recording", "↻ Restart Recording", recording, None::<&str>)?;
     let cancel_rec = MenuItem::with_id(app, "cancel_recording", "✕ Cancel Recording", recording, None::<&str>)?;
+
+    // Cleanup option (only enabled when NOT recording)
+    let kill_ffmpeg = MenuItem::with_id(app, "kill_ffmpeg", "⚠ Kill Stuck FFmpeg", !recording, None::<&str>)?;
 
     // Window controls
     let show = MenuItem::with_id(app, "show", "Show Window", true, None::<&str>)?;
@@ -205,6 +209,8 @@ fn build_tray_menu(app: &AppHandle, recording: bool) -> tauri::Result<Menu<tauri
         &restart_rec,
         &cancel_rec,
         &sep2,
+        &kill_ffmpeg,
+        &sep3,
         &show,
         &settings,
         &restart_app,
@@ -1134,8 +1140,28 @@ fn stop_ffmpeg_recording() -> Result<String, String> {
                 if let Some(ref mut stdin) = child.stdin {
                     let _ = stdin.write_all(b"q");
                 }
-                // Wait for process to finish (with timeout)
-                let _ = child.wait();
+
+                // Wait with timeout - if FFmpeg doesn't stop gracefully, force kill
+                let start = std::time::Instant::now();
+                let timeout = std::time::Duration::from_secs(5);
+
+                loop {
+                    match child.try_wait() {
+                        Ok(Some(_)) => break, // Process exited
+                        Ok(None) => {
+                            if start.elapsed() > timeout {
+                                // Timeout - force kill
+                                println!("[FFMPEG] Graceful stop timed out, force killing...");
+                                let _ = child.kill();
+                                let _ = child.wait();
+                                break;
+                            }
+                            // Wait a bit before checking again
+                            std::thread::sleep(std::time::Duration::from_millis(100));
+                        }
+                        Err(_) => break, // Error checking - assume exited
+                    }
+                }
             }
         }
     }
@@ -1395,9 +1421,13 @@ pub fn run() {
             get_video_duration,
             compress_video,
             copy_file,
-            rename_file
+            rename_file,
+            kill_orphaned_ffmpeg
         ])
         .setup(|app| {
+            // Cleanup any orphaned FFmpeg processes from previous crashes
+            cleanup_orphaned_ffmpeg_on_startup();
+
             let handle = app.handle().clone();
 
             // Build tray menu
@@ -1452,6 +1482,21 @@ pub fn run() {
                         }
                         "settings" => {
                             let _ = app.emit("open-settings", ());
+                        }
+                        "kill_ffmpeg" => {
+                            // Kill any stuck FFmpeg processes
+                            match kill_orphaned_ffmpeg() {
+                                Ok(count) => {
+                                    if count > 0 {
+                                        println!("[TRAY] Killed {} FFmpeg process(es)", count);
+                                    } else {
+                                        println!("[TRAY] No FFmpeg processes found");
+                                    }
+                                }
+                                Err(e) => {
+                                    println!("[TRAY] Error killing FFmpeg: {}", e);
+                                }
+                            }
                         }
                         "restart" => {
                             release_lock();
