@@ -2,6 +2,15 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.113] - 2026-01-29
+
+### Fixed
+- **FFmpeg orphan cleanup** - Defense-in-depth approach to ensure FFmpeg processes never get orphaned:
+  - PID tracking: Stores FFmpeg process ID for targeted cleanup
+  - Pre-flight cleanup: Kills any orphaned FFmpeg before starting new recording
+  - Safety net verification: After stop, verifies process is dead and kills by PID if needed
+  - Frontend error handling: Triggers cleanup on start/stop failures
+
 ## [0.1.112] - 2026-01-29
 
 ### Added

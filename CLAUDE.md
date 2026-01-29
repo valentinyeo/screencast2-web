@@ -24,14 +24,33 @@ When changing encoding settings, always start with the **most aggressive** (smal
 
 This project uses Claude Code's Task system for multi-session coordination.
 
-**Task List ID:** `91927f39-11a6-46db-b6cf-9d1c2638c1ef` (13 tasks: backend, API, UI)
+**Task List ID:** `5f8ab948-5214-41c0-9e69-83d6ee52992f`
 
 **Start Claude with this task list:**
 ```bash
-claude-sc2    # Uses alias from ~/.bashrc
-# or
-CLAUDE_CODE_TASK_LIST_ID=91927f39-11a6-46db-b6cf-9d1c2638c1ef claude
+CLAUDE_CODE_TASK_LIST_ID=5f8ab948-5214-41c0-9e69-83d6ee52992f claude
 ```
+
+### Hypertask Board Sync
+
+**Board URL:** https://app.hypertask.ai/share/project?id=29e74e8f-8820-4f19-89e9-6ecd3d7bfd48
+
+Tasks are synced from the Hypertask board. Each task has a `NCAS-X` ID for cross-reference.
+
+**Last Sync: 2026-01-29**
+
+| Hypertask ID | Status | Description |
+|--------------|--------|-------------|
+| NCAS-10 | ⚠️ Pending | FFmpeg stays active on failed screencast (URGENT) |
+| NCAS-9 | ❓ Clarify | Ctrl+Shift+D not working (app uses Ctrl+Alt+D - is this a typo?) |
+| NCAS-8 | ⚠️ Pending | Add Cloudflare admin link to main view |
+| NCAS-7 | ⚠️ Pending | Remove double popup from cleanup button |
+| NCAS-6 | ⚠️ Pending | Make screenshot capture instant |
+| NCAS-5 | ✅ Done | Ctrl+Alt+F to copy image file (implemented) |
+| NCAS-4 | ✅ Done | Ctrl+Alt+D to open editor after screenshot (implemented) |
+| NCAS-3 | ✅ Done | Softer confirmation sounds (implemented v0.1.40) |
+| NCAS-2 | ✅ Done | Button to copy file to clipboard (implemented) |
+| NCAS-1 | ✅ Done | AI-powered screenshot naming (implemented v0.1.49) |
 
 All Claude sessions on this project will share the same tasks and see real-time updates. Subagents automatically inherit the parent session's task list.
 
@@ -86,7 +105,7 @@ See `/home/valentin/.claude/CLAUDE.md` for detailed task system documentation.
 
 ## Version Management
 
-**Current Version:** 0.1.112
+**Current Version:** 0.1.113
 
 **CRITICAL: Bump version before EVERY push!**
 

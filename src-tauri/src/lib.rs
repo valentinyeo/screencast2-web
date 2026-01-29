@@ -25,6 +25,8 @@ static LOCK_FILE: std::sync::OnceLock<std::sync::Mutex<Option<std::fs::File>>> =
 static FFMPEG_PROCESS: std::sync::OnceLock<Mutex<Option<Child>>> = std::sync::OnceLock::new();
 static FFMPEG_OUTPUT_PATH: std::sync::OnceLock<Mutex<Option<String>>> = std::sync::OnceLock::new();
 static FFMPEG_PAUSED: AtomicBool = AtomicBool::new(false);
+// Store FFmpeg PID for orphan cleanup safety net
+static FFMPEG_PID: std::sync::OnceLock<Mutex<Option<u32>>> = std::sync::OnceLock::new();
 
 fn get_log_path() -> PathBuf {
     // Use local app data folder for logs
@@ -904,6 +906,14 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String, au
         }
     }
 
+    // Kill any orphaned FFmpeg processes before starting (safety net)
+    let orphans = count_ffmpeg_processes();
+    if orphans > 0 {
+        println!("[FFMPEG] Found {} orphan(s) before start, killing...", orphans);
+        let _ = kill_orphaned_ffmpeg();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+
     // Get monitor bounds at cursor position (captures screen where mouse is)
     let (x, y, width, height) = get_monitor_bounds_at_cursor();
 
@@ -1022,6 +1032,15 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String, au
 
     let child = cmd.spawn()
         .map_err(|e| format!("Failed to start FFmpeg: {}", e))?;
+
+    // Store PID for safety net cleanup
+    let pid = child.id();
+    let _ = FFMPEG_PID.get_or_init(|| Mutex::new(None));
+    if let Some(mutex) = FFMPEG_PID.get() {
+        if let Ok(mut guard) = mutex.lock() {
+            *guard = Some(pid);
+        }
+    }
 
     // Store process and output path, reset paused state
     FFMPEG_PAUSED.store(false, Ordering::SeqCst);
@@ -1169,6 +1188,20 @@ fn stop_ffmpeg_recording() -> Result<String, String> {
     // Reset paused state
     FFMPEG_PAUSED.store(false, Ordering::SeqCst);
 
+    // SAFETY NET: Get stored PID and verify process is dead
+    let stored_pid = if let Some(mutex) = FFMPEG_PID.get() {
+        if let Ok(mut guard) = mutex.lock() { guard.take() } else { None }
+    } else { None };
+
+    // If we had a PID, verify the process is actually dead
+    if let Some(pid) = stored_pid {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        if is_pid_running(pid) {
+            println!("[FFMPEG] Process {} still running after stop, killing by PID...", pid);
+            kill_ffmpeg_by_pid(pid);
+        }
+    }
+
     output_path.ok_or_else(|| "No recording in progress".to_string())
 }
 
@@ -1262,6 +1295,44 @@ fn count_ffmpeg_processes() -> u32 {
             }
             Err(_) => 0
         }
+    }
+}
+
+// Kill FFmpeg by specific PID (for safety net cleanup)
+fn kill_ffmpeg_by_pid(pid: u32) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("taskkill")
+            .args(["/F", "/PID", &pid.to_string()])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Command::new("kill")
+            .args(["-9", &pid.to_string()])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    }
+}
+
+// Check if specific PID is still running as FFmpeg
+fn is_pid_running(pid: u32) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {}", pid), "/NH"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).contains("ffmpeg.exe"))
+            .unwrap_or(false)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::path::Path::new(&format!("/proc/{}", pid)).exists()
     }
 }
 

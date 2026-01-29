@@ -223,6 +223,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.113',
+    date: '2026-01-29',
+    changes: [
+      { type: 'fixed', text: 'FFmpeg orphan cleanup - defense-in-depth with PID tracking, pre-flight cleanup, and safety net verification' },
+    ]
+  },
+  {
     version: '0.1.112',
     date: '2026-01-29',
     changes: [
@@ -1733,6 +1740,8 @@ export default function App() {
 
       } catch (e) {
         addLog(`Failed to start FFmpeg recording: ${e}`)
+        // Cleanup any partial FFmpeg process that may have started
+        invoke('kill_orphaned_ffmpeg').catch(() => {})
         // Fall back to browser recording
         start()
       }
@@ -1811,6 +1820,8 @@ export default function App() {
 
     } catch (e) {
       addLog(`Failed to stop FFmpeg recording: ${e}`)
+      // Safety net: kill any orphaned FFmpeg process
+      invoke('kill_orphaned_ffmpeg').catch(() => {})
     }
 
     setFfmpegRecording(false)
