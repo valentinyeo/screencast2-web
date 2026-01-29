@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.133] - 2026-01-29
+
+### Fixed
+- **Tray icon now actually changes when recording** - Icons are now embedded in the binary instead of loaded from external files (NCAS-13)
+  - Hot-swap was only copying the exe, but resources (icon files) were never extracted
+  - Now uses `include_bytes!` to embed icons directly in the Rust binary
+  - Works correctly with both full install and hot-swap methods
+
 ## [0.1.132] - 2026-01-29
 
 ### Changed

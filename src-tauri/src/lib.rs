@@ -18,6 +18,11 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 
 static RECORDING: AtomicBool = AtomicBool::new(false);
 
+// Embed tray icons directly in binary (avoids resource extraction issues with hot-swap)
+static ICON_IDLE: &[u8] = include_bytes!("../icons/32x32.png");
+static ICON_RECORDING: &[u8] = include_bytes!("../icons/32x32_recording.png");
+static ICON_SUCCESS: &[u8] = include_bytes!("../icons/32x32_success.png");
+
 // Store lock file handle globally to keep it open for app lifetime
 static LOCK_FILE: std::sync::OnceLock<std::sync::Mutex<Option<std::fs::File>>> = std::sync::OnceLock::new();
 
@@ -237,37 +242,22 @@ fn update_tray(app: &AppHandle, recording: bool) {
         let _ = tray.set_tooltip(Some(tooltip));
         println!("[TRAY DEBUG] Tooltip set to: {}", tooltip);
 
-        // Update icon to show recording state
-        let icon_path = if recording {
-            "icons/32x32_recording.png"
-        } else {
-            "icons/32x32.png"
-        };
-        println!("[TRAY DEBUG] Icon path: {}", icon_path);
+        // Update icon to show recording state (using embedded icons)
+        let icon_bytes = if recording { ICON_RECORDING } else { ICON_IDLE };
+        println!("[TRAY DEBUG] Using embedded icon, {} bytes, recording={}", icon_bytes.len(), recording);
 
-        // Load and set tray icon
-        let resource_dir = app.path().resource_dir().unwrap();
-        let full_icon_path = resource_dir.join(icon_path);
-        println!("[TRAY DEBUG] Full icon path: {:?}", full_icon_path);
-
-        match std::fs::read(&full_icon_path) {
-            Ok(icon_bytes) => {
-                println!("[TRAY DEBUG] Icon file read successfully, {} bytes", icon_bytes.len());
-                match image::load_from_memory(&icon_bytes) {
-                    Ok(img) => {
-                        let rgba = img.to_rgba8();
-                        let (width, height) = rgba.dimensions();
-                        println!("[TRAY DEBUG] Image decoded: {}x{}", width, height);
-                        let icon = Image::new_owned(rgba.into_raw(), width, height);
-                        match tray.set_icon(Some(icon)) {
-                            Ok(_) => println!("[TRAY DEBUG] Icon set successfully!"),
-                            Err(e) => println!("[TRAY DEBUG] Failed to set icon: {:?}", e),
-                        }
-                    }
-                    Err(e) => println!("[TRAY DEBUG] Failed to decode image: {:?}", e),
+        match image::load_from_memory(icon_bytes) {
+            Ok(img) => {
+                let rgba = img.to_rgba8();
+                let (width, height) = rgba.dimensions();
+                println!("[TRAY DEBUG] Image decoded: {}x{}", width, height);
+                let icon = Image::new_owned(rgba.into_raw(), width, height);
+                match tray.set_icon(Some(icon)) {
+                    Ok(_) => println!("[TRAY DEBUG] Icon set successfully!"),
+                    Err(e) => println!("[TRAY DEBUG] Failed to set icon: {:?}", e),
                 }
             }
-            Err(e) => println!("[TRAY DEBUG] Failed to read icon file: {:?}", e),
+            Err(e) => println!("[TRAY DEBUG] Failed to decode embedded image: {:?}", e),
         }
     } else {
         println!("[TRAY DEBUG] Tray not found!");
@@ -287,26 +277,21 @@ fn get_recording_state() -> bool {
 
 #[tauri::command]
 fn show_tray_success(app: AppHandle) {
-    // Change tray icon to success icon
+    // Change tray icon to success icon (using embedded icon)
     if let Some(tray) = app.tray_by_id("main") {
-        let resource_dir = app.path().resource_dir().unwrap();
-        let icon_path = resource_dir.join("icons/32x32_success.png");
+        if let Ok(img) = image::load_from_memory(ICON_SUCCESS) {
+            let rgba = img.to_rgba8();
+            let (width, height) = rgba.dimensions();
+            let icon = Image::new_owned(rgba.into_raw(), width, height);
+            let _ = tray.set_icon(Some(icon));
 
-        if let Ok(icon_bytes) = std::fs::read(&icon_path) {
-            if let Ok(img) = image::load_from_memory(&icon_bytes) {
-                let rgba = img.to_rgba8();
-                let (width, height) = rgba.dimensions();
-                let icon = Image::new_owned(rgba.into_raw(), width, height);
-                let _ = tray.set_icon(Some(icon));
-
-                // Revert to normal icon after 2 seconds
-                let app_handle = app.clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_secs(2));
-                    let recording = RECORDING.load(Ordering::SeqCst);
-                    update_tray(&app_handle, recording);
-                });
-            }
+            // Revert to normal icon after 2 seconds
+            let app_handle = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                let recording = RECORDING.load(Ordering::SeqCst);
+                update_tray(&app_handle, recording);
+            });
         }
     }
 }

@@ -223,6 +223,14 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.133',
+    date: '2026-01-29',
+    changes: [
+      { type: 'fixed', text: 'Tray icon now actually changes when recording - icons embedded in binary (NCAS-13)' },
+      { type: 'fixed', text: 'Hot-swap now works correctly - no longer depends on external resource files' },
+    ]
+  },
+  {
     version: '0.1.132',
     date: '2026-01-29',
     changes: [
