@@ -223,6 +223,17 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.127',
+    date: '2026-01-29',
+    changes: [
+      { type: 'added', text: 'Alt+1/Alt+2 keyboard shortcuts to switch between Screencasts and Screenshots tabs (NCAS-23)' },
+      { type: 'added', text: 'j/k keyboard navigation to cycle through items in list and tile views (NCAS-24)' },
+      { type: 'added', text: 'Enter key opens focused item (video detail or screenshot file)' },
+      { type: 'added', text: 'Focused item indicator - blue border highlights the selected item' },
+      { type: 'improved', text: 'Focused items automatically scroll into view when navigating with j/k' },
+    ]
+  },
+  {
     version: '0.1.125',
     date: '2026-01-29',
     changes: [
@@ -1241,6 +1252,7 @@ export default function App() {
   const [videoDetailKey, setVideoDetailKey] = useState(0)
   const [editingScreenshot, setEditingScreenshot] = useState<ScreenshotInfo | null>(null)
   const imageEditorRef = useRef<any>(null)
+  const [focusedIndex, setFocusedIndex] = useState<number>(-1) // -1 means no item focused
 
   // Theme state - persisted to localStorage
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
@@ -4143,6 +4155,101 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [editingScreenshot])
 
+  // Main view Alt+1/Alt+2 tab switching
+  useEffect(() => {
+    if (view !== 'main') return
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Alt+1: Switch to Screencasts tab
+      if (e.altKey && e.key === '1' && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+        e.preventDefault()
+        setMainTab('videos')
+      }
+      // Alt+2: Switch to Screenshots tab
+      if (e.altKey && e.key === '2' && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+        e.preventDefault()
+        setMainTab('screenshots')
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [view])
+
+  // Main view j/k/Enter keyboard navigation for items
+  useEffect(() => {
+    if (view !== 'main') return
+    if (selectedVideo || editingScreenshot) return // Don't navigate when detail view is open
+
+    // Get flat array of items based on current tab
+    const items = mainTab === 'videos' ? videos : screenshots
+    const totalItems = items.length
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement
+      // Ignore when typing in input/textarea
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return
+
+      // j: Move to next item
+      if (e.key === 'j' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        if (totalItems === 0) return
+        setFocusedIndex(prev => {
+          if (prev < 0 || prev >= totalItems - 1) return 0 // Start from beginning or wrap around
+          return prev + 1
+        })
+      }
+
+      // k: Move to previous item
+      if (e.key === 'k' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        if (totalItems === 0) return
+        setFocusedIndex(prev => {
+          if (prev <= 0) return totalItems - 1 // Wrap to end
+          return prev - 1
+        })
+      }
+
+      // Enter: Open focused item
+      if (e.key === 'Enter' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        if (focusedIndex >= 0 && focusedIndex < totalItems) {
+          e.preventDefault()
+          if (mainTab === 'videos') {
+            setSelectedVideo(videos[focusedIndex])
+          } else {
+            // For screenshots, open the file
+            const screenshot = screenshots[focusedIndex]
+            if (screenshot.path) {
+              invoke('open_file', { path: screenshot.path }).catch((err) => {
+                addLog(`Failed to open screenshot: ${err}`)
+              })
+            }
+          }
+        }
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [view, mainTab, videos, screenshots, focusedIndex, selectedVideo, editingScreenshot])
+
+  // Reset focusedIndex when switching tabs or when items change
+  useEffect(() => {
+    setFocusedIndex(-1)
+  }, [mainTab])
+
+  // Scroll focused item into view
+  useEffect(() => {
+    if (focusedIndex < 0 || view !== 'main') return
+    const items = mainTab === 'videos' ? videos : screenshots
+    if (focusedIndex >= items.length) return
+    const item = items[focusedIndex]
+    // Find the element by data attribute
+    const element = document.querySelector(`[data-item-id="${item.id}"]`)
+    if (element) {
+      element.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    }
+  }, [focusedIndex, view, mainTab, videos, screenshots])
+
   if (selectedVideo) {
     return (
       <>
@@ -5527,6 +5634,43 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               </div>
 
               <div style={styles.settingGroup}>
+                <h3 style={styles.groupTitle}>Main View</h3>
+                <p style={{ color: '#888', fontSize: 13, marginBottom: 16 }}>
+                  Keyboard shortcuts for navigating the main screen.
+                </p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Alt + 1</div>
+                      <div style={styles.settingDesc}>Switch to Screencasts tab</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Tab</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Alt + 2</div>
+                      <div style={styles.settingDesc}>Switch to Screenshots tab</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Tab</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>j / k</div>
+                      <div style={styles.settingDesc}>Navigate to next / previous item</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Navigate</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Enter</div>
+                      <div style={styles.settingDesc}>Open focused item (video detail or screenshot)</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Open</span>
+                  </div>
+                </div>
+              </div>
+
+              <div style={styles.settingGroup}>
                 <h3 style={styles.groupTitle}>Screenshots View</h3>
                 <p style={{ color: '#888', fontSize: 13, marginBottom: 16 }}>
                   Keyboard shortcuts when viewing screenshots. Focus a screenshot card first.
@@ -5869,10 +6013,16 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               {groupByDate(videos).map(({ group, items }) => (
                 <div key={group}>
                   <div style={styles.dateGroupHeader}>{group}</div>
-                  {items.map(video => (
+                  {items.map(video => {
+                    const isFocused = videos.indexOf(video) === focusedIndex
+                    return (
                     <div
                       key={video.id}
-                      style={styles.videoCardMain}
+                      data-item-id={video.id}
+                      style={{
+                        ...styles.videoCardMain,
+                        ...(isFocused ? { outline: '2px solid #4a9eff', outlineOffset: -2 } : {})
+                      }}
                       onClick={() => setSelectedVideo(video)}
                     >
                       <div style={styles.videoThumbnailMain}>
@@ -5953,7 +6103,8 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         </button>
                       </div>
                     </div>
-                  ))}
+                    )
+                  })}
                 </div>
               ))}
             </div>
@@ -5968,32 +6119,35 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
                     gap: 16,
                   }}>
-                    {items.map(video => (
+                    {items.map(video => {
+                      const isFocused = videos.indexOf(video) === focusedIndex
+                      return (
                       <div
                         key={video.id}
+                        data-item-id={video.id}
                         tabIndex={0}
                         style={{
                           background: '#0a0a0a',
-                          border: '1px solid #222',
+                          border: isFocused ? '2px solid #4a9eff' : '1px solid #222',
                           borderRadius: 8,
                           overflow: 'hidden',
                           cursor: 'pointer',
                           transition: 'all 0.2s',
                         }}
                         onMouseEnter={(e) => {
-                          e.currentTarget.style.borderColor = '#444'
+                          if (!isFocused) e.currentTarget.style.borderColor = '#444'
                           e.currentTarget.style.transform = 'translateY(-2px)'
                         }}
                         onMouseLeave={(e) => {
-                          e.currentTarget.style.borderColor = '#222'
+                          if (!isFocused) e.currentTarget.style.borderColor = '#222'
                           e.currentTarget.style.transform = 'translateY(0)'
                         }}
                         onFocus={(e) => {
-                          e.currentTarget.style.borderColor = '#444'
+                          if (!isFocused) e.currentTarget.style.borderColor = '#444'
                           e.currentTarget.style.transform = 'translateY(-2px)'
                         }}
                         onBlur={(e) => {
-                          e.currentTarget.style.borderColor = '#222'
+                          if (!isFocused) e.currentTarget.style.borderColor = '#222'
                           e.currentTarget.style.transform = 'translateY(0)'
                         }}
                         onClick={() => setSelectedVideo(video)}
@@ -6154,7 +6308,8 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           </div>
                         </div>
                       </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 </div>
               ))}
@@ -6173,10 +6328,16 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               {groupByDate(screenshots).map(({ group, items }) => (
                 <div key={group}>
                   <div style={styles.dateGroupHeader}>{group}</div>
-                  {items.map(screenshot => (
+                  {items.map(screenshot => {
+                    const isFocused = screenshots.indexOf(screenshot) === focusedIndex
+                    return (
                     <div
                       key={screenshot.id}
-                      style={styles.videoCardMain}
+                      data-item-id={screenshot.id}
+                      style={{
+                        ...styles.videoCardMain,
+                        ...(isFocused ? { outline: '2px solid #4a9eff', outlineOffset: -2 } : {})
+                      }}
                       onClick={async () => {
                         if (screenshot.path) {
                           try {
@@ -6313,7 +6474,8 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         </button>
                       </div>
                     </div>
-                  ))}
+                    )
+                  })}
                 </div>
               ))}
             </div>
@@ -6328,32 +6490,35 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
                     gap: 16,
                   }}>
-                    {items.map(screenshot => (
+                    {items.map(screenshot => {
+                      const isFocused = screenshots.indexOf(screenshot) === focusedIndex
+                      return (
                       <div
                         key={screenshot.id}
+                        data-item-id={screenshot.id}
                         tabIndex={0}
                         style={{
                           background: '#0a0a0a',
-                          border: '1px solid #222',
+                          border: isFocused ? '2px solid #4a9eff' : '1px solid #222',
                           borderRadius: 8,
                           overflow: 'hidden',
                           cursor: 'pointer',
                           transition: 'all 0.2s',
                         }}
                         onMouseEnter={(e) => {
-                          e.currentTarget.style.borderColor = '#444'
+                          if (!isFocused) e.currentTarget.style.borderColor = '#444'
                           e.currentTarget.style.transform = 'translateY(-2px)'
                         }}
                         onMouseLeave={(e) => {
-                          e.currentTarget.style.borderColor = '#222'
+                          if (!isFocused) e.currentTarget.style.borderColor = '#222'
                           e.currentTarget.style.transform = 'translateY(0)'
                         }}
                         onFocus={(e) => {
-                          e.currentTarget.style.borderColor = '#444'
+                          if (!isFocused) e.currentTarget.style.borderColor = '#444'
                           e.currentTarget.style.transform = 'translateY(-2px)'
                         }}
                         onBlur={(e) => {
-                          e.currentTarget.style.borderColor = '#222'
+                          if (!isFocused) e.currentTarget.style.borderColor = '#222'
                           e.currentTarget.style.transform = 'translateY(0)'
                         }}
                         onClick={async () => {
@@ -6566,7 +6731,8 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           </div>
                         </div>
                       </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 </div>
               ))}

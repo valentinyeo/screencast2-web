@@ -2,6 +2,17 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.127] - 2026-01-29
+
+### Added
+- **Alt+1/Alt+2 keyboard shortcuts** - Switch between Screencasts and Screenshots tabs (NCAS-23)
+- **j/k keyboard navigation** - Cycle through items in list and tile views (NCAS-24)
+- **Enter key opens focused item** - Opens video detail or screenshot file
+- **Focused item indicator** - Blue border highlights the selected item
+
+### Improved
+- **Focused items auto-scroll** - Items automatically scroll into view when navigating with j/k
+
 ## [0.1.126] - 2026-01-29
 
 ### Fixed
