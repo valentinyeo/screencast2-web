@@ -223,6 +223,14 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.123',
+    date: '2026-01-29',
+    changes: [
+      { type: 'added', text: 'MCP server for Claude Code - upload screenshots directly from AI sessions (NCAS-18)' },
+      { type: 'added', text: 'Screenshot list API - new /api/list-screenshots endpoint' },
+    ]
+  },
+  {
     version: '0.1.122',
     date: '2026-01-29',
     changes: [

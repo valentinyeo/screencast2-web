@@ -113,7 +113,7 @@ See `/home/valentin/.claude/CLAUDE.md` for detailed task system documentation.
 
 ## Version Management
 
-**Current Version:** 0.1.122
+**Current Version:** 0.1.123
 
 **CRITICAL: Bump version before EVERY push!**
 
@@ -273,6 +273,45 @@ pages/              # Cloudflare Pages for video sharing
 
 - **Ctrl+Shift+R**: Toggle browser-based recording (with screen picker)
 - **Ctrl+Alt+R**: Quick full-screen FFmpeg recording (no picker)
+
+## Screencast2 MCP Server
+
+An MCP server is available to upload screenshots from Claude Code directly to Cloudflare R2.
+
+**Location:** `/home/valentin/projects/screencast2/mcp-server/`
+
+**Configuration (in `~/.mcp.json`):**
+```json
+{
+  "mcpServers": {
+    "screencast2": {
+      "command": "/home/valentin/.bun/bin/bun",
+      "args": ["run", "/home/valentin/projects/screencast2/mcp-server/src/index.ts"],
+      "env": {
+        "SC2_UPLOAD_SECRET": "your-upload-secret-here"
+      }
+    }
+  }
+}
+```
+
+**Get the upload secret from:**
+- Screencast2 desktop app: Settings > Upload Secret
+- Cloudflare Pages dashboard: screencast2 project > Settings > Environment Variables > UPLOAD_SECRET
+
+**Available MCP Tools:**
+| Tool | Description |
+|------|-------------|
+| `upload_screenshot` | Upload an image file to R2 and get a public URL |
+| `upload_screenshot_base64` | Upload base64-encoded image data |
+| `list_screenshots` | List all screenshots in R2 |
+| `delete_screenshot` | Delete a screenshot from R2 |
+| `get_screenshot_url` | Get the public URL for a screenshot ID |
+
+**Usage example:**
+```
+Claude, upload the screenshot at /home/valentin/screenshots/example.png
+```
 
 ## Known Limitations
 

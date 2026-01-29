@@ -2,6 +2,17 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.123] - 2026-01-29
+
+### Added
+- **Screencast2 MCP Server** - New MCP server exposing screenshot upload functionality to Claude Code (NCAS-18)
+  - `upload_screenshot` - Upload image files to Cloudflare R2
+  - `upload_screenshot_base64` - Upload base64-encoded images
+  - `list_screenshots` - List all screenshots in R2
+  - `delete_screenshot` - Delete screenshots from R2
+  - `get_screenshot_url` - Get public URL for a screenshot
+- **Screenshot list API** - New `/api/list-screenshots` endpoint for programmatic access
+
 ## [0.1.122] - 2026-01-29
 
 ### Added
