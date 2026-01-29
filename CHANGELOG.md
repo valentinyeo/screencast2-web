@@ -2,6 +2,13 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.130] - 2026-01-29
+
+### Added
+- **DevTools enabled** - DevTools now opens automatically on app start for debugging
+  - Press F12 or use right-click context menu to access DevTools
+  - View `[AI DEBUG]` logs in console to troubleshoot screenshot naming
+
 ## [0.1.129] - 2026-01-29
 
 ### Fixed

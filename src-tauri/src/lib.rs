@@ -1629,6 +1629,12 @@ pub fn run() {
             // Cleanup any orphaned FFmpeg processes from previous crashes
             cleanup_orphaned_ffmpeg_on_startup();
 
+            // Open DevTools in release builds for debugging
+            #[cfg(feature = "devtools")]
+            if let Some(window) = app.get_webview_window("main") {
+                window.open_devtools();
+            }
+
             let handle = app.handle().clone();
 
             // Build tray menu

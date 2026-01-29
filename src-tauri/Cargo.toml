@@ -1,6 +1,6 @@
 [package]
 name = "screencast2"
-version = "0.1.129"
+version = "0.1.130"
 description = "Lightweight screen recorder"
 edition = "2021"
 
@@ -17,7 +17,7 @@ serde_json = "1"
 chrono = "0.4"
 image = "0.25"
 screenshots = "0.8"
-tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
+tauri = { version = "2", features = ["protocol-asset", "tray-icon", "devtools"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-shell = "2"

@@ -223,6 +223,14 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.130',
+    date: '2026-01-29',
+    changes: [
+      { type: 'added', text: 'DevTools enabled - opens automatically on app start for debugging' },
+      { type: 'added', text: 'View [AI DEBUG] logs in console to troubleshoot screenshot naming' },
+    ]
+  },
+  {
     version: '0.1.129',
     date: '2026-01-29',
     changes: [
