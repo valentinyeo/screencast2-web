@@ -1506,14 +1506,9 @@ fn capture_active_window(output_dir: String) -> Result<String, String> {
     let crop_width = win_width.min(screen_info.width.saturating_sub(crop_x));
     let crop_height = win_height.min(screen_info.height.saturating_sub(crop_y));
 
-    // Create cropped image
-    let cropped = image::imageops::crop_imm(
-        &capture,
-        crop_x,
-        crop_y,
-        crop_width,
-        crop_height,
-    ).to_image();
+    // Use screenshots crate's image module (0.24.x) for cropping since that's what capture() returns
+    use screenshots::image::GenericImageView;
+    let cropped = capture.view(crop_x, crop_y, crop_width, crop_height).to_image();
 
     // Generate output filename with timestamp
     let timestamp = chrono::Local::now().format("%s").to_string();
@@ -1521,8 +1516,11 @@ fn capture_active_window(output_dir: String) -> Result<String, String> {
     let output_path = PathBuf::from(&output_dir).join(&filename);
     let output_str = output_path.to_string_lossy().to_string();
 
-    // Save to file
-    cropped.save(&output_path).map_err(|e| format!("Failed to save screenshot: {}", e))?;
+    // Save to file using screenshots crate's image save
+    use screenshots::image::ImageOutputFormat;
+    let file = std::fs::File::create(&output_path).map_err(|e| format!("Failed to create file: {}", e))?;
+    let mut buf_writer = std::io::BufWriter::new(file);
+    cropped.write_to(&mut buf_writer, ImageOutputFormat::Png).map_err(|e| format!("Failed to save screenshot: {}", e))?;
 
     Ok(output_str)
 }

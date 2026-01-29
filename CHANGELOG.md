@@ -13,6 +13,9 @@ All notable changes to Screencast 2 will be documented in this file.
   - `get_screenshot_url` - Get public URL for a screenshot
 - **Screenshot list API** - New `/api/list-screenshots` endpoint for programmatic access
 
+### Fixed
+- **Build fix** - Fixed Rust build error caused by incompatible `image` crate versions between `screenshots` (0.24.x) and project (0.25.x)
+
 ## [0.1.122] - 2026-01-29
 
 ### Added
