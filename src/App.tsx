@@ -223,6 +223,14 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.122',
+    date: '2026-01-29',
+    changes: [
+      { type: 'fixed', text: 'AI screenshot naming now works - fixed call stack overflow for large screenshots (NCAS-1)' },
+      { type: 'added', text: 'Active window screenshot (Ctrl+Alt+W) - capture only the focused window, excludes taskbar (NCAS-14)' },
+    ]
+  },
+  {
     version: '0.1.121',
     date: '2026-01-29',
     changes: [
@@ -2211,6 +2219,135 @@ export default function App() {
     return () => { unlisten.then(fn => fn()) }
   }, [saveLocation, uploadSecret])
 
+  // Listen for active-window-screenshot event (Ctrl+Alt+W hotkey) - capture only the active window
+  useEffect(() => {
+    const unlisten = listen('active-window-screenshot', async () => {
+      try {
+        // Play sound IMMEDIATELY for instant feedback (before capture)
+        playSound('start')
+        addLog('Active Window Screenshot hotkey triggered')
+
+        // Capture active window screenshot using native Windows API
+        const screenshotPath = await invoke<string>('capture_active_window', {
+          outputDir: saveLocation
+        })
+
+        addLog(`Active window screenshot captured: ${screenshotPath}`)
+
+        // Copy file to clipboard IMMEDIATELY
+        try {
+          await invoke('copy_file_to_clipboard', { path: screenshotPath })
+          addLog('Active window screenshot copied to clipboard!')
+        } catch (imgErr) {
+          addLog(`Image clipboard failed: ${imgErr}`)
+        }
+
+        // Play success sound and show tray confirmation
+        playSound('stop')
+        invoke('show_tray_success').catch(() => {})
+
+        // Check upload secret early
+        if (!uploadSecret) {
+          addLog('WARNING: No upload secret - screenshot saved locally only')
+          const filename = screenshotPath.split(/[\\/]/).pop() || 'screenshot.png'
+          const screenshotInfo: ScreenshotInfo = {
+            id: generateShortId(),
+            filename,
+            path: screenshotPath,
+            date: new Date().toISOString(),
+            size: 0,
+            cloudflareUrl: ''
+          }
+          setScreenshots(prev => {
+            const updated = [screenshotInfo, ...prev]
+            localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+            return updated
+          })
+          return
+        }
+
+        // Generate ID and create initial screenshot info
+        const screenshotId = generateShortId()
+        const filename = screenshotPath.split(/[\\/]/).pop() || 'screenshot.png'
+        const initialScreenshotInfo: ScreenshotInfo = {
+          id: screenshotId,
+          filename,
+          path: screenshotPath,
+          date: new Date().toISOString(),
+          size: 0,
+          cloudflareUrl: ''
+        }
+
+        // Add to list IMMEDIATELY (will be updated after upload)
+        setScreenshots(prev => {
+          const updated = [initialScreenshotInfo, ...prev]
+          localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+          return updated
+        })
+
+        // Background: Read file, upload to Cloudflare, copy URL
+        ;(async () => {
+          try {
+            const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
+            const screenshotBlob = new Blob([new Uint8Array(screenshotBytes)], { type: 'image/png' })
+
+            const formData = new FormData()
+            formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
+            formData.append('id', screenshotId)
+
+            const uploadResponse = await tauriFetch('https://screencast2.com/api/upload-screenshot', {
+              method: 'POST',
+              headers: { 'Authorization': `Bearer ${uploadSecret}` },
+              body: formData
+            })
+
+            if (uploadResponse.ok) {
+              const screenshotUrl = `https://screencast2.com/${screenshotId}.png`
+              addLog(`Active window screenshot uploaded: ${screenshotUrl}`)
+
+              // Copy URL to clipboard (overwrites the file copy)
+              try {
+                await invoke('copy_text_to_clipboard', { text: screenshotUrl })
+                addLog('Active window screenshot URL copied to clipboard!')
+              } catch (clipErr) {
+                addLog(`URL clipboard failed: ${clipErr}`)
+              }
+
+              // Update screenshot info with URL
+              setScreenshots(prev => {
+                const updated = prev.map(s =>
+                  s.id === screenshotId ? { ...s, size: screenshotBlob.size, cloudflareUrl: screenshotUrl } : s
+                )
+                localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                return updated
+              })
+
+              // Analyze with AI
+              const finalInfo: ScreenshotInfo = {
+                id: screenshotId,
+                filename: initialScreenshotInfo.filename,
+                path: initialScreenshotInfo.path,
+                date: initialScreenshotInfo.date,
+                size: screenshotBlob.size,
+                cloudflareUrl: screenshotUrl
+              }
+              analyzeScreenshot(finalInfo)
+            } else {
+              const errorText = await uploadResponse.text()
+              addLog(`Active window screenshot upload failed: ${errorText}`)
+            }
+          } catch (uploadError) {
+            addLog(`Background upload failed: ${uploadError}`)
+          }
+        })()
+
+      } catch (e) {
+        addLog(`Active Window Screenshot failed: ${e}`)
+      }
+    })
+    return () => { unlisten.then(fn => fn()) }
+  }, [saveLocation, uploadSecret])
+
   // Analyze screenshot with AI vision to generate a descriptive title
   const analyzeScreenshot = async (screenshotInfo: ScreenshotInfo) => {
     // Read API keys from persistent settings file
@@ -2247,14 +2384,30 @@ export default function App() {
         addLog(`[AI] Reading screenshot from: ${screenshotInfo.path}`)
         const imageBytes = await invoke<number[]>('read_file_bytes', { path: screenshotInfo.path })
         addLog(`[AI] Screenshot bytes: ${imageBytes.length}`)
-        imageBase64 = btoa(String.fromCharCode(...new Uint8Array(imageBytes)))
+        // Convert to base64 in chunks to avoid call stack overflow
+        const uint8Array = new Uint8Array(imageBytes)
+        const chunkSize = 8192
+        let binaryString = ''
+        for (let i = 0; i < uint8Array.length; i += chunkSize) {
+          const chunk = uint8Array.subarray(i, i + chunkSize)
+          binaryString += String.fromCharCode.apply(null, chunk as unknown as number[])
+        }
+        imageBase64 = btoa(binaryString)
         addLog(`[AI] Base64 length: ${imageBase64.length}`)
       } else if (screenshotInfo.cloudflareUrl) {
         // Fetch from Cloudflare if local file doesn't exist
         addLog(`[AI] Fetching from Cloudflare: ${screenshotInfo.cloudflareUrl}`)
         const response = await tauriFetch(screenshotInfo.cloudflareUrl)
         const arrayBuffer = await response.arrayBuffer()
-        imageBase64 = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)))
+        // Convert to base64 in chunks to avoid call stack overflow
+        const uint8Array = new Uint8Array(arrayBuffer)
+        const chunkSize = 8192
+        let binaryString = ''
+        for (let i = 0; i < uint8Array.length; i += chunkSize) {
+          const chunk = uint8Array.subarray(i, i + chunkSize)
+          binaryString += String.fromCharCode.apply(null, chunk as unknown as number[])
+        }
+        imageBase64 = btoa(binaryString)
         addLog(`[AI] Base64 length from Cloudflare: ${imageBase64.length}`)
       } else {
         throw new Error('No image source available')
@@ -5336,6 +5489,13 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       <div style={styles.settingDesc}>Take screenshot → Copy image file to clipboard (for pasting into apps)</div>
                     </div>
                     <span style={{ color: '#4a9eff', fontSize: 20 }}>📋</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Ctrl + Alt + W</div>
+                      <div style={styles.settingDesc}>Capture active window only (excludes taskbar) → Upload → Copy URL</div>
+                    </div>
+                    <span style={{ color: '#4a9eff', fontSize: 20 }}>🪟</span>
                   </div>
                 </div>
               </div>

@@ -1396,6 +1396,137 @@ fn capture_screenshot(output_dir: String) -> Result<String, String> {
     Ok(output_str)
 }
 
+// Get active (foreground) window bounds
+#[cfg(target_os = "windows")]
+fn get_active_window_bounds() -> Option<(i32, i32, u32, u32)> {
+    use std::mem::zeroed;
+
+    #[repr(C)]
+    struct RECT {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetForegroundWindow() -> *mut std::ffi::c_void;
+        fn GetWindowRect(hWnd: *mut std::ffi::c_void, lpRect: *mut RECT) -> i32;
+        fn IsIconic(hWnd: *mut std::ffi::c_void) -> i32;
+        fn DwmGetWindowAttribute(
+            hwnd: *mut std::ffi::c_void,
+            dwAttribute: u32,
+            pvAttribute: *mut RECT,
+            cbAttribute: u32,
+        ) -> i32;
+    }
+
+    const DWMWA_EXTENDED_FRAME_BOUNDS: u32 = 9;
+
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_null() {
+            return None;
+        }
+
+        // Check if window is minimized
+        if IsIconic(hwnd) != 0 {
+            return None;
+        }
+
+        // Try DwmGetWindowAttribute first for accurate bounds (excludes shadow)
+        let mut rect: RECT = zeroed();
+        let dwm_result = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            &mut rect,
+            std::mem::size_of::<RECT>() as u32,
+        );
+
+        // Fall back to GetWindowRect if DWM fails
+        if dwm_result != 0 {
+            if GetWindowRect(hwnd, &mut rect) == 0 {
+                return None;
+            }
+        }
+
+        let x = rect.left;
+        let y = rect.top;
+        let width = (rect.right - rect.left) as u32;
+        let height = (rect.bottom - rect.top) as u32;
+
+        // Sanity check - window must have reasonable size
+        if width < 10 || height < 10 || width > 10000 || height > 10000 {
+            return None;
+        }
+
+        Some((x, y, width, height))
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn get_active_window_bounds() -> Option<(i32, i32, u32, u32)> {
+    None
+}
+
+// Capture screenshot of the active (foreground) window only
+#[tauri::command]
+fn capture_active_window(output_dir: String) -> Result<String, String> {
+    use screenshots::Screen;
+
+    // Get active window bounds
+    let (win_x, win_y, win_width, win_height) = get_active_window_bounds()
+        .ok_or("No active window found or window is minimized")?;
+
+    // Get all screens to find which one contains the window
+    let screens = Screen::all().map_err(|e| format!("Failed to get screens: {}", e))?;
+
+    // Find screen containing the window's top-left corner
+    let screen = screens.iter().find(|s| {
+        let info = s.display_info;
+        let x = info.x;
+        let y = info.y;
+        let w = info.width as i32;
+        let h = info.height as i32;
+        win_x >= x && win_x < x + w && win_y >= y && win_y < y + h
+    }).or_else(|| screens.first()).ok_or("No screens found")?;
+
+    // Capture the full screen first
+    let capture = screen.capture().map_err(|e| format!("Failed to capture screen: {}", e))?;
+
+    // Calculate window position relative to screen
+    let screen_info = screen.display_info;
+    let rel_x = (win_x - screen_info.x) as u32;
+    let rel_y = (win_y - screen_info.y) as u32;
+
+    // Clamp to screen bounds to handle windows partially off-screen
+    let crop_x = rel_x.min(screen_info.width);
+    let crop_y = rel_y.min(screen_info.height);
+    let crop_width = win_width.min(screen_info.width.saturating_sub(crop_x));
+    let crop_height = win_height.min(screen_info.height.saturating_sub(crop_y));
+
+    // Create cropped image
+    let cropped = image::imageops::crop_imm(
+        &capture,
+        crop_x,
+        crop_y,
+        crop_width,
+        crop_height,
+    ).to_image();
+
+    // Generate output filename with timestamp
+    let timestamp = chrono::Local::now().format("%s").to_string();
+    let filename = format!("SC2-{}.png", timestamp);
+    let output_path = PathBuf::from(&output_dir).join(&filename);
+    let output_str = output_path.to_string_lossy().to_string();
+
+    // Save to file
+    cropped.save(&output_path).map_err(|e| format!("Failed to save screenshot: {}", e))?;
+
+    Ok(output_str)
+}
+
 #[tauri::command]
 async fn fix_video_seeking(path: String) -> Result<bool, String> {
     // Run FFmpeg to remux the video and add proper seeking metadata (Cues)
@@ -1487,6 +1618,7 @@ pub fn run() {
             is_ffmpeg_recording,
             is_ffmpeg_paused,
             capture_screenshot,
+            capture_active_window,
             read_settings,
             write_settings,
             get_video_duration,
@@ -1619,6 +1751,17 @@ pub fn run() {
                 // Only fire on key press, not release
                 if event.state == ShortcutState::Pressed {
                     let _ = handle_for_screenshot_copy.emit("screenshot-and-copy-file", ());
+                }
+            })?;
+
+            // Register global hotkey (Ctrl+Alt+W) - capture active window screenshot
+            let active_window_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyW);
+            let handle_for_active_window = app.handle().clone();
+
+            app.global_shortcut().on_shortcut(active_window_shortcut, move |_app, _shortcut, event| {
+                // Only fire on key press, not release
+                if event.state == ShortcutState::Pressed {
+                    let _ = handle_for_active_window.emit("active-window-screenshot", ());
                 }
             })?;
 

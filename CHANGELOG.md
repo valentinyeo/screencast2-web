@@ -2,6 +2,18 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.122] - 2026-01-29
+
+### Added
+- **Active window screenshot (Ctrl+Alt+W)** - New hotkey to capture only the focused window, excluding the taskbar and other windows (NCAS-14)
+  - Uses Windows `GetForegroundWindow()` and `DwmGetWindowAttribute()` for accurate bounds
+  - Excludes window shadows for cleaner captures
+  - Works like other screenshot hotkeys: instant capture, upload to Cloudflare, copy URL to clipboard
+
+### Fixed
+- **AI screenshot naming** - Fixed "Maximum call stack size exceeded" error that was silently preventing AI analysis for large screenshots (NCAS-1)
+- **Base64 encoding** - Screenshots are now converted to base64 in chunks instead of using spread operator, allowing analysis of screenshots of any size
+
 ## [0.1.121] - 2026-01-29
 
 ### Fixed

@@ -43,7 +43,7 @@ Tasks are synced from the Hypertask board. Each task has a `NCAS-X` ID for cross
 |--------------|---------|----------|-------------|
 | NCAS-16 | ✅ Done | - | ESC key navigation (v0.1.120) |
 | NCAS-15 | 📋 Todo | - | Big screenshot detail view (like video page) |
-| NCAS-14 | 📋 Todo | 🔴 Urgent | Active window screenshot (exclude taskbar) |
+| NCAS-14 | ✅ Done | 🔴 Urgent | Active window screenshot (exclude taskbar) (v0.1.122) |
 | NCAS-13 | ✅ Done | 🔴 Urgent | Tray icon red dot when recording (v0.1.53) |
 | NCAS-12 | ✅ Done | - | Remove all confirmation toasts (v0.1.116) |
 | NCAS-11 | ✅ Done | - | Open app after recording (v0.1.114) |
@@ -56,7 +56,7 @@ Tasks are synced from the Hypertask board. Each task has a `NCAS-X` ID for cross
 | NCAS-4 | ✅ Done | - | Ctrl+Alt+D editor after screenshot (v0.1.106) |
 | NCAS-3 | ✅ Done | - | Softer confirmation sounds (v0.1.106) |
 | NCAS-2 | ✅ Done | - | Copy file button per screenshot (v0.1.110) |
-| NCAS-1 | 📋 Todo | 🔴 Urgent | AI-powered screenshot naming (reported broken) |
+| NCAS-1 | ✅ Done | 🔴 Urgent | AI-powered screenshot naming - fixed call stack overflow (v0.1.122) |
 
 **Section Legend:** 📋 Todo | 🔧 Doing | 🔍 Review | ✅ Done
 
@@ -113,7 +113,7 @@ See `/home/valentin/.claude/CLAUDE.md` for detailed task system documentation.
 
 ## Version Management
 
-**Current Version:** 0.1.121
+**Current Version:** 0.1.122
 
 **CRITICAL: Bump version before EVERY push!**
 
