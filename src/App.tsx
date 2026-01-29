@@ -223,6 +223,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.115',
+    date: '2026-01-29',
+    changes: [
+      { type: 'fixed', text: 'AI screenshot naming now works for Screenshot+Edit and Screenshot+Copy hotkeys' },
+    ]
+  },
+  {
     version: '0.1.114',
     date: '2026-01-29',
     changes: [
@@ -2032,6 +2039,8 @@ export default function App() {
               localStorage.setItem('sc2-screenshots', JSON.stringify(
                 screenshots.map(s => s.id === screenshotId ? { ...s, cloudflareUrl: screenshotUrl } : s)
               ))
+              // Analyze with AI after upload completes
+              analyzeScreenshot(screenshotInfo)
             }
           }).catch(e => addLog(`Background upload failed: ${e}`))
         }
@@ -2101,6 +2110,8 @@ export default function App() {
               setScreenshots(prev => prev.map(s =>
                 s.id === screenshotId ? { ...s, cloudflareUrl: screenshotUrl } : s
               ))
+              // Analyze with AI after upload completes
+              analyzeScreenshot(screenshotInfo)
             }
           }).catch(e => addLog(`Background upload failed: ${e}`))
         }

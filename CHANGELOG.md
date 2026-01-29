@@ -2,6 +2,11 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.115] - 2026-01-29
+
+### Fixed
+- **AI screenshot naming for all hotkeys** - Screenshot+Edit (Ctrl+Alt+D) and Screenshot+Copy (Ctrl+Alt+F) now properly trigger AI analysis to generate descriptive titles (was missing in these handlers)
+
 ## [0.1.114] - 2026-01-29
 
 ### Changed
