@@ -223,6 +223,14 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.124',
+    date: '2026-01-29',
+    changes: [
+      { type: 'fixed', text: 'Edited screenshots now always upload to Cloudflare - removed check for prior upload (NCAS-17)' },
+      { type: 'added', text: 'Edited URL automatically copied to clipboard after upload' },
+    ]
+  },
+  {
     version: '0.1.123',
     date: '2026-01-29',
     changes: [
@@ -2575,14 +2583,12 @@ export default function App() {
         })
       }
 
-      // Get the CURRENT cloudflareUrl from state (not stale editingScreenshot)
-      // This handles the case where Ctrl+Alt+D opens editor before background upload completes
-      const currentScreenshot = screenshots.find(s => s.id === editingScreenshot.id)
-      const cloudflareUrl = currentScreenshot?.cloudflareUrl || editingScreenshot.cloudflareUrl
-
-      // Re-upload to Cloudflare if the screenshot was previously uploaded
-      if (cloudflareUrl && uploadSecret) {
-        addLog('Re-uploading edited screenshot to Cloudflare...')
+      // Always upload edited screenshots to Cloudflare if uploadSecret is set
+      // This handles both cases:
+      // 1. Re-uploading previously uploaded screenshots (overwrites same URL)
+      // 2. Uploading screenshots that were edited before initial upload completed (e.g., Ctrl+Alt+D fast edit)
+      if (uploadSecret) {
+        addLog('Uploading edited screenshot to Cloudflare...')
         try {
           const screenshotBlob = new Blob([bytes], { type: 'image/png' })
           const formData = new FormData()
@@ -2598,9 +2604,9 @@ export default function App() {
           })
 
           if (uploadResponse.ok) {
-            addLog('Edited screenshot uploaded to Cloudflare (overwritten)')
             // Update cloudflareUrl with cache-busting version param
             const versionedUrl = `https://screencast2.com/${editingScreenshot.id}.png?v=${Date.now()}`
+            addLog(`Edited screenshot uploaded to Cloudflare: ${versionedUrl}`)
             setScreenshots(prev => {
               const updated = prev.map(s =>
                 s.id === editingScreenshot.id ? { ...s, cloudflareUrl: versionedUrl } : s
@@ -2608,12 +2614,15 @@ export default function App() {
               localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
               return updated
             })
+            // Copy the URL to clipboard for convenience
+            await navigator.clipboard.writeText(versionedUrl)
+            addLog('Cloudflare URL copied to clipboard')
           } else {
             const errorText = await uploadResponse.text()
-            addLog(`Cloudflare re-upload failed: ${errorText}`)
+            addLog(`Cloudflare upload failed: ${errorText}`)
           }
         } catch (uploadError) {
-          addLog(`Cloudflare re-upload error: ${uploadError}`)
+          addLog(`Cloudflare upload error: ${uploadError}`)
         }
       }
 

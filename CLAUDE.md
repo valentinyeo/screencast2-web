@@ -37,10 +37,12 @@ CLAUDE_CODE_TASK_LIST_ID=5f8ab948-5214-41c0-9e69-83d6ee52992f claude
 
 Tasks are synced from the Hypertask board. Each task has a `NCAS-X` ID for cross-reference.
 
-**Last Sync: 2026-01-29 16:40**
+**Last Sync: 2026-01-29 21:00**
 
 | Hypertask ID | Section | Priority | Description |
 |--------------|---------|----------|-------------|
+| NCAS-18 | 🔍 Review | - | MCP server for screenshot uploads (v0.1.123) |
+| NCAS-17 | 🔍 Review | - | Edited screenshots auto-upload to Cloudflare (v0.1.124) |
 | NCAS-16 | ✅ Done | - | ESC key navigation (v0.1.120) |
 | NCAS-15 | 📋 Todo | - | Big screenshot detail view (like video page) |
 | NCAS-14 | ✅ Done | 🔴 Urgent | Active window screenshot (exclude taskbar) (v0.1.122) |
@@ -59,6 +61,20 @@ Tasks are synced from the Hypertask board. Each task has a `NCAS-X` ID for cross
 | NCAS-1 | ✅ Done | 🔴 Urgent | AI-powered screenshot naming - fixed call stack overflow (v0.1.122) |
 
 **Section Legend:** 📋 Todo | 🔧 Doing | 🔍 Review | ✅ Done
+
+### Hypertask Comments (HTML Format Required)
+
+When adding comments to Hypertask tickets, use **HTML formatting** (not Markdown):
+
+```html
+<p><strong>Status:</strong> Fixed in v0.1.124</p>
+<p><strong>Changes:</strong></p>
+<ul>
+  <li>First change</li>
+  <li>Second change</li>
+</ul>
+<p><strong>Testing:</strong> How to verify</p>
+```
 
 All Claude sessions on this project will share the same tasks and see real-time updates. Subagents automatically inherit the parent session's task list.
 
@@ -113,7 +129,7 @@ See `/home/valentin/.claude/CLAUDE.md` for detailed task system documentation.
 
 ## Version Management
 
-**Current Version:** 0.1.123
+**Current Version:** 0.1.124
 
 **CRITICAL: Bump version before EVERY push!**
 

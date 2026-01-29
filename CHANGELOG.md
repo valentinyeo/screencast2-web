@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.124] - 2026-01-29
+
+### Fixed
+- **Edited screenshots now always upload to Cloudflare** - Removed the condition that required `cloudflareUrl` to already exist (NCAS-17)
+  - Previously, if you edited a screenshot before its initial upload completed (e.g., fast Ctrl+Alt+D edit), the re-upload was skipped
+  - Now, any edited screenshot uploads to Cloudflare if `uploadSecret` is configured, regardless of prior upload status
+  - Edited URL is automatically copied to clipboard after upload for convenience
+
 ## [0.1.123] - 2026-01-29
 
 ### Added
