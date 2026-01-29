@@ -224,6 +224,14 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.142',
+    date: '2026-01-29',
+    changes: [
+      { type: 'fixed', text: 'AI screenshot naming finally works - fixed invalid Gemini model name (NCAS-1)' },
+      { type: 'improved', text: 'Using correct Gemini 2.0 Flash model (gemini-3-flash-preview doesn\'t exist!)' },
+    ]
+  },
+  {
     version: '0.1.141',
     date: '2026-01-29',
     changes: [
@@ -2570,7 +2578,7 @@ export default function App() {
           'HTTP-Referer': 'https://screencast2.app'
         },
         body: JSON.stringify({
-          model: 'google/gemini-3-flash-preview',
+          model: 'google/gemini-2.0-flash-exp:free',
           messages: [
             {
               role: 'user',

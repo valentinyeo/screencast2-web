@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.142] - 2026-01-29
+
+### Fixed
+- **AI screenshot naming finally works** (NCAS-1)
+  - Fixed invalid model name: `gemini-3-flash-preview` → `gemini-2.0-flash-exp:free`
+  - Gemini 3 doesn't exist yet! Was causing API failures.
+  - Using correct Gemini 2.0 Flash model which supports vision
+
 ## [0.1.141] - 2026-01-29
 
 ### Fixed
