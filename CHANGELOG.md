@@ -2,6 +2,15 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.120] - 2026-01-29
+
+### Added
+- **ESC key navigation** - Press Escape to go back from any view:
+  - Video detail → video list → main view
+  - Videos view → main view
+  - Screenshots view → main view
+  - Settings → main view
+
 ## [0.1.119] - 2026-01-29
 
 ### Fixed

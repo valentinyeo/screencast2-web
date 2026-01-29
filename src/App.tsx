@@ -223,6 +223,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.120',
+    date: '2026-01-29',
+    changes: [
+      { type: 'added', text: 'ESC key navigation - press Escape to go back from any view (video detail, videos, screenshots, settings)' },
+    ]
+  },
+  {
     version: '0.1.119',
     date: '2026-01-29',
     changes: [
@@ -3881,6 +3888,32 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [selectedVideo, editingFilename, activeTab])
+
+  // Videos view Escape key handler (must be at top level, not inside conditional)
+  useEffect(() => {
+    if (view !== 'videos') return
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setView('main')
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [view])
+
+  // Settings view Escape key handler
+  useEffect(() => {
+    if (view !== 'settings') return
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setView('main')
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [view])
 
   // Screenshots view Escape key handler (must be at top level, not inside conditional)
   useEffect(() => {
