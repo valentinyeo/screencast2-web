@@ -37,6 +37,13 @@ CLAUDE_CODE_TASK_LIST_ID=5f8ab948-5214-41c0-9e69-83d6ee52992f claude
 
 Tasks are synced from the Hypertask board. Each task has a `NCAS-X` ID for cross-reference.
 
+**IMPORTANT: Always update ticket status on Hypertask when working:**
+1. **Starting work** → Move ticket to 🔧 Doing section
+2. **Code complete** → Move ticket to 🔍 Review section
+3. **Verified working** → Move ticket to ✅ Done section
+
+Use `hypertask_update_task` with `sectionId` to move tickets between sections.
+
 **Last Sync: 2026-01-29 21:00**
 
 | Hypertask ID | Section | Priority | Description |

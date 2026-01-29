@@ -1649,6 +1649,7 @@ export default function App() {
             }
             // Show app and navigate to video detail instead of opening Explorer
             getCurrentWindow().show().catch(() => {})
+            getCurrentWindow().maximize().catch(() => {})
             getCurrentWindow().setFocus().catch(() => {})
             setView('videos')
             setSelectedVideo(videoInfo)
@@ -1898,6 +1899,7 @@ export default function App() {
 
       // Show app and navigate to video detail instead of opening Explorer
       getCurrentWindow().show().catch(() => {})
+      getCurrentWindow().maximize().catch(() => {})
       getCurrentWindow().setFocus().catch(() => {})
       setView('videos')
       setSelectedVideo(videoInfo)

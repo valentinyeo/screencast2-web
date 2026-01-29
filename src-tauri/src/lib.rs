@@ -1737,6 +1737,12 @@ pub fn run() {
             app.global_shortcut().on_shortcut(screenshot_edit_shortcut, move |_app, _shortcut, event| {
                 // Only fire on key press, not release
                 if event.state == ShortcutState::Pressed {
+                    // Bring window to foreground and maximize it
+                    if let Some(w) = handle_for_screenshot_edit.get_webview_window("main") {
+                        let _ = w.show();
+                        let _ = w.maximize();
+                        let _ = w.set_focus();
+                    }
                     let _ = handle_for_screenshot_edit.emit("screenshot-and-edit", ());
                 }
             })?;

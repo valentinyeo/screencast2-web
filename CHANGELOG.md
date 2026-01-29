@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.126] - 2026-01-29
+
+### Fixed
+- **Ctrl+Alt+D now opens app in foreground + fullscreen** - Screenshot editor shortcut brings window to front and maximizes it (NCAS-21)
+- **Recording end now opens app in foreground + fullscreen** - Both browser and FFmpeg recordings now maximize the window when complete (NCAS-22)
+
 ## [0.1.125] - 2026-01-29
 
 ### Changed
