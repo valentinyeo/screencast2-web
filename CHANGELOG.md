@@ -2,6 +2,17 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.134] - 2026-01-29
+
+### Fixed
+- **AI screenshot naming now uses Cloudflare URL directly** (NCAS-1)
+  - Instead of converting screenshots to base64, we now send the public Cloudflare URL directly to OpenRouter
+  - More efficient and avoids potential memory/encoding issues
+  - Better debug logging for tracking the AI analysis flow
+
+### Improved
+- Enhanced console logging for AI analysis - easier to diagnose issues
+
 ## [0.1.133] - 2026-01-29
 
 ### Fixed

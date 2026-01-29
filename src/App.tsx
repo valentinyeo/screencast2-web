@@ -223,6 +223,14 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.134',
+    date: '2026-01-29',
+    changes: [
+      { type: 'fixed', text: 'AI screenshot naming now uses Cloudflare URL directly - more efficient, avoids base64 issues (NCAS-1)' },
+      { type: 'improved', text: 'Better debug logging for AI analysis flow' },
+    ]
+  },
+  {
     version: '0.1.133',
     date: '2026-01-29',
     changes: [
@@ -2451,6 +2459,8 @@ export default function App() {
     addLog(`[AI] Analyzing screenshot: ${screenshotInfo.filename}`)
     console.log('[AI DEBUG] analyzeScreenshot called for:', screenshotInfo.id, screenshotInfo.filename)
     console.log('[AI DEBUG] API key present:', !!storedOpenRouterKey)
+    console.log('[AI DEBUG] cloudflareUrl:', screenshotInfo.cloudflareUrl || '(none)')
+    console.log('[AI DEBUG] path:', screenshotInfo.path || '(none)')
 
     // Mark as analyzing (with localStorage sync to prevent state loss)
     setScreenshots(prev => {
@@ -2462,10 +2472,16 @@ export default function App() {
     })
 
     try {
-      // Read screenshot file and convert to base64
-      let imageBase64 = ''
+      // Determine image source - prefer Cloudflare URL (more efficient), fallback to base64
+      let imageUrl = ''
 
-      if (screenshotInfo.path) {
+      if (screenshotInfo.cloudflareUrl) {
+        // Use Cloudflare URL directly - more efficient, no base64 encoding needed
+        imageUrl = screenshotInfo.cloudflareUrl
+        addLog(`[AI] Using Cloudflare URL directly: ${imageUrl}`)
+        console.log('[AI DEBUG] Using Cloudflare URL:', imageUrl)
+      } else if (screenshotInfo.path) {
+        // Fallback: Read local file and convert to base64
         addLog(`[AI] Reading screenshot from: ${screenshotInfo.path}`)
         const imageBytes = await invoke<number[]>('read_file_bytes', { path: screenshotInfo.path })
         addLog(`[AI] Screenshot bytes: ${imageBytes.length}`)
@@ -2477,28 +2493,16 @@ export default function App() {
           const chunk = uint8Array.subarray(i, i + chunkSize)
           binaryString += String.fromCharCode.apply(null, chunk as unknown as number[])
         }
-        imageBase64 = btoa(binaryString)
+        const imageBase64 = btoa(binaryString)
+        imageUrl = `data:image/png;base64,${imageBase64}`
         addLog(`[AI] Base64 length: ${imageBase64.length}`)
-      } else if (screenshotInfo.cloudflareUrl) {
-        // Fetch from Cloudflare if local file doesn't exist
-        addLog(`[AI] Fetching from Cloudflare: ${screenshotInfo.cloudflareUrl}`)
-        const response = await tauriFetch(screenshotInfo.cloudflareUrl)
-        const arrayBuffer = await response.arrayBuffer()
-        // Convert to base64 in chunks to avoid call stack overflow
-        const uint8Array = new Uint8Array(arrayBuffer)
-        const chunkSize = 8192
-        let binaryString = ''
-        for (let i = 0; i < uint8Array.length; i += chunkSize) {
-          const chunk = uint8Array.subarray(i, i + chunkSize)
-          binaryString += String.fromCharCode.apply(null, chunk as unknown as number[])
-        }
-        imageBase64 = btoa(binaryString)
-        addLog(`[AI] Base64 length from Cloudflare: ${imageBase64.length}`)
+        console.log('[AI DEBUG] Using base64, length:', imageBase64.length)
       } else {
         throw new Error('No image source available')
       }
 
       addLog('[AI] Sending screenshot to OpenRouter for analysis...')
+      console.log('[AI DEBUG] Making API call to OpenRouter...')
 
       const analysisResponse = await tauriFetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
@@ -2520,7 +2524,7 @@ export default function App() {
                 {
                   type: 'image_url',
                   image_url: {
-                    url: `data:image/png;base64,${imageBase64}`
+                    url: imageUrl
                   }
                 }
               ]
@@ -2591,7 +2595,7 @@ export default function App() {
       } else {
         const errorText = await analysisResponse.text()
         addLog(`[AI] Analysis failed (${analysisResponse.status}): ${errorText}`)
-        console.log('[AI DEBUG] Analysis API failed:', analysisResponse.status)
+        console.error('[AI DEBUG] Analysis API failed:', analysisResponse.status, errorText)
         setScreenshots(prev => {
           const updated = prev.map(s =>
             s.id === screenshotInfo.id ? { ...s, analyzing: false } : s
