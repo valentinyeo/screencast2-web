@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.111] - 2026-01-29
+
+### Improved
+- **Multi-monitor support** - Screenshots and FFmpeg recordings now capture the monitor where your mouse cursor is located
+- No more hardcoded primary monitor - just move your mouse to the screen you want to capture and press the hotkey
+
 ## [0.1.110] - 2026-01-28
 
 ### Improved

@@ -223,6 +223,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.111',
+    date: '2026-01-29',
+    changes: [
+      { type: 'improved', text: 'Multi-monitor support - screenshots and FFmpeg recordings capture the monitor where your cursor is' },
+    ]
+  },
+  {
     version: '0.1.110',
     date: '2026-01-28',
     changes: [

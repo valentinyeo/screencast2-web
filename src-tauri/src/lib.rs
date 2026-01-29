@@ -744,12 +744,18 @@ async fn install_ffmpeg() -> Result<bool, String> {
     }
 }
 
-// Get primary monitor position and dimensions
-fn get_primary_monitor_bounds() -> (i32, i32, u32, u32) {
-    // Returns (x, y, width, height) of the primary monitor
+// Get monitor bounds at cursor position (captures the screen where mouse is)
+fn get_monitor_bounds_at_cursor() -> (i32, i32, u32, u32) {
+    // Returns (x, y, width, height) of the monitor containing the cursor
     #[cfg(target_os = "windows")]
     {
         use std::mem::zeroed;
+
+        #[repr(C)]
+        struct POINT {
+            x: i32,
+            y: i32,
+        }
 
         #[repr(C)]
         struct RECT {
@@ -769,15 +775,20 @@ fn get_primary_monitor_bounds() -> (i32, i32, u32, u32) {
 
         #[link(name = "user32")]
         extern "system" {
+            fn GetCursorPos(lpPoint: *mut POINT) -> i32;
             fn MonitorFromPoint(pt_x: i32, pt_y: i32, dwFlags: u32) -> *mut std::ffi::c_void;
             fn GetMonitorInfoW(hMonitor: *mut std::ffi::c_void, lpmi: *mut MONITORINFO) -> i32;
         }
 
-        const MONITOR_DEFAULTTOPRIMARY: u32 = 1;
+        const MONITOR_DEFAULTTONEAREST: u32 = 2;
 
         unsafe {
-            // Get handle to primary monitor
-            let hmonitor = MonitorFromPoint(0, 0, MONITOR_DEFAULTTOPRIMARY);
+            // Get current cursor position
+            let mut cursor: POINT = zeroed();
+            GetCursorPos(&mut cursor);
+
+            // Get handle to monitor containing the cursor
+            let hmonitor = MonitorFromPoint(cursor.x, cursor.y, MONITOR_DEFAULTTONEAREST);
 
             let mut mi: MONITORINFO = zeroed();
             mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
@@ -796,6 +807,35 @@ fn get_primary_monitor_bounds() -> (i32, i32, u32, u32) {
     #[cfg(not(target_os = "windows"))]
     {
         (0, 0, 1920, 1080) // Default fallback
+    }
+}
+
+// Get current cursor position
+fn get_cursor_position() -> (i32, i32) {
+    #[cfg(target_os = "windows")]
+    {
+        use std::mem::zeroed;
+
+        #[repr(C)]
+        struct POINT {
+            x: i32,
+            y: i32,
+        }
+
+        #[link(name = "user32")]
+        extern "system" {
+            fn GetCursorPos(lpPoint: *mut POINT) -> i32;
+        }
+
+        unsafe {
+            let mut cursor: POINT = zeroed();
+            GetCursorPos(&mut cursor);
+            (cursor.x, cursor.y)
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        (0, 0) // Default fallback
     }
 }
 
@@ -858,8 +898,8 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String, au
         }
     }
 
-    // Get primary monitor bounds (position + size)
-    let (x, y, width, height) = get_primary_monitor_bounds();
+    // Get monitor bounds at cursor position (captures screen where mouse is)
+    let (x, y, width, height) = get_monitor_bounds_at_cursor();
 
     // Generate output filename
     let timestamp = chrono::Local::now().format("%s").to_string();
@@ -1117,16 +1157,132 @@ fn is_ffmpeg_recording() -> bool {
     false
 }
 
-// Capture screenshot of primary monitor using native Windows API (instant, no FFmpeg startup)
+// Kill all FFmpeg processes (cleanup orphaned processes)
+#[tauri::command]
+fn kill_orphaned_ffmpeg() -> Result<u32, String> {
+    #[cfg(target_os = "windows")]
+    {
+        // Use taskkill to terminate all FFmpeg processes
+        // /F = force, /IM = image name
+        let output = Command::new("taskkill")
+            .args(["/F", "/IM", "ffmpeg.exe"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+
+        match output {
+            Ok(out) => {
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                let stderr = String::from_utf8_lossy(&out.stderr);
+
+                // Count how many were killed (each successful kill has "SUCCESS" in output)
+                let killed = stdout.matches("SUCCESS").count() as u32;
+
+                // If no processes found, stderr contains "not found" - that's fine
+                if stderr.contains("not found") || stderr.contains("not running") {
+                    Ok(0)
+                } else {
+                    Ok(killed)
+                }
+            }
+            Err(e) => Err(format!("Failed to run taskkill: {}", e))
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        // On Linux/Mac, use pkill
+        let output = Command::new("pkill")
+            .args(["-9", "ffmpeg"])
+            .output();
+
+        match output {
+            Ok(_) => Ok(1), // pkill doesn't report count easily
+            Err(e) => Err(format!("Failed to run pkill: {}", e))
+        }
+    }
+}
+
+// Check if any FFmpeg processes are running (system-wide)
+fn count_ffmpeg_processes() -> u32 {
+    #[cfg(target_os = "windows")]
+    {
+        let output = Command::new("tasklist")
+            .args(["/FI", "IMAGENAME eq ffmpeg.exe", "/NH"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+
+        match output {
+            Ok(out) => {
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                // Each ffmpeg process is on a separate line containing "ffmpeg.exe"
+                stdout.lines().filter(|l| l.contains("ffmpeg.exe")).count() as u32
+            }
+            Err(_) => 0
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let output = Command::new("pgrep")
+            .args(["-c", "ffmpeg"])
+            .output();
+
+        match output {
+            Ok(out) => {
+                String::from_utf8_lossy(&out.stdout)
+                    .trim()
+                    .parse()
+                    .unwrap_or(0)
+            }
+            Err(_) => 0
+        }
+    }
+}
+
+// Cleanup orphaned FFmpeg on startup (only if we're not supposed to be recording)
+fn cleanup_orphaned_ffmpeg_on_startup() {
+    // Check if app thinks it's recording
+    let app_is_recording = RECORDING.load(Ordering::SeqCst);
+    let ffmpeg_tracked = if let Some(mutex) = FFMPEG_PROCESS.get() {
+        if let Ok(guard) = mutex.lock() {
+            guard.is_some()
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+
+    // If app doesn't think it's recording but FFmpeg is running, kill them
+    if !app_is_recording && !ffmpeg_tracked {
+        let count = count_ffmpeg_processes();
+        if count > 0 {
+            println!("[CLEANUP] Found {} orphaned FFmpeg process(es), killing...", count);
+            let _ = kill_orphaned_ffmpeg();
+        }
+    }
+}
+
+// Capture screenshot of monitor where cursor is located (instant, no FFmpeg startup)
 #[tauri::command]
 fn capture_screenshot(output_dir: String) -> Result<String, String> {
     use screenshots::Screen;
 
-    // Get all screens and find primary
+    // Get cursor position to determine which monitor to capture
+    let (cursor_x, cursor_y) = get_cursor_position();
+
+    // Get all screens
     let screens = Screen::all().map_err(|e| format!("Failed to get screens: {}", e))?;
 
-    // Find primary screen (usually first, or iterate to find is_primary if available)
-    let screen = screens.first().ok_or("No screens found")?;
+    // Find screen containing cursor position
+    let screen = screens.iter().find(|s| {
+        let info = s.display_info;
+        let x = info.x;
+        let y = info.y;
+        let w = info.width as i32;
+        let h = info.height as i32;
+        cursor_x >= x && cursor_x < x + w && cursor_y >= y && cursor_y < y + h
+    }).or_else(|| screens.first()).ok_or("No screens found")?;
 
     // Capture screenshot - this is instant using native DirectX capture
     let capture = screen.capture().map_err(|e| format!("Failed to capture screen: {}", e))?;
