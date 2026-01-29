@@ -2,6 +2,15 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.116] - 2026-01-29
+
+### Removed
+- **Confirmation popups** - Copy and cleanup actions are now silent (results logged to console)
+- No more double popup on cleanup button
+
+### Added
+- **Cloudflare Admin button** - Quick access to R2 bucket dashboard from Videos view
+
 ## [0.1.115] - 2026-01-29
 
 ### Fixed

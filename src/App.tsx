@@ -223,6 +223,14 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.116',
+    date: '2026-01-29',
+    changes: [
+      { type: 'removed', text: 'Confirmation popups removed - copy and cleanup actions are now silent (results logged to console)' },
+      { type: 'added', text: 'Cloudflare Admin button - quick access to R2 bucket dashboard from Videos view' },
+    ]
+  },
+  {
     version: '0.1.115',
     date: '2026-01-29',
     changes: [
@@ -2628,24 +2636,7 @@ export default function App() {
     const uploadedScreenshots = screenshots.filter(s => s.cloudflareUrl && s.path)
 
     if (uploadedVideos.length === 0 && uploadedScreenshots.length === 0) {
-      alert('No uploaded files found with local copies to clean up.')
-      return
-    }
-
-    // Build message showing what will be cleaned
-    const parts = []
-    if (uploadedVideos.length > 0) {
-      parts.push(`${uploadedVideos.length} video(s)`)
-    }
-    if (uploadedScreenshots.length > 0) {
-      const screenshotBytes = uploadedScreenshots.reduce((sum, s) => sum + s.size, 0)
-      const screenshotMB = (screenshotBytes / 1024 / 1024).toFixed(1)
-      parts.push(`${uploadedScreenshots.length} screenshot(s) (${screenshotMB} MB)`)
-    }
-
-    const message = `This will delete local files that have been uploaded to Cloudflare:\n\n• ${parts.join('\n• ')}\n\nFiles will remain accessible via their Cloudflare URLs.\n\nContinue?`
-
-    if (!confirm(message)) {
+      addLog('No uploaded files found with local copies to clean up.')
       return
     }
 
@@ -2700,13 +2691,12 @@ export default function App() {
       localStorage.setItem('sc2-screenshots', JSON.stringify(updatedScreenshots))
     }
 
-    // Build result message
+    // Log result (no popup)
     const totalError = videoError + screenshotError
     const resultParts = []
     if (videoSuccess > 0) resultParts.push(`${videoSuccess} video(s)`)
     if (screenshotSuccess > 0) resultParts.push(`${screenshotSuccess} screenshot(s)`)
-
-    alert(`Cleanup complete!\n\nDeleted: ${resultParts.join(', ')}\n${totalError > 0 ? `Failed: ${totalError} file(s)\n` : ''}\nFiles remain accessible on Cloudflare.`)
+    addLog(`Cleanup complete: deleted ${resultParts.join(', ')}${totalError > 0 ? ` (${totalError} failed)` : ''}`)
   }
 
   const renameVideo = (video: VideoInfo, newName: string) => {
@@ -3780,7 +3770,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         if (selectedVideo.transcript) {
           navigator.clipboard.writeText(selectedVideo.transcript).then(() => {
             addLog('Transcript copied to clipboard!')
-            alert('Transcript copied to clipboard!')
           }).catch(err => {
             addLog(`Failed to copy transcript: ${err}`)
             alert(`Failed to copy transcript: ${err}`)
@@ -4281,7 +4270,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         try {
                           await invoke('copy_file_to_clipboard', { path: selectedVideo.path })
                           addLog('File copied to clipboard!')
-                          alert('File copied to clipboard! You can now paste it into email, Slack, etc.')
                         } catch (e) {
                           addLog(`Failed to copy file: ${e}`)
                           alert(`Failed to copy file: ${e}`)
@@ -4304,7 +4292,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         try {
                           await navigator.clipboard.writeText(selectedVideo.transcript!);
                           addLog('Transcript copied to clipboard!');
-                          alert('Transcript copied to clipboard!');
                         } catch (err) {
                           addLog(`Failed to copy transcript: ${err}`);
                           alert(`Failed to copy transcript: ${err}`);
@@ -4455,6 +4442,21 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 title="Delete local files that have been uploaded to Cloudflare"
               >
                 Clean Up Uploaded Files
+              </button>
+              <button
+                style={{
+                  background: '#1a1a1a',
+                  border: '1px solid #333',
+                  color: '#fff',
+                  padding: '8px 16px',
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  fontSize: 13
+                }}
+                onClick={() => window.open('https://dash.cloudflare.com/7865043d9ae730882b77f3d5d670c158/r2/default/buckets/screencast2', '_blank')}
+                title="Open Cloudflare R2 dashboard"
+              >
+                ☁ Cloudflare Admin
               </button>
             </div>
           </div>
