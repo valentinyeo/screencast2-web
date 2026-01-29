@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.143] - 2026-01-29
+
+### Fixed
+- **Restored Gemini 3 Flash Preview** (NCAS-33)
+  - Gemini 3 Flash Preview DOES exist on OpenRouter: https://openrouter.ai/google/gemini-3-flash-preview
+  - Reverted incorrect downgrade from v0.1.142
+  - Using `google/gemini-3-flash-preview` (latest and fastest Google vision model)
+
 ## [0.1.142] - 2026-01-29
 
 ### Fixed

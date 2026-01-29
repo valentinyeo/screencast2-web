@@ -224,6 +224,14 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.143',
+    date: '2026-01-29',
+    changes: [
+      { type: 'fixed', text: 'Restored Gemini 3 Flash Preview - it DOES exist on OpenRouter (NCAS-33)' },
+      { type: 'improved', text: 'Reverted incorrect downgrade to Gemini 2.0 - using latest Gemini 3 Flash Preview again' },
+    ]
+  },
+  {
     version: '0.1.142',
     date: '2026-01-29',
     changes: [
@@ -2578,7 +2586,7 @@ export default function App() {
           'HTTP-Referer': 'https://screencast2.app'
         },
         body: JSON.stringify({
-          model: 'google/gemini-2.0-flash-exp:free',
+          model: 'google/gemini-3-flash-preview',
           messages: [
             {
               role: 'user',
