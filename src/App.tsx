@@ -1311,6 +1311,9 @@ export default function App() {
   const [editingScreenshot, setEditingScreenshot] = useState<ScreenshotInfo | null>(null)
   const imageEditorRef = useRef<any>(null)
   const [focusedIndex, setFocusedIndex] = useState<number>(-1) // -1 means no item focused
+  const [selectedScreenshot, setSelectedScreenshot] = useState<ScreenshotInfo | null>(null)
+  const [editingScreenshotFilename, setEditingScreenshotFilename] = useState(false)
+  const [tempScreenshotFilename, setTempScreenshotFilename] = useState('')
 
   // Theme state - persisted to localStorage
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
@@ -1971,7 +1974,7 @@ export default function App() {
       getCurrentWindow().show().catch(() => {})
       getCurrentWindow().maximize().catch(() => {})
       getCurrentWindow().setFocus().catch(() => {})
-      setView('videos')
+      setView('main')
       setSelectedVideo(videoInfo)
 
       // Auto-transcribe after file is ready
@@ -3070,6 +3073,17 @@ export default function App() {
     localStorage.setItem('sc2-videos', JSON.stringify(updated))
     if (selectedVideo?.id === video.id) {
       setSelectedVideo({ ...selectedVideo, customName: newName })
+    }
+  }
+
+  const renameScreenshot = (screenshot: ScreenshotInfo, newName: string) => {
+    const updated = screenshots.map(s =>
+      s.id === screenshot.id ? { ...s, title: newName } : s
+    )
+    setScreenshots(updated)
+    localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+    if (selectedScreenshot?.id === screenshot.id) {
+      setSelectedScreenshot({ ...selectedScreenshot, title: newName })
     }
   }
 
@@ -4920,14 +4934,13 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     e.currentTarget.style.transform = 'translateY(0)'
                   }}
                   onClick={() => {
-                    if (screenshot.cloudflareUrl) {
-                      window.open(screenshot.cloudflareUrl, '_blank')
-                    }
+                    setSelectedScreenshot(screenshot)
                   }}
                   onKeyDown={async (e) => {
-                    // Enter key - open URL
-                    if (e.key === 'Enter' && screenshot.cloudflareUrl) {
-                      window.open(screenshot.cloudflareUrl, '_blank')
+                    // Enter key - open detail view
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      setSelectedScreenshot(screenshot)
                     }
                     // C key - copy URL
                     else if (e.key === 'c' || e.key === 'C') {
