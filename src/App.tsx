@@ -223,6 +223,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.114',
+    date: '2026-01-29',
+    changes: [
+      { type: 'changed', text: 'After recording ends, app shows the video detail page instead of opening Windows Explorer' },
+    ]
+  },
+  {
     version: '0.1.113',
     date: '2026-01-29',
     changes: [
@@ -1565,7 +1572,11 @@ export default function App() {
             if (fileExtension === 'webm') {
               await invoke('fix_video_seeking', { path: fullPath }).catch(() => {})
             }
-            invoke('open_folder', { path: fullPath }).catch(() => {})
+            // Show app and navigate to video detail instead of opening Explorer
+            getCurrentWindow().show().catch(() => {})
+            getCurrentWindow().setFocus().catch(() => {})
+            setView('videos')
+            setSelectedVideo(videoInfo)
           }, 500)
 
           // Auto-transcribe and generate title (runs in background)
@@ -1810,8 +1821,11 @@ export default function App() {
       setVideos(updatedVideos)
       localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
 
-      // Open folder
-      invoke('open_folder', { path: outputPath }).catch(() => {})
+      // Show app and navigate to video detail instead of opening Explorer
+      getCurrentWindow().show().catch(() => {})
+      getCurrentWindow().setFocus().catch(() => {})
+      setView('videos')
+      setSelectedVideo(videoInfo)
 
       // Auto-transcribe after file is ready
       setTimeout(() => {

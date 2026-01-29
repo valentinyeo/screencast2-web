@@ -2,6 +2,12 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.114] - 2026-01-29
+
+### Changed
+- **Post-recording behavior** - After recording ends, the app now shows the video detail page instead of opening Windows Explorer
+- App window is brought to foreground with the just-recorded video selected and ready to view
+
 ## [0.1.113] - 2026-01-29
 
 ### Fixed
