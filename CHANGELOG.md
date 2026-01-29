@@ -2,6 +2,19 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.144] - 2026-01-29
+
+### Fixed
+- **Window focus improvements** (NCAS-21, NCAS-22)
+  - Ctrl+Alt+D now reliably brings window to foreground using always-on-top trick
+  - Recording end now properly shows app in foreground and maximized
+  - Added `unminimize()` call to handle minimized window state
+- **Keyboard navigation performance** (NCAS-25)
+  - Changed from O(n²) index lookup to O(1) ID-based focus tracking
+  - Fixed potential stale closure bug in Enter handler
+  - Fixed 1px layout shift in tile view (now always 2px border)
+  - Fixed Settings panel showing wrong shortcut labels (Alt+1/Alt+2)
+
 ## [0.1.143] - 2026-01-29
 
 ### Fixed

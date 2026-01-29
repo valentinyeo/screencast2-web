@@ -26,10 +26,12 @@ When changing encoding settings, always start with the **most aggressive** (smal
 
 **Project ID:** 1407
 
-**Always update ticket status on Hypertask when working:**
-1. **Starting work** → Move ticket to 🔧 Doing section
+**⛔ ALWAYS update ticket status on Hypertask when working:**
+1. **BEFORE writing any code** → Move ticket to 🔧 Doing FIRST
 2. **Code complete** → Move ticket to 🔍 Review section
 3. **Verified working** → Move ticket to ✅ Done section
+
+**Moving to Doing is mandatory** - it prevents duplicate work across sessions.
 
 Use `hypertask_update_task` with `sectionId` to move tickets between sections.
 
@@ -119,7 +121,7 @@ Use ticket comments to coordinate:
 
 ## Version Management
 
-**Current Version:** 0.1.141
+**Current Version:** 0.1.144
 
 **CRITICAL: Bump version before EVERY push!**
 

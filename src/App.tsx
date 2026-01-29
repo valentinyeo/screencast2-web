@@ -224,6 +224,14 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.144',
+    date: '2026-01-29',
+    changes: [
+      { type: 'fixed', text: 'Window now reliably comes to foreground (Ctrl+Alt+D and after recording) (NCAS-21, NCAS-22)' },
+      { type: 'improved', text: 'Keyboard navigation performance: O(1) focus tracking instead of O(n²) (NCAS-25)' },
+    ]
+  },
+  {
     version: '0.1.143',
     date: '2026-01-29',
     changes: [
@@ -1369,7 +1377,7 @@ export default function App() {
   const [videoDetailKey, setVideoDetailKey] = useState(0)
   const [editingScreenshot, setEditingScreenshot] = useState<ScreenshotInfo | null>(null)
   const imageEditorRef = useRef<any>(null)
-  const [focusedIndex, setFocusedIndex] = useState<number>(-1) // -1 means no item focused
+  const [focusedId, setFocusedId] = useState<string | null>(null) // null means no item focused
   const [selectedScreenshot, setSelectedScreenshot] = useState<ScreenshotInfo | null>(null)
   const [editingScreenshotFilename, setEditingScreenshotFilename] = useState(false)
   const [tempScreenshotFilename, setTempScreenshotFilename] = useState('')
@@ -1780,9 +1788,13 @@ export default function App() {
               await invoke('fix_video_seeking', { path: fullPath }).catch(() => {})
             }
             // Show app and navigate to video detail instead of opening Explorer
-            getCurrentWindow().show().catch(() => {})
-            getCurrentWindow().maximize().catch(() => {})
-            getCurrentWindow().setFocus().catch(() => {})
+            // Use always-on-top trick to bypass Windows focus-stealing prevention
+            const win = getCurrentWindow()
+            win.show().catch(() => {})
+            win.setAlwaysOnTop(true).catch(() => {})
+            win.maximize().catch(() => {})
+            win.setFocus().catch(() => {})
+            win.setAlwaysOnTop(false).catch(() => {})
             setView('main')
             setSelectedVideo(videoInfo)
           }, 500)
@@ -2030,9 +2042,13 @@ export default function App() {
       localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
 
       // Show app and navigate to video detail instead of opening Explorer
-      getCurrentWindow().show().catch(() => {})
-      getCurrentWindow().maximize().catch(() => {})
-      getCurrentWindow().setFocus().catch(() => {})
+      // Use always-on-top trick to bypass Windows focus-stealing prevention
+      const win = getCurrentWindow()
+      win.show().catch(() => {})
+      win.setAlwaysOnTop(true).catch(() => {})
+      win.maximize().catch(() => {})
+      win.setFocus().catch(() => {})
+      win.setAlwaysOnTop(false).catch(() => {})
       setView('main')
       setSelectedVideo(videoInfo)
 
@@ -4338,36 +4354,35 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       if (e.key === 'j' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
         e.preventDefault()
         if (totalItems === 0) return
-        setFocusedIndex(prev => {
-          if (prev < 0 || prev >= totalItems - 1) return 0 // Start from beginning or wrap around
-          return prev + 1
-        })
+        const currentIndex = focusedId ? items.findIndex(item => item.id === focusedId) : -1
+        const nextIndex = currentIndex < 0 || currentIndex >= totalItems - 1 ? 0 : currentIndex + 1
+        setFocusedId(items[nextIndex].id)
       }
 
       // k: Move to previous item
       if (e.key === 'k' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
         e.preventDefault()
         if (totalItems === 0) return
-        setFocusedIndex(prev => {
-          if (prev <= 0) return totalItems - 1 // Wrap to end
-          return prev - 1
-        })
+        const currentIndex = focusedId ? items.findIndex(item => item.id === focusedId) : -1
+        const prevIndex = currentIndex <= 0 ? totalItems - 1 : currentIndex - 1
+        setFocusedId(items[prevIndex].id)
       }
 
       // Enter: Open focused item
       if (e.key === 'Enter' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
-        if (focusedIndex >= 0 && focusedIndex < totalItems) {
-          e.preventDefault()
-          if (mainTab === 'videos') {
-            setSelectedVideo(videos[focusedIndex])
-          } else {
-            // For screenshots, open the file
-            const screenshot = screenshots[focusedIndex]
-            if (screenshot.path) {
-              invoke('open_file', { path: screenshot.path }).catch((err) => {
-                addLog(`Failed to open screenshot: ${err}`)
-              })
-            }
+        if (!focusedId) return
+        const focusedItem = items.find(item => item.id === focusedId)
+        if (!focusedItem) return
+        e.preventDefault()
+        if (mainTab === 'videos') {
+          setSelectedVideo(focusedItem as VideoInfo)
+        } else {
+          // For screenshots, open the file
+          const screenshot = focusedItem as ScreenshotInfo
+          if (screenshot.path) {
+            invoke('open_file', { path: screenshot.path }).catch((err) => {
+              addLog(`Failed to open screenshot: ${err}`)
+            })
           }
         }
       }
@@ -4375,25 +4390,22 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [view, mainTab, videos, screenshots, focusedIndex, selectedVideo, editingScreenshot])
+  }, [view, mainTab, videos, screenshots, focusedId, selectedVideo, editingScreenshot])
 
-  // Reset focusedIndex when switching tabs or when items change
+  // Reset focusedId when switching tabs
   useEffect(() => {
-    setFocusedIndex(-1)
+    setFocusedId(null)
   }, [mainTab])
 
   // Scroll focused item into view
   useEffect(() => {
-    if (focusedIndex < 0 || view !== 'main') return
-    const items = mainTab === 'videos' ? videos : screenshots
-    if (focusedIndex >= items.length) return
-    const item = items[focusedIndex]
+    if (!focusedId || view !== 'main') return
     // Find the element by data attribute
-    const element = document.querySelector(`[data-item-id="${item.id}"]`)
+    const element = document.querySelector(`[data-item-id="${focusedId}"]`)
     if (element) {
       element.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
     }
-  }, [focusedIndex, view, mainTab, videos, screenshots])
+  }, [focusedId, view])
 
   if (selectedVideo) {
     return (
@@ -5808,14 +5820,14 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       <div style={styles.settingTitle}>Alt + 1</div>
                       <div style={styles.settingDesc}>Switch to Screencasts tab</div>
                     </div>
-                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Tab</span>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Switch</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={styles.settingTitle}>Alt + 2</div>
                       <div style={styles.settingDesc}>Switch to Screenshots tab</div>
                     </div>
-                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Tab</span>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Switch</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
@@ -6123,12 +6135,12 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           )}
           <button
             style={{...styles.settingsButtonSmall, fontSize: 11, padding: '4px 8px'}}
-            onClick={() => openUrl('https://dash.cloudflare.com/7865043d9ae730882b77f3d5d670c158/r2/default/buckets/screencast2')}
-            title="Open Cloudflare R2 dashboard"
+            onClick={() => openUrl('https://screencast2.com/admin')}
+            title="Open Screencast2 admin dashboard"
           >
             CF Admin
           </button>
-          <button style={styles.settingsButtonSmall} onClick={() => setView('settings')}>
+          <button style={{...styles.settingsButtonSmall, fontSize: 11, padding: '4px 8px'}} onClick={() => setView('settings')}>
             Settings
           </button>
         </div>
@@ -6185,7 +6197,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 <div key={group}>
                   <div style={styles.dateGroupHeader}>{group}</div>
                   {items.map(video => {
-                    const isFocused = videos.indexOf(video) === focusedIndex
+                    const isFocused = video.id === focusedId
                     return (
                     <div
                       key={video.id}
@@ -6291,7 +6303,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     gap: 16,
                   }}>
                     {items.map(video => {
-                      const isFocused = videos.indexOf(video) === focusedIndex
+                      const isFocused = video.id === focusedId
                       return (
                       <div
                         key={video.id}
@@ -6299,7 +6311,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         tabIndex={0}
                         style={{
                           background: '#0a0a0a',
-                          border: isFocused ? '2px solid #4a9eff' : '1px solid #222',
+                          border: `2px solid ${isFocused ? '#4a9eff' : '#222'}`,
                           borderRadius: 8,
                           overflow: 'hidden',
                           cursor: 'pointer',
@@ -6500,7 +6512,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 <div key={group}>
                   <div style={styles.dateGroupHeader}>{group}</div>
                   {items.map(screenshot => {
-                    const isFocused = screenshots.indexOf(screenshot) === focusedIndex
+                    const isFocused = screenshot.id === focusedId
                     return (
                     <div
                       key={screenshot.id}
@@ -6662,7 +6674,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     gap: 16,
                   }}>
                     {items.map(screenshot => {
-                      const isFocused = screenshots.indexOf(screenshot) === focusedIndex
+                      const isFocused = screenshot.id === focusedId
                       return (
                       <div
                         key={screenshot.id}
@@ -6670,7 +6682,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         tabIndex={0}
                         style={{
                           background: '#0a0a0a',
-                          border: isFocused ? '2px solid #4a9eff' : '1px solid #222',
+                          border: `2px solid ${isFocused ? '#4a9eff' : '#222'}`,
                           borderRadius: 8,
                           overflow: 'hidden',
                           cursor: 'pointer',
@@ -7271,19 +7283,20 @@ const createThemedStyles = (theme: ThemeTokens): { [key: string]: React.CSSPrope
     padding: '4px 8px',
   },
   actionIconButton: {
-    width: 26,
     height: 26,
+    padding: '0 8px',
     background: theme.bgTertiary,
     border: `1px solid ${theme.border}`,
     borderRadius: 4,
     color: theme.fgSecondary,
-    fontSize: 12,
+    fontSize: 11,
     cursor: 'pointer',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
     transition: 'background 0.1s, color 0.1s',
+    whiteSpace: 'nowrap' as const,
   },
   actionIconButtonDisabled: {
     opacity: 0.4,

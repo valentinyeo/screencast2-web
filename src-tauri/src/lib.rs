@@ -1723,10 +1723,14 @@ pub fn run() {
                 // Only fire on key press, not release
                 if event.state == ShortcutState::Pressed {
                     // Bring window to foreground and maximize it
+                    // Use always-on-top trick to bypass Windows focus-stealing prevention
                     if let Some(w) = handle_for_screenshot_edit.get_webview_window("main") {
                         let _ = w.show();
+                        let _ = w.unminimize();
+                        let _ = w.set_always_on_top(true);
                         let _ = w.maximize();
                         let _ = w.set_focus();
+                        let _ = w.set_always_on_top(false);
                     }
                     let _ = handle_for_screenshot_edit.emit("screenshot-and-edit", ());
                 }
