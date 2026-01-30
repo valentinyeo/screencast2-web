@@ -236,6 +236,15 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.158',
+    date: '2026-01-30',
+    changes: [
+      { type: 'added', text: 'Fullscreen video editor with timeline and multi-segment cuts (SC2-76)' },
+      { type: 'added', text: 'E key opens video editor from video detail view' },
+      { type: 'added', text: 'I/O keys mark cut start/end, Space play/pause, J/K/L seek' },
+    ]
+  },
+  {
     version: '0.1.157',
     date: '2026-01-30',
     changes: [
@@ -5698,13 +5707,15 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         }
       }
 
-      // F: Toggle fullscreen (YouTube style)
-      if (e.key === 'f' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+      // F: Copy file to clipboard (replaces fullscreen - use player button for fullscreen)
+      if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
         const target = e.target as HTMLElement
         if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
-          e.preventDefault()
-          if (plyrRef.current?.plyr) {
-            plyrRef.current.plyr.fullscreen.toggle()
+          if (selectedVideo?.path) {
+            e.preventDefault()
+            invoke('copy_file_to_clipboard', { path: selectedVideo.path })
+              .then(() => addLog('Video copied to clipboard'))
+              .catch((err) => addLog(`Failed to copy: ${err}`))
           }
         }
       }
@@ -5809,6 +5820,17 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             handleTrimVideo()
           }
         }
+
+        // E: Open fullscreen video editor (only when local file exists)
+        if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+          const target = e.target as HTMLElement
+          if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA' && !target.isContentEditable) {
+            if (selectedVideo.path) {
+              e.preventDefault()
+              setEditingVideo(selectedVideo)
+            }
+          }
+        }
       }
 
       // Escape: Return to previous view
@@ -5835,6 +5857,19 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             e.preventDefault()
             invoke('copy_file_to_clipboard', { path: selectedVideo.path })
               .then(() => addLog('Video copied to clipboard'))
+              .catch((err) => addLog(`Failed to copy: ${err}`))
+          }
+        }
+      }
+
+      // F: Copy file to clipboard (screenshots only - videos handled above in if(selectedVideo) block)
+      if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        const target = e.target as HTMLElement
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+          if (selectedScreenshot?.path) {
+            e.preventDefault()
+            invoke('copy_file_to_clipboard', { path: selectedScreenshot.path })
+              .then(() => addLog('Screenshot copied to clipboard'))
               .catch((err) => addLog(`Failed to copy: ${err}`))
           }
         }
@@ -7918,55 +7953,68 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 <p style={{ color: '#888', fontSize: 13, marginBottom: 16 }}>
                   These shortcuts work anywhere in Windows, even when the app is minimized.
                 </p>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+
+                {/* Screen Recording */}
+                <h4 style={{ color: '#fff', fontSize: 13, fontWeight: 600, marginBottom: 12, marginTop: 8 }}>Screen Recording</h4>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={styles.settingTitle}>Ctrl + Alt + R</div>
                       <div style={styles.settingDesc}>Start/Stop screen recording (FFmpeg)</div>
                     </div>
-                    <span style={{ color: '#4a9eff', fontSize: 13, fontFamily: 'monospace' }}>REC</span>
+                    <span style={{ color: '#ff6b6b', fontSize: 12, fontFamily: 'monospace', padding: '2px 8px', background: 'rgba(255,107,107,0.15)', borderRadius: 4 }}>Record</span>
                   </div>
+                </div>
+
+                {/* Screenshots - Full Screen */}
+                <h4 style={{ color: '#fff', fontSize: 13, fontWeight: 600, marginBottom: 12 }}>Screenshots (Full Screen)</h4>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={styles.settingTitle}>Ctrl + Alt + S</div>
-                      <div style={styles.settingDesc}>Take screenshot → Upload → Copy URL to clipboard</div>
+                      <div style={styles.settingDesc}>Capture → Upload → Copy URL to clipboard</div>
                     </div>
-                    <span style={{ color: '#4a9eff', fontSize: 13, fontFamily: 'monospace' }}>CAP</span>
+                    <span style={{ color: '#4a9eff', fontSize: 12, fontFamily: 'monospace', padding: '2px 8px', background: 'rgba(74,158,255,0.15)', borderRadius: 4 }}>→ URL</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={styles.settingTitle}>Ctrl + Alt + D</div>
-                      <div style={styles.settingDesc}>Take screenshot → Open editor immediately</div>
+                      <div style={styles.settingDesc}>Capture → Open in editor</div>
                     </div>
-                    <span style={{ color: '#4a9eff', fontSize: 13, fontFamily: 'monospace' }}>EDIT</span>
+                    <span style={{ color: '#a78bfa', fontSize: 12, fontFamily: 'monospace', padding: '2px 8px', background: 'rgba(167,139,250,0.15)', borderRadius: 4 }}>→ Editor</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={styles.settingTitle}>Ctrl + Alt + F</div>
-                      <div style={styles.settingDesc}>Take screenshot → Copy image file to clipboard (for pasting into apps)</div>
+                      <div style={styles.settingDesc}>Capture → Copy image file to clipboard</div>
                     </div>
-                    <span style={{ color: '#4a9eff', fontSize: 13, fontFamily: 'monospace' }}>FILE</span>
+                    <span style={{ color: '#34d399', fontSize: 12, fontFamily: 'monospace', padding: '2px 8px', background: 'rgba(52,211,153,0.15)', borderRadius: 4 }}>→ File</span>
+                  </div>
+                </div>
+
+                {/* Screenshots - Active Window */}
+                <h4 style={{ color: '#fff', fontSize: 13, fontWeight: 600, marginBottom: 12 }}>Screenshots (Active Window)</h4>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Ctrl + Alt + Q</div>
+                      <div style={styles.settingDesc}>Capture window → Upload → Copy URL to clipboard</div>
+                    </div>
+                    <span style={{ color: '#4a9eff', fontSize: 12, fontFamily: 'monospace', padding: '2px 8px', background: 'rgba(74,158,255,0.15)', borderRadius: 4 }}>→ URL</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={styles.settingTitle}>Ctrl + Alt + W</div>
-                      <div style={styles.settingDesc}>Capture active window → Open in editor</div>
+                      <div style={styles.settingDesc}>Capture window → Open in editor</div>
                     </div>
-                    <span style={{ color: '#4a9eff', fontSize: 13, fontFamily: 'monospace' }}>WIN+EDIT</span>
+                    <span style={{ color: '#a78bfa', fontSize: 12, fontFamily: 'monospace', padding: '2px 8px', background: 'rgba(167,139,250,0.15)', borderRadius: 4 }}>→ Editor</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={styles.settingTitle}>Ctrl + Alt + E</div>
-                      <div style={styles.settingDesc}>Capture active window → Copy image file to clipboard</div>
+                      <div style={styles.settingDesc}>Capture window → Copy image file to clipboard</div>
                     </div>
-                    <span style={{ color: '#4a9eff', fontSize: 13, fontFamily: 'monospace' }}>WIN+FILE</span>
-                  </div>
-                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <div style={styles.settingTitle}>Ctrl + Alt + Q</div>
-                      <div style={styles.settingDesc}>Capture active window → Upload → Copy URL to clipboard</div>
-                    </div>
-                    <span style={{ color: '#4a9eff', fontSize: 13, fontFamily: 'monospace' }}>WIN+URL</span>
+                    <span style={{ color: '#34d399', fontSize: 12, fontFamily: 'monospace', padding: '2px 8px', background: 'rgba(52,211,153,0.15)', borderRadius: 4 }}>→ File</span>
                   </div>
                 </div>
               </div>
@@ -8012,6 +8060,57 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     </div>
                     <span style={{ color: '#888', fontFamily: 'monospace' }}>Open</span>
                   </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>F</div>
+                      <div style={styles.settingDesc}>Copy focused item file to clipboard</div>
+                    </div>
+                    <span style={{ color: '#4a9eff', fontFamily: 'monospace' }}>Copy File</span>
+                  </div>
+                </div>
+              </div>
+
+              <div style={styles.settingGroup}>
+                <h3 style={styles.groupTitle}>Videos Grid View</h3>
+                <p style={{ color: '#888', fontSize: 13, marginBottom: 16 }}>
+                  Keyboard shortcuts when viewing video cards. Focus a video card first.
+                </p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>C</div>
+                      <div style={styles.settingDesc}>Copy video URL to clipboard</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Copy URL</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>F</div>
+                      <div style={styles.settingDesc}>Copy video file to clipboard</div>
+                    </div>
+                    <span style={{ color: '#4a9eff', fontFamily: 'monospace' }}>Copy File</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>O</div>
+                      <div style={styles.settingDesc}>Open video file in default player</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Open File</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Delete</div>
+                      <div style={styles.settingDesc}>Remove video from list</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Delete</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Enter</div>
+                      <div style={styles.settingDesc}>Open video in detail view</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Open</span>
+                  </div>
                 </div>
               </div>
 
@@ -8030,10 +8129,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
-                      <div style={styles.settingTitle}>F / Ctrl + C</div>
+                      <div style={styles.settingTitle}>F</div>
                       <div style={styles.settingDesc}>Copy screenshot image file to clipboard</div>
                     </div>
-                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Copy File</span>
+                    <span style={{ color: '#4a9eff', fontFamily: 'monospace' }}>Copy File</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
@@ -8124,9 +8223,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={styles.settingTitle}>F</div>
-                      <div style={styles.settingDesc}>Toggle fullscreen</div>
+                      <div style={styles.settingDesc}>Copy video file to clipboard</div>
                     </div>
-                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Fullscreen</span>
+                    <span style={{ color: '#4a9eff', fontFamily: 'monospace' }}>Copy File</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
@@ -8447,11 +8546,46 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     <div
                       key={video.id}
                       data-item-id={video.id}
+                      tabIndex={0}
                       style={{
                         ...styles.videoCardMain,
                         ...(isFocused ? { outline: '2px solid #4a9eff', outlineOffset: -2 } : {})
                       }}
                       onClick={() => setSelectedVideo(video)}
+                      onKeyDown={async (e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          setSelectedVideo(video)
+                        } else if ((e.key === 'f' || e.key === 'F') && video.path) {
+                          e.preventDefault()
+                          try {
+                            await invoke('copy_file_to_clipboard', { path: video.path })
+                            addLog('Video file copied to clipboard!')
+                            playSound('stop')
+                          } catch (err) {
+                            addLog(`Failed to copy file: ${err}`)
+                          }
+                        } else if ((e.key === 'c' || e.key === 'C') && video.cloudflareUrl) {
+                          e.preventDefault()
+                          try {
+                            await navigator.clipboard.writeText(video.cloudflareUrl)
+                            addLog('Video URL copied!')
+                          } catch (err) {
+                            addLog(`Failed to copy URL: ${err}`)
+                          }
+                        } else if ((e.key === 'o' || e.key === 'O') && video.path) {
+                          e.preventDefault()
+                          try {
+                            await invoke('open_file', { path: video.path })
+                            addLog('Video opened')
+                          } catch (err) {
+                            addLog(`Failed to open video: ${err}`)
+                          }
+                        } else if (e.key === 'Delete') {
+                          e.preventDefault()
+                          deleteVideo(video, false)
+                        }
+                      }}
                     >
                       <div style={styles.videoThumbnailMain}>
                         <span style={styles.videoPlayIcon}></span>
@@ -8585,6 +8719,40 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           e.currentTarget.style.transform = 'translateY(0)'
                         }}
                         onClick={() => setSelectedVideo(video)}
+                        onKeyDown={async (e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            setSelectedVideo(video)
+                          } else if ((e.key === 'f' || e.key === 'F') && video.path) {
+                            e.preventDefault()
+                            try {
+                              await invoke('copy_file_to_clipboard', { path: video.path })
+                              addLog('Video file copied to clipboard!')
+                              playSound('stop')
+                            } catch (err) {
+                              addLog(`Failed to copy file: ${err}`)
+                            }
+                          } else if ((e.key === 'c' || e.key === 'C') && video.cloudflareUrl) {
+                            e.preventDefault()
+                            try {
+                              await navigator.clipboard.writeText(video.cloudflareUrl)
+                              addLog('Video URL copied!')
+                            } catch (err) {
+                              addLog(`Failed to copy URL: ${err}`)
+                            }
+                          } else if ((e.key === 'o' || e.key === 'O') && video.path) {
+                            e.preventDefault()
+                            try {
+                              await invoke('open_file', { path: video.path })
+                              addLog('Video opened')
+                            } catch (err) {
+                              addLog(`Failed to open video: ${err}`)
+                            }
+                          } else if (e.key === 'Delete') {
+                            e.preventDefault()
+                            deleteVideo(video, false)
+                          }
+                        }}
                       >
                         {/* Thumbnail */}
                         <div style={{

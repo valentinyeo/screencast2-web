@@ -936,16 +936,16 @@ fn multi_cut_video(input_path: String, cuts_json: String) -> Result<String, Stri
     }
 
     // Get video duration for building segments
-    let duration_output = Command::new("ffprobe")
-        .args([
-            "-v", "error",
-            "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            &input_path
-        ])
-        #[cfg(target_os = "windows")]
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
+    let mut cmd = Command::new("ffprobe");
+    cmd.args([
+        "-v", "error",
+        "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1",
+        &input_path
+    ]);
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let duration_output = cmd.output()
         .map_err(|e| format!("Failed to get duration: {}", e))?;
 
     let duration: f64 = String::from_utf8_lossy(&duration_output.stdout)
