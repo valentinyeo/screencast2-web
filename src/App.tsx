@@ -234,6 +234,18 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.150',
+    date: '2026-01-30',
+    changes: [
+      { type: 'added', text: 'Vercel/Geist Styleguide documentation (SC2-53)' },
+      { type: 'added', text: 'Video grid action buttons matching screenshot tiles (SC2-50)' },
+      { type: 'improved', text: 'List view Vercel styling - compact items, uppercase headers (SC2-48)' },
+      { type: 'improved', text: 'Screenshot page sidebar button styling (SC2-51)' },
+      { type: 'improved', text: 'Admin tile view with Grid/List toggle (SC2-30)' },
+      { type: 'improved', text: 'Screenshot editor now navigates to Screenshots tab (SC2-49)' },
+    ]
+  },
+  {
     version: '0.1.149',
     date: '2026-01-30',
     changes: [
@@ -5214,7 +5226,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 </button>
                 {selectedVideo.cloudflareUrl && (
                   <button
-                    style={{...styles.sidebarActionButton, ...styles.deleteButton, ...(uploading ? styles.actionButtonDisabled : {})}}
+                    style={{...styles.sidebarActionButton, color: '#888', ...(uploading ? styles.actionButtonDisabled : {})}}
                     onClick={() => deleteFromCloudflare(selectedVideo)}
                     disabled={uploading}
                   >
@@ -5222,7 +5234,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   </button>
                 )}
                 <button
-                  style={{...styles.sidebarActionButton, ...styles.deleteButton}}
+                  style={{...styles.sidebarActionButton, color: '#888', marginBottom: 0}}
                   onClick={() => deleteVideo(selectedVideo, true)}
                 >
                   Delete Local File
@@ -5474,7 +5486,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             )}
 
             <button
-              style={{...styles.sidebarActionButton, background: '#221111', borderColor: '#441111', color: '#ff4444'}}
+              style={{...styles.sidebarActionButton, color: '#888', marginBottom: 0}}
               onClick={() => {
                 const updated = screenshots.filter(s => s.id !== selectedScreenshot.id)
                 setScreenshots(updated)
@@ -6850,77 +6862,72 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
 
                           {/* Action buttons */}
                           <div style={{ display: 'flex', gap: 8 }}>
-                            {video.path && (
-                              <button
-                                style={{
-                                  flex: 1,
-                                  background: '#1a1a1a',
-                                  border: '1px solid #333',
-                                  color: '#fff',
-                                  padding: '6px 12px',
-                                  borderRadius: 4,
-                                  cursor: 'pointer',
-                                  fontSize: 12,
-                                  transition: 'background 0.2s'
-                                }}
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  openVideo(video)
-                                }}
-                                onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
-                                onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
-                                title="Open File"
-                              >
-                                Play
-                              </button>
-                            )}
                             {video.cloudflareUrl && (
                               <button
-                                style={{
-                                  flex: 1,
-                                  background: '#1a1a1a',
-                                  border: '1px solid #333',
-                                  color: '#fff',
-                                  padding: '6px 12px',
-                                  borderRadius: 4,
-                                  cursor: 'pointer',
-                                  fontSize: 12,
-                                  transition: 'background 0.2s'
-                                }}
+                                style={styles.actionIconButton}
                                 onClick={async (e) => {
                                   e.stopPropagation()
                                   try {
                                     await navigator.clipboard.writeText(video.cloudflareUrl!)
-                                    addLog('Link copied!')
+                                    addLog('Video URL copied!')
                                   } catch (err) {
-                                    addLog(`Failed to copy link: ${err}`)
+                                    addLog(`Failed to copy URL: ${err}`)
                                   }
                                 }}
-                                onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
-                                onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
-                                title="Copy Link"
+                                title="Copy URL (C)"
                               >
-                                Copy Link
+                                Link
+                              </button>
+                            )}
+                            {video.cloudflareUrl && (
+                              <button
+                                style={{...styles.actionIconButton, color: '#F6821F'}}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  window.open(video.cloudflareUrl, '_blank')
+                                }}
+                                title="Open in Cloudflare"
+                              >
+                                Cloud
+                              </button>
+                            )}
+                            {video.path && (
+                              <button
+                                style={{...styles.actionIconButton, color: '#4a9eff'}}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  openVideo(video)
+                                }}
+                                title="Open in Player (O)"
+                              >
+                                Play
+                              </button>
+                            )}
+                            {video.path && (
+                              <button
+                                style={styles.actionIconButton}
+                                onClick={async (e) => {
+                                  e.stopPropagation()
+                                  try {
+                                    await invoke('copy_file_to_clipboard', { path: video.path })
+                                    addLog('Video file copied to clipboard!')
+                                    playSound('stop')
+                                  } catch (err) {
+                                    addLog(`Failed to copy file: ${err}`)
+                                  }
+                                }}
+                                title="Copy File (F)"
+                              >
+                                Copy
                               </button>
                             )}
                             <button
-                              style={{
-                                background: '#1a1a1a',
-                                border: '1px solid #333',
-                                color: '#ff4444',
-                                padding: '6px 12px',
-                                borderRadius: 4,
-                                cursor: 'pointer',
-                                fontSize: 12,
-                                transition: 'background 0.2s'
-                              }}
+                              style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
                               onClick={(e) => {
                                 e.stopPropagation()
                                 deleteVideo(video, false)
                               }}
-                              onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
-                              onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
-                              title="Delete"
+                              title="Remove from list (Del)"
                               aria-label="Remove video from list"
                             >
                               ×
@@ -7765,18 +7772,18 @@ const createThemedStyles = (theme: ThemeTokens): { [key: string]: React.CSSPrope
   videoCardMain: {
     display: 'flex',
     alignItems: 'center',
-    gap: 12,
+    gap: 14,
     padding: '10px 12px',
     background: 'transparent',
-    borderRadius: 6,
+    borderRadius: 8,
     cursor: 'pointer',
-    transition: 'background 0.1s',
+    transition: 'background-color 0.15s',
   },
   videoThumbnailMain: {
-    width: 72,
-    height: 40,
+    width: 56,
+    height: 32,
     background: theme.bgTertiary,
-    borderRadius: 4,
+    borderRadius: 6,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -7794,9 +7801,10 @@ const createThemedStyles = (theme: ThemeTokens): { [key: string]: React.CSSPrope
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     color: theme.fg,
+    lineHeight: 1.3,
   },
   videoMetaMain: {
-    fontSize: 11,
+    fontSize: 12,
     color: theme.fgTertiary,
     marginTop: 2,
   },
@@ -7816,17 +7824,18 @@ const createThemedStyles = (theme: ThemeTokens): { [key: string]: React.CSSPrope
   actionIconButton: {
     height: 26,
     padding: '0 8px',
-    background: theme.bgTertiary,
+    background: 'transparent',
     border: `1px solid ${theme.border}`,
-    borderRadius: 4,
+    borderRadius: 6,
     color: theme.fgSecondary,
     fontSize: 11,
+    fontWeight: 500,
     cursor: 'pointer',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
-    transition: 'background 0.1s, color 0.1s',
+    transition: 'background-color 0.15s, border-color 0.15s, color 0.15s',
     whiteSpace: 'nowrap' as const,
   },
   actionIconButtonDisabled: {
@@ -7837,14 +7846,13 @@ const createThemedStyles = (theme: ThemeTokens): { [key: string]: React.CSSPrope
     color: theme.fgTertiary,
   },
   dateGroupHeader: {
-    fontSize: 12,
-    fontWeight: 600,
+    fontSize: 11,
+    fontWeight: 500,
     color: theme.fgTertiary,
+    padding: '12px 12px 6px 12px',
+    marginTop: 4,
     textTransform: 'uppercase' as const,
     letterSpacing: '0.5px',
-    padding: '12px 0 8px 0',
-    borderBottom: `1px solid ${theme.bgTertiary}`,
-    marginBottom: 8,
   },
 
   // Old main view (keeping for reference, can be removed later)
@@ -8278,16 +8286,18 @@ const createThemedStyles = (theme: ThemeTokens): { [key: string]: React.CSSPrope
     padding: 16
   },
   sidebarActionButton: {
-    background: '#1a1a1a',
-    border: 'none',
+    background: theme.bgSecondary,
+    border: `1px solid ${theme.border}`,
     borderRadius: 6,
-    color: '#fff',
-    padding: '10px 16px',
+    color: theme.fg,
+    padding: '10px 14px',
     fontSize: 13,
     cursor: 'pointer',
     fontWeight: 500,
     width: '100%',
-    textAlign: 'left' as const
+    textAlign: 'left' as const,
+    marginBottom: 8,
+    transition: 'background 0.15s, border-color 0.15s',
   },
   videoPlayerContainer: {
     width: '100%',

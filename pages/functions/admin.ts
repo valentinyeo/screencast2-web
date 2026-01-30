@@ -133,7 +133,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       color: #ededed;
       line-height: 1.5;
     }
-    .container { max-width: 960px; margin: 0 auto; padding: 24px; }
+    .container { max-width: 1100px; margin: 0 auto; padding: 32px; }
 
     /* Header */
     .header {
@@ -143,7 +143,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       padding: 12px 0;
       margin-bottom: 16px;
     }
-    .header h1 { font-size: 18px; font-weight: 600; color: #ededed; }
+    .header h1 { font-size: 22px; font-weight: 600; color: #ededed; }
 
     /* Stats bar */
     .stats {
@@ -157,11 +157,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .stat {
       flex: 1;
       text-align: center;
-      padding: 12px 8px;
+      padding: 16px 12px;
       background: #111;
     }
-    .stat-value { font-size: 18px; font-weight: 600; color: #ededed; font-variant-numeric: tabular-nums; }
-    .stat-label { font-size: 11px; color: #666; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 4px; }
+    .stat-value { font-size: 24px; font-weight: 600; color: #ededed; font-variant-numeric: tabular-nums; }
+    .stat-label { font-size: 13px; color: #666; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 6px; }
 
     /* Tabs */
     .tabs {
@@ -174,11 +174,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       width: fit-content;
     }
     .tab {
-      padding: 10px 20px;
+      padding: 12px 24px;
       background: transparent;
       border: none;
       color: #888;
-      font-size: 14px;
+      font-size: 16px;
       font-weight: 500;
       cursor: pointer;
       border-radius: 6px;
@@ -188,12 +188,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .tab.active { background: #1a1a1a; color: #fff; }
 
     /* List view */
-    .list { display: flex; flex-direction: column; gap: 2px; }
+    .list { display: flex; flex-direction: column; gap: 4px; }
     .item {
       display: flex;
       align-items: center;
-      gap: 16px;
-      padding: 12px 16px;
+      gap: 20px;
+      padding: 16px 20px;
       border-radius: 8px;
       transition: background 0.1s;
       text-decoration: none;
@@ -204,8 +204,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     /* Thumbnail */
     .thumb {
-      width: 80px;
-      height: 45px;
+      width: 100px;
+      height: 56px;
       background: #1a1a1a;
       border-radius: 6px;
       display: flex;
@@ -220,12 +220,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       height: 100%;
       object-fit: cover;
     }
-    .thumb-icon { color: #555; font-size: 16px; }
+    .thumb-icon { color: #555; font-size: 20px; }
 
     /* Info */
     .info { flex: 1; min-width: 0; }
     .name {
-      font-size: 15px;
+      font-size: 17px;
       font-weight: 500;
       white-space: nowrap;
       overflow: hidden;
@@ -235,16 +235,16 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
     .name:hover { color: #fff; }
     .meta {
-      font-size: 13px;
+      font-size: 14px;
       color: #666;
-      margin-top: 4px;
+      margin-top: 6px;
     }
 
     /* Actions */
-    .actions { display: flex; gap: 8px; align-items: center; }
+    .actions { display: flex; gap: 10px; align-items: center; }
     .badge {
-      padding: 4px 10px;
-      font-size: 11px;
+      padding: 6px 12px;
+      font-size: 13px;
       border-radius: 4px;
       background: #1a1a1a;
       color: #888;
@@ -254,8 +254,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .badge.ext { text-transform: uppercase; }
 
     .btn {
-      padding: 8px 14px;
-      font-size: 13px;
+      padding: 10px 18px;
+      font-size: 14px;
       background: #1a1a1a;
       border: 1px solid #2a2a2a;
       color: #888;
@@ -271,22 +271,127 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 12px 16px;
+      padding: 16px 20px;
       background: #0f0f0f;
       border: 1px solid #1a1a1a;
       border-radius: 8px;
-      margin-bottom: 12px;
+      margin-bottom: 16px;
     }
-    .batch-bar span { font-size: 13px; color: #888; }
-    .batch-actions { display: flex; gap: 8px; }
+    .batch-bar span { font-size: 14px; color: #888; }
+    .batch-actions { display: flex; gap: 10px; }
 
-    .checkbox { width: 18px; height: 18px; cursor: pointer; flex-shrink: 0; }
+    .checkbox { width: 20px; height: 20px; cursor: pointer; flex-shrink: 0; }
 
-    .empty { text-align: center; padding: 60px; color: #555; font-size: 15px; }
+    .empty { text-align: center; padding: 80px; color: #555; font-size: 16px; }
 
     /* Hide sections based on active tab */
     .section { display: none; }
     .section.active { display: block; }
+
+    /* Tab bar with view toggle */
+    .tab-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+
+    /* Tile view grid */
+    .tile-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .tile {
+      background: #0a0a0a;
+      border: 2px solid #222;
+      border-radius: 8px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: border-color 0.2s, transform 0.2s;
+    }
+    .tile:hover {
+      border-color: #444;
+      transform: translateY(-2px);
+    }
+    .tile-thumb {
+      width: 100%;
+      height: 160px;
+      background: #111;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .tile-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .tile-thumb video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .tile-thumb-icon { color: #444; font-size: 24px; }
+    .tile-badge {
+      position: absolute;
+      bottom: 8px;
+      right: 8px;
+      background: rgba(0,0,0,0.8);
+      padding: 4px 8px;
+      border-radius: 4px;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .tile-ext-badge {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: rgba(0,0,0,0.8);
+      padding: 4px 8px;
+      border-radius: 4px;
+      color: #4a9eff;
+      font-size: 11px;
+      font-weight: 500;
+      text-transform: uppercase;
+    }
+    .tile-info {
+      padding: 12px;
+    }
+    .tile-name {
+      font-size: 14px;
+      font-weight: 500;
+      color: #ededed;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-decoration: none;
+      display: block;
+    }
+    .tile-name:hover { color: #fff; }
+    .tile-meta {
+      font-size: 12px;
+      color: #666;
+      margin-top: 4px;
+    }
+    .tile-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .tile-actions .btn {
+      flex: 1;
+      text-align: center;
+    }
+
+    /* View mode toggle */
+    .view-list { display: block; }
+    .view-tile { display: none; }
+    body.tile-mode .view-list { display: none; }
+    body.tile-mode .view-tile { display: block; }
   </style>
 </head>
 <body>
@@ -318,15 +423,19 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       </div>
     </div>
 
-    <div class="tabs">
-      <button class="tab active" onclick="switchTab('videos')">Screencasts (${videos.length})</button>
-      <button class="tab" onclick="switchTab('screenshots')">Screenshots (${screenshots.length})</button>
+    <div class="tab-bar">
+      <div class="tabs">
+        <button class="tab active" onclick="switchTab('videos')">Screencasts (${videos.length})</button>
+        <button class="tab" onclick="switchTab('screenshots')">Screenshots (${screenshots.length})</button>
+      </div>
+      <button class="btn" id="view-toggle" onclick="toggleView()">Grid</button>
     </div>
 
     <!-- Videos Section -->
     <div id="videos-section" class="section active">
       ${videos.length === 0 ? '<div class="empty">No videos uploaded yet</div>' : `
-      <div class="list">
+      <!-- List View -->
+      <div class="list view-list">
         ${videos.map(v => `
         <div class="item" data-id="${v.id}">
           <div class="thumb">
@@ -345,6 +454,26 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         </div>
         `).join('')}
       </div>
+      <!-- Tile View -->
+      <div class="tile-grid view-tile">
+        ${videos.map(v => `
+        <div class="tile" data-id="${v.id}" onclick="window.open('/${v.id}', '_blank')">
+          <div class="tile-thumb">
+            <video src="/video/${v.id}" muted preload="metadata"></video>
+            <span class="tile-badge">${formatSize(v.size)}</span>
+            <span class="tile-ext-badge">${v.ext}</span>
+          </div>
+          <div class="tile-info">
+            <a href="/${v.id}" target="_blank" class="tile-name" onclick="event.stopPropagation()">${v.filename}</a>
+            <div class="tile-meta">${formatDate(v.date)}${v.hasTranscript ? ' · Transcribed' : ''}</div>
+            <div class="tile-actions">
+              <button class="btn" onclick="event.stopPropagation(); copyUrl('${v.id}')">Copy URL</button>
+              <button class="btn delete" onclick="event.stopPropagation(); deleteVideo('${v.id}', '${v.ext}')">Delete</button>
+            </div>
+          </div>
+        </div>
+        `).join('')}
+      </div>
       `}
     </div>
 
@@ -359,7 +488,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           <button class="btn delete" id="delete-selected-btn" onclick="deleteSelectedScreenshots()" disabled>Delete Selected</button>
         </div>
       </div>
-      <div class="list">
+      <!-- List View -->
+      <div class="list view-list">
         ${screenshots.map(s => `
         <div class="item" data-screenshot-id="${s.id}">
           <input type="checkbox" class="checkbox screenshot-checkbox" value="${s.id}" onchange="updateSelection()">
@@ -377,11 +507,43 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         </div>
         `).join('')}
       </div>
+      <!-- Tile View -->
+      <div class="tile-grid view-tile">
+        ${screenshots.map(s => `
+        <div class="tile" data-screenshot-id="${s.id}" onclick="window.open('/${s.id}', '_blank')">
+          <div class="tile-thumb">
+            <img src="/${s.id}" alt="${s.filename}" loading="lazy">
+          </div>
+          <div class="tile-info">
+            <a href="/${s.id}" target="_blank" class="tile-name" onclick="event.stopPropagation()">${s.filename}</a>
+            <div class="tile-meta">${formatDate(s.date)} · ${formatSize(s.size)}</div>
+            <div class="tile-actions">
+              <button class="btn" onclick="event.stopPropagation(); copyUrl('${s.id}')">Copy URL</button>
+              <button class="btn delete" onclick="event.stopPropagation(); deleteScreenshot('${s.id}')">Delete</button>
+            </div>
+          </div>
+        </div>
+        `).join('')}
+      </div>
       `}
     </div>
   </div>
 
   <script>
+    // Load saved view mode from localStorage
+    const savedViewMode = localStorage.getItem('admin-view-mode');
+    if (savedViewMode === 'tile') {
+      document.body.classList.add('tile-mode');
+      document.getElementById('view-toggle').textContent = 'List';
+    }
+
+    function toggleView() {
+      const btn = document.getElementById('view-toggle');
+      const isTile = document.body.classList.toggle('tile-mode');
+      btn.textContent = isTile ? 'List' : 'Grid';
+      localStorage.setItem('admin-view-mode', isTile ? 'tile' : 'list');
+    }
+
     function switchTab(tab) {
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
       document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));

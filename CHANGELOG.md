@@ -2,6 +2,33 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.150] - 2026-01-30
+
+### Added
+- **Vercel/Geist Styleguide** (SC2-53)
+  - Complete design system documentation in STYLEGUIDE.md
+  - Color system, typography scale, spacing, component patterns
+  - Referenced in CLAUDE.md for all future sessions
+- **Video grid action buttons** (SC2-50)
+  - Video tiles now have same buttons as screenshot tiles: Link, Cloud, Play, Copy, Delete
+
+### Improved
+- **List view Vercel styling** (SC2-48)
+  - More compact list items with 8px border-radius
+  - Smaller thumbnails (56x32), tighter padding
+  - Uppercase date headers with letter-spacing
+  - Smaller, transparent action buttons
+- **Screenshot page button styling** (SC2-51)
+  - Sidebar buttons now have subtle borders and theme-consistent backgrounds
+  - Better spacing between buttons
+  - Less aggressive delete button styling
+- **Admin tile view** (SC2-30)
+  - Added Grid/List toggle matching the desktop app
+  - Tile view with thumbnails, badges, and action buttons
+  - View mode saved to localStorage
+- **Screenshot editor navigation** (SC2-49)
+  - After saving edited screenshot, app now goes to Screenshots tab (not Screencasts)
+
 ## [0.1.149] - 2026-01-30
 
 ### Added

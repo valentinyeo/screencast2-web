@@ -20,6 +20,20 @@ When changing encoding settings, always start with the **most aggressive** (smal
 - **Audio (AAC)**: Use 32-48kbps minimum
 - Only increase quality if users report specific issues
 
+## 🎨 Design System
+
+**All UI must follow the Vercel/Geist design guidelines documented in `STYLEGUIDE.md`.**
+
+Key points:
+- Use theme tokens from `createThemedStyles()` - never hardcode colors
+- Dark theme: pure black (#000) background, #0a0a0a for surfaces
+- Buttons: 6px radius, 8px/16px padding, 13px font
+- Active tabs: white underline or accent (#0070f3), NOT blue background
+- Transitions: 200ms for color/border changes
+- Spacing: multiples of 4px (8, 12, 16, 24, 32)
+
+See `STYLEGUIDE.md` for complete component patterns, color values, and examples.
+
 ## 📋 Task Management (Hypertask)
 
 **Board URL:** https://app.hypertask.ai/share/project?id=29e74e8f-8820-4f19-89e9-6ecd3d7bfd48
@@ -121,7 +135,7 @@ Use ticket comments to coordinate:
 
 ## Version Management
 
-**Current Version:** 0.1.149
+**Current Version:** 0.1.150
 
 **CRITICAL: Bump version before EVERY push!**
 
