@@ -2,6 +2,28 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.158] - 2026-01-30
+
+### Added
+- **Fullscreen video editor** (SC2-76)
+  - Visual timeline with scrubbing and playhead
+  - Multi-segment cuts with I/O keys (mark start/end)
+  - E key opens editor from video detail view
+  - Full keyboard controls: Space/K pause, J/L seek, Delete cut
+
+- **F key file copy shortcut** (SC2-82)
+  - Works in grid view, video detail, and screenshot views
+  - Consistent behavior: F = copy file to clipboard
+
+- **Delete Everywhere as default** (SC2-78)
+  - Delete key on cards now removes from local AND Cloudflare
+  - Detail views still have separate buttons for granular control
+
+### Fixed
+- **Shortcuts documentation** (SC2-83)
+  - Grouped by category: Recording, Screenshots (Full), Screenshots (Window)
+  - Clear color-coded badges: red=record, blue=URL, purple=editor, green=file
+
 ## [0.1.157] - 2026-01-30
 
 ### Added

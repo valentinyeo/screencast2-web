@@ -240,8 +240,8 @@ const CHANGELOG = [
     date: '2026-01-30',
     changes: [
       { type: 'added', text: 'Fullscreen video editor with timeline and multi-segment cuts (SC2-76)' },
-      { type: 'added', text: 'E key opens video editor from video detail view' },
-      { type: 'added', text: 'I/O keys mark cut start/end, Space play/pause, J/K/L seek' },
+      { type: 'added', text: 'F key copies file in all views, Delete key = Delete Everywhere (SC2-78, SC2-82)' },
+      { type: 'fixed', text: 'Shortcuts grouped by category with clear color-coded badges (SC2-83)' },
     ]
   },
   {
@@ -7360,13 +7360,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         addLog(`Failed to copy file: ${err}`)
                       }
                     }
-                    // Delete key - remove from list
+                    // Delete key - delete everywhere (local + Cloudflare)
                     else if (e.key === 'Delete') {
                       e.preventDefault()
-                      const updated = screenshots.filter(s => s.id !== screenshot.id)
-                      setScreenshots(updated)
-                      localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
-                      addLog('Screenshot removed from list')
+                      deleteScreenshotEverywhere(screenshot)
                     }
                   }}
                 >
@@ -7571,15 +7568,12 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         }}
                         onClick={(e) => {
                           e.stopPropagation()
-                          const updated = screenshots.filter(s => s.id !== screenshot.id)
-                          setScreenshots(updated)
-                          localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
-                          addLog('Screenshot removed from list')
+                          deleteScreenshotEverywhere(screenshot)
                         }}
                         onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
                         onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
-                        title="Delete (Delete)"
-                        aria-label="Remove screenshot from list"
+                        title="Delete Everywhere (Del)"
+                        aria-label="Delete screenshot from local and cloud"
                       >
                         × (Del)
                       </button>
@@ -7852,9 +7846,28 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     <option value="auto">Auto (Recommended)</option>
                     {availableEncoders.includes('qsv') && <option value="qsv">Intel QSV (GPU)</option>}
                     {availableEncoders.includes('nvenc') && <option value="nvenc">NVIDIA NVENC (GPU)</option>}
-                    <option value="cpu">CPU Only (ultrafast)</option>
+                                        <option value="cpu">CPU Only (ultrafast)</option>
                   </select>
                 </div>
+                {/* Warning when hardware encoder selected but codec is not MP4 */}
+                {(encoder === 'qsv' || encoder === 'nvenc' || (encoder === 'auto' && (availableEncoders.includes('qsv') || availableEncoders.includes('nvenc')))) && codec !== 'mp4' && (
+                  <div style={{
+                    background: '#78350f',
+                    border: '1px solid #f59e0b',
+                    borderRadius: 6,
+                    padding: '12px 16px',
+                    marginTop: 12,
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 10
+                  }}>
+                    <span style={{ color: '#fbbf24', fontSize: 16 }}>⚠</span>
+                    <div style={{ color: '#fef3c7', fontSize: 13, lineHeight: 1.5 }}>
+                      <strong>Hardware encoding requires MP4 codec.</strong> Your current codec ({codec.toUpperCase()}) uses software encoding.
+                      To use {encoder === 'auto' ? 'GPU' : encoder === 'qsv' ? 'Intel QSV' : 'NVIDIA NVENC'} acceleration, change Video Codec to <strong>MP4 (H.264)</strong> below.
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div style={styles.settingGroup}>
@@ -8100,7 +8113,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={styles.settingTitle}>Delete</div>
-                      <div style={styles.settingDesc}>Remove video from list</div>
+                      <div style={styles.settingDesc}>Delete video everywhere (local + Cloudflare)</div>
                     </div>
                     <span style={{ color: '#888', fontFamily: 'monospace' }}>Delete</span>
                   </div>
@@ -8151,7 +8164,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={styles.settingTitle}>Delete</div>
-                      <div style={styles.settingDesc}>Remove screenshot from list</div>
+                      <div style={styles.settingDesc}>Delete screenshot everywhere (local + Cloudflare)</div>
                     </div>
                     <span style={{ color: '#888', fontFamily: 'monospace' }}>Delete</span>
                   </div>
@@ -8583,7 +8596,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           }
                         } else if (e.key === 'Delete') {
                           e.preventDefault()
-                          deleteVideo(video, false)
+                          deleteVideoEverywhere(video)
                         }
                       }}
                     >
@@ -8663,9 +8676,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         </button>
                         <button
                           style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
-                          onClick={(e) => { e.stopPropagation(); deleteVideo(video, false); }}
-                          title="Delete Local File"
-                          aria-label="Delete local video file"
+                          onClick={(e) => { e.stopPropagation(); deleteVideoEverywhere(video); }}
+                          title="Delete Everywhere (Del)"
+                          aria-label="Delete video from local and cloud"
                         >
                           ×
                         </button>
@@ -8750,7 +8763,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             }
                           } else if (e.key === 'Delete') {
                             e.preventDefault()
-                            deleteVideo(video, false)
+                            deleteVideoEverywhere(video)
                           }
                         }}
                       >
@@ -8911,10 +8924,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                               style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
                               onClick={(e) => {
                                 e.stopPropagation()
-                                deleteVideo(video, false)
+                                deleteVideoEverywhere(video)
                               }}
-                              title="Delete Local File (Del)"
-                              aria-label="Delete local video file"
+                              title="Delete Everywhere (Del)"
+                              aria-label="Delete video from local and cloud"
                             >
                               ×
                             </button>
@@ -9071,13 +9084,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
                           onClick={(e) => {
                             e.stopPropagation()
-                            const updated = screenshots.filter(s => s.id !== screenshot.id)
-                            setScreenshots(updated)
-                            localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
-                            addLog('Screenshot removed from list')
+                            deleteScreenshotEverywhere(screenshot)
                           }}
-                          title="Delete Local File (Del)"
-                          aria-label="Delete local screenshot file"
+                          title="Delete Everywhere (Del)"
+                          aria-label="Delete screenshot from local and cloud"
                         >
                           ×
                         </button>
@@ -9207,10 +9217,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             setEditingScreenshot(screenshot)
                           } else if (e.key === 'Delete') {
                             e.preventDefault()
-                            const updated = screenshots.filter(s => s.id !== screenshot.id)
-                            setScreenshots(updated)
-                            localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
-                            addLog('Screenshot removed from list')
+                            deleteScreenshotEverywhere(screenshot)
                           }
                         }}
                       >
@@ -9353,13 +9360,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                               style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
                               onClick={(e) => {
                                 e.stopPropagation()
-                                const updated = screenshots.filter(s => s.id !== screenshot.id)
-                                setScreenshots(updated)
-                                localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
-                                addLog('Screenshot removed from list')
+                                deleteScreenshotEverywhere(screenshot)
                               }}
-                              title="Delete Local File (Del)"
-                              aria-label="Delete local screenshot file"
+                              title="Delete Everywhere (Del)"
+                              aria-label="Delete screenshot from local and cloud"
                             >
                               ×
                             </button>
