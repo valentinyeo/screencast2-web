@@ -1070,6 +1070,368 @@ fn multi_cut_video(input_path: String, cuts_json: String) -> Result<String, Stri
     }
 }
 
+// Detect silence in video using FFmpeg silencedetect filter
+// Returns JSON array of {start, end, duration} silence segments
+#[tauri::command]
+fn detect_silence(input_path: String, threshold_db: f64, min_duration: f64) -> Result<String, String> {
+    // Build the silencedetect filter string
+    // n = noise threshold in dB (e.g., -50dB)
+    // d = minimum duration in seconds (e.g., 0.5)
+    let filter = format!("silencedetect=n={}dB:d={}", threshold_db, min_duration);
+
+    // Run FFmpeg with silencedetect filter
+    #[cfg(target_os = "windows")]
+    let output = Command::new("ffmpeg")
+        .args([
+            "-i", &input_path,
+            "-af", &filter,
+            "-f", "null",
+            "-"
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
+
+    #[cfg(not(target_os = "windows"))]
+    let output = Command::new("ffmpeg")
+        .args([
+            "-i", &input_path,
+            "-af", &filter,
+            "-f", "null",
+            "-"
+        ])
+        .output()
+        .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
+
+    // silencedetect outputs to stderr (FFmpeg convention)
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    // Parse silence_start and silence_end from output
+    // Format: [silencedetect @ ...] silence_start: 1.234
+    // Format: [silencedetect @ ...] silence_end: 3.456 | silence_duration: 2.222
+    let mut segments: Vec<serde_json::Value> = Vec::new();
+    let mut current_start: Option<f64> = None;
+
+    for line in stderr.lines() {
+        if line.contains("silence_start:") {
+            // Extract start time
+            if let Some(pos) = line.find("silence_start:") {
+                let rest = &line[pos + 14..];
+                if let Some(time_str) = rest.split_whitespace().next() {
+                    if let Ok(time) = time_str.parse::<f64>() {
+                        current_start = Some(time);
+                    }
+                }
+            }
+        } else if line.contains("silence_end:") && current_start.is_some() {
+            // Extract end time
+            if let Some(pos) = line.find("silence_end:") {
+                let rest = &line[pos + 12..];
+                if let Some(time_str) = rest.split_whitespace().next() {
+                    if let Ok(end_time) = time_str.parse::<f64>() {
+                        let start_time = current_start.unwrap();
+                        segments.push(serde_json::json!({
+                            "start": start_time,
+                            "end": end_time,
+                            "duration": end_time - start_time
+                        }));
+                        current_start = None;
+                    }
+                }
+            }
+        }
+    }
+
+    // Return JSON array of segments
+    serde_json::to_string(&segments)
+        .map_err(|e| format!("Failed to serialize silence segments: {}", e))
+}
+
+// Apply video overlays (redaction boxes) using FFmpeg drawbox filter
+// overlays_json: JSON array of {x, y, width, height, startTime, endTime, color} objects
+// x, y, width, height are percentages (0-100) of video dimensions
+#[tauri::command]
+fn apply_video_overlays(input_path: String, overlays_json: String) -> Result<String, String> {
+    #[derive(serde::Deserialize)]
+    struct Overlay {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        #[serde(rename = "startTime")]
+        start_time: f64,
+        #[serde(rename = "endTime")]
+        end_time: f64,
+        color: String,
+    }
+
+    let overlays: Vec<Overlay> = serde_json::from_str(&overlays_json)
+        .map_err(|e| format!("Invalid overlays JSON: {}", e))?;
+
+    if overlays.is_empty() {
+        return Err("No overlays specified".to_string());
+    }
+
+    // Generate output path
+    let path = std::path::Path::new(&input_path);
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("video");
+    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("mp4");
+    let parent = path.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| std::path::PathBuf::from("."));
+    let output_path = parent.join(format!("{}_redacted.{}", stem, ext));
+    let output_str = output_path.to_string_lossy().to_string();
+
+    // Build FFmpeg drawbox filter chain
+    // Each overlay: drawbox=x=iw*{x/100}:y=ih*{y/100}:w=iw*{width/100}:h=ih*{height/100}:color={color}:t=fill:enable='between(t,{start},{end})'
+    let filter_parts: Vec<String> = overlays.iter().map(|o| {
+        // Convert hex color to FFmpeg format (remove # if present)
+        let color = if o.color.starts_with('#') {
+            format!("0x{}", &o.color[1..])
+        } else {
+            o.color.clone()
+        };
+
+        format!(
+            "drawbox=x=iw*{}:y=ih*{}:w=iw*{}:h=ih*{}:color={}:t=fill:enable='between(t\\,{}\\,{})'",
+            o.x / 100.0,
+            o.y / 100.0,
+            o.width / 100.0,
+            o.height / 100.0,
+            color,
+            o.start_time,
+            o.end_time
+        )
+    }).collect();
+
+    let video_filter = filter_parts.join(",");
+
+    // Run FFmpeg with drawbox filter
+    #[cfg(target_os = "windows")]
+    let output = Command::new("ffmpeg")
+        .args([
+            "-y",
+            "-i", &input_path,
+            "-vf", &video_filter,
+            "-c:v", "libx264",
+            "-preset", "fast",
+            "-crf", "23",
+            "-c:a", "copy",
+            &output_str
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
+
+    #[cfg(not(target_os = "windows"))]
+    let output = Command::new("ffmpeg")
+        .args([
+            "-y",
+            "-i", &input_path,
+            "-vf", &video_filter,
+            "-c:v", "libx264",
+            "-preset", "fast",
+            "-crf", "23",
+            "-c:a", "copy",
+            &output_str
+        ])
+        .output()
+        .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
+
+    if output.status.success() {
+        Ok(output_str)
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        Err(format!("FFmpeg overlay failed: {}", stderr))
+    }
+}
+
+// Export video with both cuts and overlays
+// First applies overlays, then cuts out segments
+#[tauri::command]
+fn export_video_with_edits(input_path: String, cuts_json: String, overlays_json: String) -> Result<String, String> {
+    #[derive(serde::Deserialize)]
+    struct Cut {
+        start: f64,
+        end: f64,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Overlay {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        #[serde(rename = "startTime")]
+        start_time: f64,
+        #[serde(rename = "endTime")]
+        end_time: f64,
+        color: String,
+    }
+
+    let cuts: Vec<Cut> = serde_json::from_str(&cuts_json)
+        .map_err(|e| format!("Invalid cuts JSON: {}", e))?;
+    let overlays: Vec<Overlay> = serde_json::from_str(&overlays_json)
+        .map_err(|e| format!("Invalid overlays JSON: {}", e))?;
+
+    // Get video duration
+    let mut cmd = Command::new("ffprobe");
+    cmd.args([
+        "-v", "error",
+        "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1",
+        &input_path
+    ]);
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let duration_output = cmd.output()
+        .map_err(|e| format!("Failed to get duration: {}", e))?;
+
+    let duration: f64 = String::from_utf8_lossy(&duration_output.stdout)
+        .trim()
+        .parse()
+        .unwrap_or(0.0);
+
+    if duration <= 0.0 {
+        return Err("Could not determine video duration".to_string());
+    }
+
+    // Sort cuts by start time
+    let mut sorted_cuts = cuts;
+    sorted_cuts.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal));
+
+    // Build segments to KEEP (inverse of cuts)
+    let mut keep_segments: Vec<(f64, f64)> = Vec::new();
+    let mut current_pos = 0.0;
+
+    for cut in &sorted_cuts {
+        if cut.start > current_pos {
+            keep_segments.push((current_pos, cut.start));
+        }
+        current_pos = cut.end;
+    }
+
+    // Add final segment if needed
+    if current_pos < duration {
+        keep_segments.push((current_pos, duration));
+    }
+
+    if keep_segments.is_empty() {
+        return Err("No content remaining after cuts".to_string());
+    }
+
+    // Generate output path
+    let path = std::path::Path::new(&input_path);
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("video");
+    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("mp4");
+    let parent = path.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| std::path::PathBuf::from("."));
+    let output_path = parent.join(format!("{}_edited.{}", stem, ext));
+    let output_str = output_path.to_string_lossy().to_string();
+
+    // Build overlay filter string
+    let overlay_filters: Vec<String> = overlays.iter().map(|o| {
+        let color = if o.color.starts_with('#') {
+            format!("0x{}", &o.color[1..])
+        } else {
+            o.color.clone()
+        };
+
+        format!(
+            "drawbox=x=iw*{}:y=ih*{}:w=iw*{}:h=ih*{}:color={}:t=fill:enable='between(t\\,{}\\,{})'",
+            o.x / 100.0,
+            o.y / 100.0,
+            o.width / 100.0,
+            o.height / 100.0,
+            color,
+            o.start_time,
+            o.end_time
+        )
+    }).collect();
+
+    let overlay_chain = if overlay_filters.is_empty() {
+        String::new()
+    } else {
+        overlay_filters.join(",") + ","
+    };
+
+    // Build FFmpeg complex filter for multi-segment concat with overlays
+    let mut filter_parts: Vec<String> = Vec::new();
+    let mut video_labels: Vec<String> = Vec::new();
+    let mut audio_labels: Vec<String> = Vec::new();
+
+    for (i, (start, end)) in keep_segments.iter().enumerate() {
+        let start_ts = format_ffmpeg_timestamp(*start);
+        let end_ts = format_ffmpeg_timestamp(*end);
+
+        // Video: first apply overlays, then trim
+        filter_parts.push(format!(
+            "[0:v]{}trim=start={}:end={},setpts=PTS-STARTPTS[v{}]",
+            overlay_chain, start_ts, end_ts, i
+        ));
+        video_labels.push(format!("[v{}]", i));
+
+        // Audio trim
+        filter_parts.push(format!(
+            "[0:a]atrim=start={}:end={},asetpts=PTS-STARTPTS[a{}]",
+            start_ts, end_ts, i
+        ));
+        audio_labels.push(format!("[a{}]", i));
+    }
+
+    // Add concat filter
+    let n = keep_segments.len();
+    filter_parts.push(format!(
+        "{}concat=n={}:v=1:a=1[outv][outa]",
+        video_labels.join("") + &audio_labels.join(""),
+        n
+    ));
+
+    let filter_complex = filter_parts.join(";");
+
+    // Run FFmpeg
+    #[cfg(target_os = "windows")]
+    let output = Command::new("ffmpeg")
+        .args([
+            "-y",
+            "-i", &input_path,
+            "-filter_complex", &filter_complex,
+            "-map", "[outv]",
+            "-map", "[outa]",
+            "-c:v", "libx264",
+            "-preset", "fast",
+            "-crf", "23",
+            "-c:a", "aac",
+            "-b:a", "128k",
+            &output_str
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
+
+    #[cfg(not(target_os = "windows"))]
+    let output = Command::new("ffmpeg")
+        .args([
+            "-y",
+            "-i", &input_path,
+            "-filter_complex", &filter_complex,
+            "-map", "[outv]",
+            "-map", "[outa]",
+            "-c:v", "libx264",
+            "-preset", "fast",
+            "-crf", "23",
+            "-c:a", "aac",
+            "-b:a", "128k",
+            &output_str
+        ])
+        .output()
+        .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
+
+    if output.status.success() {
+        Ok(output_str)
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        Err(format!("FFmpeg export failed: {}", stderr))
+    }
+}
+
 // Detect available hardware encoders
 #[tauri::command]
 fn detect_encoders() -> Vec<String> {
@@ -1119,6 +1481,73 @@ fn detect_encoders() -> Vec<String> {
     }
 
     available
+}
+
+// Detect detailed encoder capabilities (which codecs each encoder supports)
+// Returns a map of encoder -> supported codecs
+#[tauri::command]
+fn detect_encoder_codecs() -> std::collections::HashMap<String, Vec<String>> {
+    use std::collections::HashMap;
+    let mut encoder_codecs: HashMap<String, Vec<String>> = HashMap::new();
+
+    // CPU always supports all codecs via software encoding
+    encoder_codecs.insert("cpu".to_string(), vec![
+        "h264".to_string(),
+        "hevc".to_string(),
+        "vp9".to_string(),
+        "av1".to_string(),
+    ]);
+
+    #[cfg(target_os = "windows")]
+    let output_result = Command::new("ffmpeg")
+        .args(["-hide_banner", "-encoders"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output();
+
+    #[cfg(not(target_os = "windows"))]
+    let output_result = Command::new("ffmpeg")
+        .args(["-hide_banner", "-encoders"])
+        .output();
+
+    if let Ok(output) = output_result {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+
+        // Intel QSV codec support
+        let mut qsv_codecs: Vec<String> = Vec::new();
+        if stdout.contains("h264_qsv") {
+            qsv_codecs.push("h264".to_string());
+        }
+        if stdout.contains("hevc_qsv") {
+            qsv_codecs.push("hevc".to_string());
+        }
+        if stdout.contains("vp9_qsv") {
+            qsv_codecs.push("vp9".to_string());
+        }
+        if stdout.contains("av1_qsv") {
+            qsv_codecs.push("av1".to_string());
+        }
+        if !qsv_codecs.is_empty() {
+            encoder_codecs.insert("qsv".to_string(), qsv_codecs);
+        }
+
+        // NVIDIA NVENC codec support
+        let mut nvenc_codecs: Vec<String> = Vec::new();
+        if stdout.contains("h264_nvenc") {
+            nvenc_codecs.push("h264".to_string());
+        }
+        if stdout.contains("hevc_nvenc") {
+            nvenc_codecs.push("hevc".to_string());
+        }
+        if stdout.contains("av1_nvenc") {
+            nvenc_codecs.push("av1".to_string());
+        }
+        // Note: NVENC doesn't support VP9
+        if !nvenc_codecs.is_empty() {
+            encoder_codecs.insert("nvenc".to_string(), nvenc_codecs);
+        }
+    }
+
+    encoder_codecs
 }
 
 // Check if FFmpeg is available
@@ -2053,6 +2482,7 @@ pub fn run() {
             check_ffmpeg,
             install_ffmpeg,
             detect_encoders,
+            detect_encoder_codecs,
             start_ffmpeg_recording,
             stop_ffmpeg_recording,
             pause_ffmpeg_recording,
@@ -2069,6 +2499,9 @@ pub fn run() {
             rename_file,
             trim_video,
             multi_cut_video,
+            apply_video_overlays,
+            export_video_with_edits,
+            detect_silence,
             kill_orphaned_ffmpeg
         ])
         .setup(|app| {

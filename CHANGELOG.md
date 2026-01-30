@@ -2,6 +2,24 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.159] - 2026-01-30
+
+### Added
+- **Dynamic codec options** (SC2-69)
+  - Video codec dropdown now shows only codecs supported by your GPU
+  - Labels indicate GPU acceleration: "AV1 (GPU accelerated)"
+  - Info message when codec will use CPU fallback
+
+- **Settings keyboard shortcuts** (SC2-81)
+  - Ctrl+, opens Settings from anywhere
+  - j/k navigates through Settings tabs
+
+### Fixed
+- **20-second startup freeze** (SC2-85)
+  - FFmpeg detection, mic enumeration, encoder detection all deferred
+  - Encoder results cached for 24 hours (↻ Refresh button to re-detect)
+  - UI renders immediately, operations run in background
+
 ## [0.1.158] - 2026-01-30
 
 ### Added

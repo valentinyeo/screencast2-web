@@ -236,6 +236,15 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.159',
+    date: '2026-01-30',
+    changes: [
+      { type: 'added', text: 'Dynamic codec options based on GPU capabilities (SC2-69)' },
+      { type: 'added', text: 'Ctrl+, opens Settings, j/k navigates tabs (SC2-81)' },
+      { type: 'fixed', text: '20-second startup freeze - deferred + cached detection (SC2-85)' },
+    ]
+  },
+  {
     version: '0.1.158',
     date: '2026-01-30',
     changes: [
@@ -1795,9 +1804,21 @@ interface CutSegment {
   end: number    // seconds
 }
 
+interface VideoOverlay {
+  id: string
+  type: 'solid' | 'blur'
+  x: number      // % of video width (0-100)
+  y: number      // % of video height (0-100)
+  width: number  // % of video width
+  height: number // % of video height
+  startTime: number  // seconds
+  endTime: number    // seconds
+  color: string     // for solid type (e.g., '#000000')
+}
+
 interface VideoEditorProps {
   video: VideoInfo
-  onSave: (cuts: CutSegment[]) => void
+  onSave: (cuts: CutSegment[], overlays: VideoOverlay[]) => void
   onCancel: () => void
 }
 
@@ -1813,8 +1834,17 @@ const VideoEditor: React.FC<VideoEditorProps> = ({ video, onSave, onCancel }) =>
   const [selectedCut, setSelectedCut] = useState<string | null>(null)
   const [, setIsDraggingPlayhead] = useState(false)
   const timelineRef = useRef<HTMLDivElement>(null)
+  const videoContainerRef = useRef<HTMLDivElement>(null)
 
-  const videoSrc = video.path ? convertFileSrc(video.path) : video.cloudflareUrl || ''
+  // Overlay state
+  const [overlays, setOverlays] = useState<VideoOverlay[]>([])
+  const [overlayMode, setOverlayMode] = useState(false) // true when redact tool is active
+  const [drawingOverlay, setDrawingOverlay] = useState<{startX: number, startY: number, currentX: number, currentY: number} | null>(null)
+  const [selectedOverlay, setSelectedOverlay] = useState<string | null>(null)
+  const [overlayColor, setOverlayColor] = useState('#000000')
+
+  // Use tempPath for playback while compressing (original file), otherwise use final path
+  const videoSrc = (video.tempPath || video.path) ? convertFileSrc(video.tempPath || video.path) : video.cloudflareUrl || ''
 
   const formatTime = (secs: number): string => {
     const h = Math.floor(secs / 3600)
@@ -1885,20 +1915,30 @@ const VideoEditor: React.FC<VideoEditorProps> = ({ video, onSave, onCancel }) =>
         case 'Delete':
         case 'Backspace':
           e.preventDefault()
-          if (selectedCut) {
+          if (selectedOverlay) {
+            setOverlays(prev => prev.filter(o => o.id !== selectedOverlay))
+            setSelectedOverlay(null)
+          } else if (selectedCut) {
             setCuts(prev => prev.filter(c => c.id !== selectedCut))
             setSelectedCut(null)
           }
           break
         case 'Escape':
           e.preventDefault()
-          if (cutStart !== null) setCutStart(null)
+          if (drawingOverlay) setDrawingOverlay(null)
+          else if (overlayMode) setOverlayMode(false)
+          else if (cutStart !== null) setCutStart(null)
           else onCancel()
+          break
+        case 'r':
+        case 'R':
+          e.preventDefault()
+          setOverlayMode(prev => !prev)
           break
         case 's':
           if (e.ctrlKey || e.metaKey) {
             e.preventDefault()
-            if (cuts.length > 0) onSave(cuts)
+            if (cuts.length > 0 || overlays.length > 0) onSave(cuts, overlays)
           }
           break
         case 'ArrowLeft':
@@ -1937,7 +1977,7 @@ const VideoEditor: React.FC<VideoEditorProps> = ({ video, onSave, onCancel }) =>
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [currentTime, cutStart, selectedCut, isPlaying, duration, cuts, onCancel, onSave])
+  }, [currentTime, cutStart, selectedCut, selectedOverlay, isPlaying, duration, cuts, overlays, overlayMode, drawingOverlay, onCancel, onSave])
 
   const handleTimelineClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!timelineRef.current || !videoRef.current) return
@@ -1982,17 +2022,165 @@ const VideoEditor: React.FC<VideoEditorProps> = ({ video, onSave, onCancel }) =>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="15 18 9 12 15 6" /></svg>
           Back
         </button>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          {/* Redact tool toggle */}
+          <button
+            onClick={() => setOverlayMode(!overlayMode)}
+            style={{
+              padding: '8px 12px',
+              background: overlayMode ? '#f7b955' : 'transparent',
+              border: '1px solid #333',
+              borderRadius: 6,
+              color: overlayMode ? '#000' : '#888',
+              cursor: 'pointer',
+              fontSize: 13,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6
+            }}
+            title="Redact Tool (R) - Draw boxes to hide sensitive info"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <line x1="3" y1="9" x2="21" y2="9" />
+              <line x1="9" y1="21" x2="9" y2="9" />
+            </svg>
+            Redact
+          </button>
+          {overlayMode && (
+            <input
+              type="color"
+              value={overlayColor}
+              onChange={(e) => setOverlayColor(e.target.value)}
+              style={{ width: 32, height: 32, padding: 0, border: '1px solid #333', borderRadius: 4, cursor: 'pointer' }}
+              title="Overlay color"
+            />
+          )}
           <button onClick={onCancel} style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #333', borderRadius: 6, color: '#888', cursor: 'pointer', fontSize: 13 }}>Cancel</button>
-          <button onClick={() => cuts.length > 0 && onSave(cuts)} disabled={cuts.length === 0} style={{ padding: '8px 16px', background: cuts.length > 0 ? '#0070f3' : '#333', border: 'none', borderRadius: 6, color: '#fff', cursor: cuts.length > 0 ? 'pointer' : 'not-allowed', fontSize: 13, fontWeight: 500, opacity: cuts.length === 0 ? 0.5 : 1 }}>
-            Export ({cuts.length} cut{cuts.length !== 1 ? 's' : ''})
+          <button
+            onClick={() => (cuts.length > 0 || overlays.length > 0) && onSave(cuts, overlays)}
+            disabled={cuts.length === 0 && overlays.length === 0}
+            style={{
+              padding: '8px 16px',
+              background: (cuts.length > 0 || overlays.length > 0) ? '#0070f3' : '#333',
+              border: 'none',
+              borderRadius: 6,
+              color: '#fff',
+              cursor: (cuts.length > 0 || overlays.length > 0) ? 'pointer' : 'not-allowed',
+              fontSize: 13,
+              fontWeight: 500,
+              opacity: (cuts.length === 0 && overlays.length === 0) ? 0.5 : 1
+            }}
+          >
+            Export ({cuts.length} cut{cuts.length !== 1 ? 's' : ''}{overlays.length > 0 ? `, ${overlays.length} redaction${overlays.length !== 1 ? 's' : ''}` : ''})
           </button>
         </div>
       </div>
 
-      {/* Video player */}
-      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#000', overflow: 'hidden', padding: 24 }}>
-        <video ref={videoRef} src={videoSrc} style={{ maxWidth: '100%', maxHeight: '100%', borderRadius: 8, background: '#111' }} onClick={() => { const vid = videoRef.current; if (!vid) return; if (isPlaying) vid.pause(); else vid.play() }} />
+      {/* Video player with overlay drawing */}
+      <div
+        ref={videoContainerRef}
+        style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#000', overflow: 'hidden', padding: 24, position: 'relative' }}
+        onMouseDown={(e) => {
+          if (!overlayMode || !videoContainerRef.current || !videoRef.current) return
+          const containerRect = videoContainerRef.current.getBoundingClientRect()
+          const videoRect = videoRef.current.getBoundingClientRect()
+          // Check if click is on the video
+          if (e.clientX < videoRect.left || e.clientX > videoRect.right ||
+              e.clientY < videoRect.top || e.clientY > videoRect.bottom) return
+
+          const startX = ((e.clientX - videoRect.left) / videoRect.width) * 100
+          const startY = ((e.clientY - videoRect.top) / videoRect.height) * 100
+          setDrawingOverlay({ startX, startY, currentX: startX, currentY: startY })
+        }}
+        onMouseMove={(e) => {
+          if (!drawingOverlay || !videoRef.current) return
+          const videoRect = videoRef.current.getBoundingClientRect()
+          const currentX = Math.max(0, Math.min(100, ((e.clientX - videoRect.left) / videoRect.width) * 100))
+          const currentY = Math.max(0, Math.min(100, ((e.clientY - videoRect.top) / videoRect.height) * 100))
+          setDrawingOverlay(prev => prev ? { ...prev, currentX, currentY } : null)
+        }}
+        onMouseUp={() => {
+          if (!drawingOverlay) return
+          const { startX, startY, currentX, currentY } = drawingOverlay
+          const x = Math.min(startX, currentX)
+          const y = Math.min(startY, currentY)
+          const width = Math.abs(currentX - startX)
+          const height = Math.abs(currentY - startY)
+
+          // Only create overlay if it has some size
+          if (width > 1 && height > 1) {
+            const newOverlay: VideoOverlay = {
+              id: `overlay-${Date.now()}`,
+              type: 'solid',
+              x,
+              y,
+              width,
+              height,
+              startTime: currentTime,
+              endTime: duration,
+              color: overlayColor
+            }
+            setOverlays(prev => [...prev, newOverlay])
+          }
+          setDrawingOverlay(null)
+        }}
+        onMouseLeave={() => {
+          if (drawingOverlay) setDrawingOverlay(null)
+        }}
+      >
+        <div style={{ position: 'relative' }}>
+          <video
+            ref={videoRef}
+            src={videoSrc}
+            style={{
+              maxWidth: '100%',
+              maxHeight: 'calc(100vh - 300px)',
+              borderRadius: 8,
+              background: '#111',
+              cursor: overlayMode ? 'crosshair' : 'pointer'
+            }}
+            onClick={(e) => {
+              if (overlayMode) { e.stopPropagation(); return } // Don't toggle play when in redact mode
+              const vid = videoRef.current; if (!vid) return; if (isPlaying) vid.pause(); else vid.play()
+            }}
+          />
+          {/* Overlay previews - show overlays active at current time */}
+          {overlays.filter(o => currentTime >= o.startTime && currentTime <= o.endTime).map(overlay => (
+            <div
+              key={overlay.id}
+              onClick={(e) => { e.stopPropagation(); setSelectedOverlay(selectedOverlay === overlay.id ? null : overlay.id) }}
+              style={{
+                position: 'absolute',
+                left: `${overlay.x}%`,
+                top: `${overlay.y}%`,
+                width: `${overlay.width}%`,
+                height: `${overlay.height}%`,
+                background: overlay.color,
+                border: selectedOverlay === overlay.id ? '2px solid #0070f3' : '1px solid rgba(255,255,255,0.3)',
+                cursor: 'pointer',
+                pointerEvents: 'auto'
+              }}
+              title={`Redaction: ${formatTime(overlay.startTime)} - ${formatTime(overlay.endTime)}`}
+            />
+          ))}
+          {/* Drawing preview */}
+          {drawingOverlay && (
+            <div
+              style={{
+                position: 'absolute',
+                left: `${Math.min(drawingOverlay.startX, drawingOverlay.currentX)}%`,
+                top: `${Math.min(drawingOverlay.startY, drawingOverlay.currentY)}%`,
+                width: `${Math.abs(drawingOverlay.currentX - drawingOverlay.startX)}%`,
+                height: `${Math.abs(drawingOverlay.currentY - drawingOverlay.startY)}%`,
+                background: overlayColor,
+                opacity: 0.7,
+                border: '2px dashed #fff',
+                pointerEvents: 'none'
+              }}
+            />
+          )}
+        </div>
       </div>
 
       {/* Playback controls */}
@@ -2022,12 +2210,36 @@ const VideoEditor: React.FC<VideoEditorProps> = ({ video, onSave, onCancel }) =>
       {/* Timeline */}
       <div style={{ padding: '16px', borderTop: '1px solid #222' }}>
         <div ref={timelineRef} onClick={handleTimelineClick} style={{ position: 'relative', height: 48, background: '#111', borderRadius: 6, cursor: 'pointer', overflow: 'hidden', border: '1px solid #333' }}>
+          {/* Cut segments (red) */}
           {cuts.map(cut => (
-            <div key={cut.id} onClick={(e) => { e.stopPropagation(); setSelectedCut(selectedCut === cut.id ? null : cut.id) }} style={{ position: 'absolute', top: 0, bottom: 0, left: `${(cut.start / duration) * 100}%`, width: `${((cut.end - cut.start) / duration) * 100}%`, background: selectedCut === cut.id ? 'rgba(255, 26, 26, 0.6)' : 'rgba(255, 26, 26, 0.4)', borderLeft: selectedCut === cut.id ? '2px solid #ff1a1a' : '1px solid rgba(255, 26, 26, 0.8)', borderRight: selectedCut === cut.id ? '2px solid #ff1a1a' : '1px solid rgba(255, 26, 26, 0.8)', cursor: 'pointer', zIndex: 1 }} title={`Cut: ${formatTime(cut.start)} - ${formatTime(cut.end)}`}>
+            <div key={cut.id} onClick={(e) => { e.stopPropagation(); setSelectedCut(selectedCut === cut.id ? null : cut.id); setSelectedOverlay(null) }} style={{ position: 'absolute', top: 0, bottom: 0, left: `${(cut.start / duration) * 100}%`, width: `${((cut.end - cut.start) / duration) * 100}%`, background: selectedCut === cut.id ? 'rgba(255, 26, 26, 0.6)' : 'rgba(255, 26, 26, 0.4)', borderLeft: selectedCut === cut.id ? '2px solid #ff1a1a' : '1px solid rgba(255, 26, 26, 0.8)', borderRight: selectedCut === cut.id ? '2px solid #ff1a1a' : '1px solid rgba(255, 26, 26, 0.8)', cursor: 'pointer', zIndex: 1 }} title={`Cut: ${formatTime(cut.start)} - ${formatTime(cut.end)}`}>
               <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', fontSize: 10, color: '#fff', fontWeight: 500, opacity: 0.8, pointerEvents: 'none' }}>✂️</div>
             </div>
           ))}
-          {cutStart !== null && <div style={{ position: 'absolute', top: 0, bottom: 0, left: `${(cutStart / duration) * 100}%`, width: currentTime > cutStart ? `${((currentTime - cutStart) / duration) * 100}%` : 2, background: 'rgba(247, 185, 85, 0.4)', borderLeft: '2px solid #f7b955', zIndex: 2 }} />}
+          {/* Overlay segments (purple/blue) */}
+          {overlays.map(overlay => (
+            <div
+              key={overlay.id}
+              onClick={(e) => { e.stopPropagation(); setSelectedOverlay(selectedOverlay === overlay.id ? null : overlay.id); setSelectedCut(null) }}
+              style={{
+                position: 'absolute',
+                top: 4,
+                bottom: 4,
+                left: `${(overlay.startTime / duration) * 100}%`,
+                width: `${((overlay.endTime - overlay.startTime) / duration) * 100}%`,
+                background: selectedOverlay === overlay.id ? 'rgba(112, 0, 243, 0.6)' : 'rgba(112, 0, 243, 0.3)',
+                borderLeft: selectedOverlay === overlay.id ? '2px solid #7000f3' : '1px solid rgba(112, 0, 243, 0.6)',
+                borderRight: selectedOverlay === overlay.id ? '2px solid #7000f3' : '1px solid rgba(112, 0, 243, 0.6)',
+                borderRadius: 4,
+                cursor: 'pointer',
+                zIndex: 2
+              }}
+              title={`Redaction: ${formatTime(overlay.startTime)} - ${formatTime(overlay.endTime)}`}
+            >
+              <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', fontSize: 10, color: '#fff', fontWeight: 500, opacity: 0.8, pointerEvents: 'none' }}>▓</div>
+            </div>
+          ))}
+          {cutStart !== null && <div style={{ position: 'absolute', top: 0, bottom: 0, left: `${(cutStart / duration) * 100}%`, width: currentTime > cutStart ? `${((currentTime - cutStart) / duration) * 100}%` : 2, background: 'rgba(247, 185, 85, 0.4)', borderLeft: '2px solid #f7b955', zIndex: 3 }} />}
           <div onMouseDown={handlePlayheadMouseDown} style={{ position: 'absolute', top: 0, bottom: 0, left: `${(currentTime / duration) * 100}%`, width: 3, background: '#fff', cursor: 'ew-resize', zIndex: 10, boxShadow: '0 0 8px rgba(255,255,255,0.5)' }}>
             <div style={{ position: 'absolute', top: -6, left: -5, width: 13, height: 13, background: '#fff', borderRadius: '50%', boxShadow: '0 2px 4px rgba(0,0,0,0.3)' }} />
           </div>
@@ -2045,15 +2257,49 @@ const VideoEditor: React.FC<VideoEditorProps> = ({ video, onSave, onCancel }) =>
             </>
           )}
           {selectedCut && <button onClick={() => { setCuts(prev => prev.filter(c => c.id !== selectedCut)); setSelectedCut(null) }} style={{ padding: '8px 16px', background: '#dc2626', border: 'none', borderRadius: 6, color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 500, marginLeft: 'auto' }} title="Delete cut (Delete)">Delete Cut</button>}
-          {cuts.length > 0 && !selectedCut && <div style={{ marginLeft: 'auto', color: '#666', fontSize: 12 }}>{cuts.length} cut{cuts.length !== 1 ? 's' : ''} marked</div>}
+          {selectedOverlay && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
+              <span style={{ color: '#888', fontSize: 12 }}>
+                Redaction: {formatTime(overlays.find(o => o.id === selectedOverlay)?.startTime || 0)} - {formatTime(overlays.find(o => o.id === selectedOverlay)?.endTime || 0)}
+              </span>
+              <button
+                onClick={() => {
+                  const overlay = overlays.find(o => o.id === selectedOverlay)
+                  if (overlay) {
+                    setOverlays(prev => prev.map(o => o.id === selectedOverlay ? { ...o, startTime: currentTime } : o))
+                  }
+                }}
+                style={{ padding: '6px 10px', background: '#111', border: '1px solid #333', borderRadius: 6, color: '#888', cursor: 'pointer', fontSize: 11 }}
+                title="Set start to current time"
+              >
+                Start Here
+              </button>
+              <button
+                onClick={() => {
+                  const overlay = overlays.find(o => o.id === selectedOverlay)
+                  if (overlay) {
+                    setOverlays(prev => prev.map(o => o.id === selectedOverlay ? { ...o, endTime: currentTime } : o))
+                  }
+                }}
+                style={{ padding: '6px 10px', background: '#111', border: '1px solid #333', borderRadius: 6, color: '#888', cursor: 'pointer', fontSize: 11 }}
+                title="Set end to current time"
+              >
+                End Here
+              </button>
+              <button onClick={() => { setOverlays(prev => prev.filter(o => o.id !== selectedOverlay)); setSelectedOverlay(null) }} style={{ padding: '8px 16px', background: '#dc2626', border: 'none', borderRadius: 6, color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 500 }} title="Delete redaction (Delete)">Delete Redaction</button>
+            </div>
+          )}
+          {cuts.length > 0 && !selectedCut && !selectedOverlay && <div style={{ marginLeft: 'auto', color: '#666', fontSize: 12 }}>{cuts.length} cut{cuts.length !== 1 ? 's' : ''}{overlays.length > 0 ? `, ${overlays.length} redaction${overlays.length !== 1 ? 's' : ''}` : ''}</div>}
+          {overlays.length > 0 && cuts.length === 0 && !selectedCut && !selectedOverlay && <div style={{ marginLeft: 'auto', color: '#666', fontSize: 12 }}>{overlays.length} redaction{overlays.length !== 1 ? 's' : ''}</div>}
         </div>
 
         {/* Shortcuts hint */}
-        <div style={{ display: 'flex', gap: 16, marginTop: 12, padding: '8px 12px', background: '#0a0a0a', borderRadius: 6, fontSize: 11, color: '#666' }}>
+        <div style={{ display: 'flex', gap: 16, marginTop: 12, padding: '8px 12px', background: '#0a0a0a', borderRadius: 6, fontSize: 11, color: '#666', flexWrap: 'wrap' }}>
           <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>Space</kbd> Play/Pause</span>
           <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>I</kbd> Mark start</span>
           <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>O</kbd> Mark end</span>
-          <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>Del</kbd> Remove cut</span>
+          <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>R</kbd> Redact tool</span>
+          <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>Del</kbd> Remove selected</span>
           <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>←/→</kbd> Seek 5s</span>
           <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>J/K/L</kbd> YouTube-style</span>
           <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>,/.</kbd> Frame step</span>
@@ -2085,6 +2331,7 @@ export default function App() {
   const [bitrate, setBitrate] = useState<Bitrate>('1000000')
   const [encoder, setEncoder] = useState<Encoder>('auto')
   const [availableEncoders, setAvailableEncoders] = useState<string[]>(['cpu'])
+  const [encoderCodecs, setEncoderCodecs] = useState<Record<string, string[]>>({ cpu: ['h264', 'hevc', 'vp9', 'av1'] })
   const [audioQuality, setAudioQuality] = useState<'basic' | 'enhanced' | 'studio'>('enhanced')
   const [saveLocation, setSaveLocation] = useState<string>('')
   const [apiKey, setApiKey] = useState('')
@@ -2107,6 +2354,16 @@ export default function App() {
   const [trimStart, setTrimStart] = useState<number>(0)
   const [trimEnd, setTrimEnd] = useState<number | null>(null)
   const [trimming, setTrimming] = useState(false)
+  // Silence detection state
+  const [silenceSegments, setSilenceSegments] = useState<{start: number, end: number, duration: number}[]>([])
+  const [detectingSilence, setDetectingSilence] = useState(false)
+  const [silenceThreshold, setSilenceThreshold] = useState(-50) // dB
+  const [silenceMinDuration, setSilenceMinDuration] = useState(1.0) // seconds
+  // Filler word detection state
+  const [fillerSegments, setFillerSegments] = useState<{start: number, end: number, text: string, fillers: string[]}[]>([])
+  // Transcript-based editing state
+  const [selectedTranscriptIndices, setSelectedTranscriptIndices] = useState<Set<number>>(new Set())
+  const [processingTranscriptCuts, setProcessingTranscriptCuts] = useState(false)
   const plyrRef = useRef<any>(null)
   const [videoDetailKey, setVideoDetailKey] = useState(0)
   const [editingScreenshot, setEditingScreenshot] = useState<ScreenshotInfo | null>(null)
@@ -2200,15 +2457,18 @@ export default function App() {
 
   // Version is now read from CHANGELOG[0] at init time
 
-  // Check if FFmpeg is available
+  // Check if FFmpeg is available (deferred to improve startup performance)
   useEffect(() => {
-    invoke<boolean>('check_ffmpeg').then(available => {
-      setFfmpegAvailable(available)
-      addLog(`FFmpeg available: ${available}`)
-    }).catch(() => setFfmpegAvailable(false))
+    const timer = setTimeout(() => {
+      invoke<boolean>('check_ffmpeg').then(available => {
+        setFfmpegAvailable(available)
+        addLog(`FFmpeg available: ${available}`)
+      }).catch(() => setFfmpegAvailable(false))
+    }, 1000) // Delay 1 second to allow UI to render first
+    return () => clearTimeout(timer)
   }, [])
 
-  // Enumerate microphones
+  // Enumerate microphones (deferred to improve startup performance)
   useEffect(() => {
     const enumerateMics = async () => {
       try {
@@ -2227,10 +2487,16 @@ export default function App() {
         addLog(`Could not enumerate microphones: ${e}`)
       }
     }
-    enumerateMics()
+    // Defer mic enumeration to avoid blocking startup
+    const timer = setTimeout(() => {
+      enumerateMics()
+    }, 1500) // Delay 1.5 seconds - runs after FFmpeg check
     // Re-enumerate when devices change
     navigator.mediaDevices.addEventListener('devicechange', enumerateMics)
-    return () => navigator.mediaDevices.removeEventListener('devicechange', enumerateMics)
+    return () => {
+      clearTimeout(timer)
+      navigator.mediaDevices.removeEventListener('devicechange', enumerateMics)
+    }
   }, [])
 
   // Install FFmpeg via winget
@@ -2303,20 +2569,49 @@ export default function App() {
     }
   }, [])
 
-  // Load encoder preference and detect available encoders
+  // Load encoder preference and detect available encoders (deferred + cached for startup performance)
   useEffect(() => {
     // Load saved preference
     const stored = localStorage.getItem('sc2-encoder') as Encoder | null
     if (stored === 'auto' || stored === 'qsv' || stored === 'nvenc' || stored === 'cpu') {
       setEncoder(stored)
     }
-    // Detect available encoders
-    invoke<string[]>('detect_encoders')
-      .then(encoders => {
+
+    // Check for cached encoders first (valid for 24 hours)
+    const cachedEncoders = localStorage.getItem('sc2-encoders-cache')
+    const cachedCodecs = localStorage.getItem('sc2-encoder-codecs-cache')
+    const cacheTime = localStorage.getItem('sc2-encoders-cache-time')
+    const cacheValid = cacheTime && (Date.now() - parseInt(cacheTime)) < 24 * 60 * 60 * 1000
+
+    if (cachedEncoders && cachedCodecs && cacheValid) {
+      const encoders = JSON.parse(cachedEncoders)
+      const codecs = JSON.parse(cachedCodecs)
+      setAvailableEncoders(encoders)
+      setEncoderCodecs(codecs)
+      addLog(`Available encoders (cached): ${encoders.join(', ')}`)
+      return
+    }
+
+    // Defer encoder detection - slowest operation (~2-5 seconds)
+    const timer = setTimeout(async () => {
+      try {
+        const [encoders, codecsMap] = await Promise.all([
+          invoke<string[]>('detect_encoders'),
+          invoke<Record<string, string[]>>('detect_encoder_codecs')
+        ])
         setAvailableEncoders(encoders)
+        setEncoderCodecs(codecsMap)
+        // Cache the results for faster future startups
+        localStorage.setItem('sc2-encoders-cache', JSON.stringify(encoders))
+        localStorage.setItem('sc2-encoder-codecs-cache', JSON.stringify(codecsMap))
+        localStorage.setItem('sc2-encoders-cache-time', Date.now().toString())
         addLog(`Available encoders: ${encoders.join(', ')}`)
-      })
-      .catch(() => setAvailableEncoders(['cpu']))
+      } catch {
+        setAvailableEncoders(['cpu'])
+        setEncoderCodecs({ cpu: ['h264', 'hevc', 'vp9', 'av1'] })
+      }
+    }, 2000) // Delay 2 seconds - runs after FFmpeg check and mic enumeration
+    return () => clearTimeout(timer)
   }, [])
 
   // Load save location
@@ -4768,11 +5063,14 @@ export default function App() {
       const currentCodec = localStorage.getItem('sc2-codec') || 'vp9'
       const extension = currentCodec === 'mp4' ? 'mp4' : 'webm'
 
+      // Process files quickly - add to list immediately, compress in background
+      const currentEncoder = localStorage.getItem('sc2-encoder') || 'auto'
+
       for (let i = 0; i < files.length; i++) {
         const inputPath = files[i]
         const originalFilename = inputPath.split(/[\\\/]/).pop() || 'video'
-        setImportProgress(`Processing ${i + 1}/${files.length}: ${originalFilename}`)
-        addLog(`Processing: ${originalFilename}`)
+        setImportProgress(`Adding ${i + 1}/${files.length}: ${originalFilename}`)
+        addLog(`Adding: ${originalFilename}`)
 
         try {
           // Generate new filename with SC2 prefix
@@ -4780,61 +5078,99 @@ export default function App() {
           const newFilename = `SC2-${timestamp}.${extension}`
           const outputPath = `${saveLocation}\\${newFilename}`
 
-          // Get original file size for comparison
+          // Get original file size and duration BEFORE copying (quick operations)
           const originalSize = await invoke<number>('get_file_size', { path: inputPath })
           addLog(`Original size: ${(originalSize / 1024 / 1024).toFixed(2)} MB`)
 
-          // Compress video using FFmpeg
-          setImportProgress(`Compressing ${i + 1}/${files.length}: ${originalFilename}`)
-          addLog(`Compressing to ${extension.toUpperCase()}...`)
-
-          // Use stored encoder preference or auto-detect
-          const currentEncoder = localStorage.getItem('sc2-encoder') || 'auto'
-          addLog(`Using encoder: ${currentEncoder}`)
-
-          await invoke('compress_video', {
-            inputPath,
-            outputPath,
-            codec: currentCodec,
-            encoder: currentEncoder
-          })
-
-          // Get duration using FFprobe
           let duration = 0
           try {
-            duration = Math.floor(await invoke<number>('get_video_duration', { path: outputPath }))
-            addLog(`Duration: ${duration}s`)
+            duration = Math.floor(await invoke<number>('get_video_duration', { path: inputPath }))
           } catch (e) {
             addLog(`Could not get duration: ${e}`)
           }
 
-          // Get compressed file size
-          const compressedSize = await invoke<number>('get_file_size', { path: outputPath })
-          const reduction = ((1 - compressedSize / originalSize) * 100).toFixed(0)
-          addLog(`Compressed: ${(compressedSize / 1024 / 1024).toFixed(2)} MB (${reduction}% smaller)`)
+          // Copy file to save location first (quick operation)
+          const tempPath = `${saveLocation}\\${originalFilename.replace(/\.[^.]+$/, '')}_temp_${timestamp}.${originalFilename.split('.').pop()}`
+          await invoke('copy_file', { sourcePath: inputPath, destPath: tempPath })
+          addLog(`Copied to: ${tempPath}`)
 
-          // Create video info
+          // Create video info with compressing flag - add to list IMMEDIATELY
+          const videoId = generateShortId()
           const videoInfo: VideoInfo = {
-            id: generateShortId(),
+            id: videoId,
             filename: newFilename,
-            path: outputPath,
+            path: outputPath,       // Final path (after compression)
+            tempPath: tempPath,     // Temp path (for playback while compressing)
             date: new Date().toISOString(),
             duration,
-            size: compressedSize,
-            codec: currentCodec
+            size: originalSize,
+            codec: currentCodec,
+            compressing: true       // Mark as compressing
           }
 
-          // Add to video list
-          const updatedVideos = [videoInfo, ...videos].slice(0, 50)
-          setVideos(updatedVideos)
-          saveVideosToStorage(updatedVideos)
-          addLog(`Added to library: ${newFilename}`)
+          // Add to video list immediately
+          setVideos(prev => {
+            const updated = [videoInfo, ...prev].slice(0, 50)
+            saveVideosToStorage(updated)
+            return updated
+          })
+          addLog(`Added to library (compressing in background): ${newFilename}`)
 
-          // Trigger auto-processing (transcribe + upload)
-          setImportProgress(`Transcribing ${i + 1}/${files.length}: ${originalFilename}`)
-          setTimeout(() => {
-            autoProcessVideo(videoInfo)
-          }, 500)
+          // Start background compression (non-blocking)
+          addLog(`Starting background compression: ${tempPath} -> ${outputPath}`)
+          invoke('compress_video', {
+            inputPath: tempPath,
+            outputPath,
+            codec: currentCodec,
+            encoder: currentEncoder
+          }).then(async () => {
+            // Compression complete - get compressed file size
+            let compressedSize = originalSize
+            try {
+              compressedSize = await invoke<number>('get_file_size', { path: outputPath })
+              const reduction = ((1 - compressedSize / originalSize) * 100).toFixed(0)
+              addLog(`Compression complete: ${newFilename} - ${(compressedSize / 1024 / 1024).toFixed(2)} MB (${reduction}% smaller)`)
+            } catch {}
+
+            // Delete temp file
+            try {
+              await invoke('delete_file', { path: tempPath })
+            } catch {}
+
+            // Update video info - remove compressing flag
+            setVideos(prev => {
+              const updated = prev.map(v =>
+                v.id === videoId
+                  ? { ...v, compressing: false, tempPath: undefined, size: compressedSize }
+                  : v
+              )
+              saveVideosToStorage(updated)
+              return updated
+            })
+            // Also update selectedVideo if it's the current one
+            setSelectedVideo(prev =>
+              prev?.id === videoId
+                ? { ...prev, compressing: false, tempPath: undefined, size: compressedSize }
+                : prev
+            )
+
+            // Auto-process AFTER compression (transcription works better on compressed file)
+            autoProcessVideo({ ...videoInfo, compressing: false, path: outputPath })
+          }).catch(err => {
+            addLog(`Background compression error for ${newFilename}: ${err}`)
+            // On failure, update the video to use temp file directly
+            setVideos(prev => {
+              const updated = prev.map(v =>
+                v.id === videoId
+                  ? { ...v, compressing: false, path: tempPath, tempPath: undefined }
+                  : v
+              )
+              saveVideosToStorage(updated)
+              return updated
+            })
+            // Still try to auto-process with the original file
+            autoProcessVideo({ ...videoInfo, compressing: false, path: tempPath })
+          })
 
         } catch (error) {
           const errMsg = error instanceof Error ? error.message : String(error)
@@ -4842,7 +5178,8 @@ export default function App() {
         }
       }
 
-      addLog(`Import complete: ${files.length} video(s)`)
+      // Import returns immediately - compression continues in background
+      addLog(`Import started: ${files.length} video(s) - compression running in background`)
       setImportProgress('')
       setImporting(false)
 
@@ -4920,9 +5257,12 @@ export default function App() {
       if (titleKey && transcript.length > 10) {
         try {
           addLog('Generating title from transcript...')
+          // Use appropriate API based on which key is available
+          // OpenRouter key -> OpenRouter API
+          // Only Groq key -> Groq chat API (NOT OpenAI!)
           const titleApiUrl = storedOpenRouterKey
             ? 'https://openrouter.ai/api/v1/chat/completions'
-            : 'https://api.openai.com/v1/chat/completions'
+            : 'https://api.groq.com/openai/v1/chat/completions'
 
           const titleHeaders: Record<string, string> = {
             'Authorization': `Bearer ${titleKey}`,
@@ -4936,7 +5276,8 @@ export default function App() {
             method: 'POST',
             headers: titleHeaders,
             body: JSON.stringify({
-              model: storedOpenRouterKey ? 'anthropic/claude-3.5-haiku' : 'gpt-4o-mini',
+              // OpenRouter: use Claude Haiku, Groq: use fast Llama model
+              model: storedOpenRouterKey ? 'anthropic/claude-3.5-haiku' : 'llama-3.1-8b-instant',
               messages: [
                 {
                   role: 'system',
@@ -4969,9 +5310,10 @@ export default function App() {
       const summaryKey = storedOpenRouterKey || storedApiKey
       if (summaryKey && transcript.length > 10) {
         addLog('Generating summary from transcript...')
+        // Use appropriate API based on which key is available
         const summaryApiUrl = storedOpenRouterKey
           ? 'https://openrouter.ai/api/v1/chat/completions'
-          : 'https://api.openai.com/v1/chat/completions'
+          : 'https://api.groq.com/openai/v1/chat/completions'
 
         const summaryHeaders: Record<string, string> = {
           'Authorization': `Bearer ${summaryKey}`,
@@ -4985,7 +5327,8 @@ export default function App() {
           method: 'POST',
           headers: summaryHeaders,
           body: JSON.stringify({
-            model: storedOpenRouterKey ? 'anthropic/claude-3.5-haiku' : 'gpt-4o-mini',
+            // OpenRouter: use Claude Haiku, Groq: use fast Llama model
+            model: storedOpenRouterKey ? 'anthropic/claude-3.5-haiku' : 'llama-3.1-8b-instant',
             messages: [
               {
                 role: 'system',
@@ -5198,9 +5541,10 @@ export default function App() {
 
       addLog('Extracting topics from transcript...')
 
+      // Use appropriate API based on which key is available
       const apiUrl = storedOpenRouterKey
         ? 'https://openrouter.ai/api/v1/chat/completions'
-        : 'https://api.openai.com/v1/chat/completions'
+        : 'https://api.groq.com/openai/v1/chat/completions'
 
       const headers: Record<string, string> = {
         'Authorization': `Bearer ${topicKey}`,
@@ -5219,7 +5563,8 @@ export default function App() {
         method: 'POST',
         headers,
         body: JSON.stringify({
-          model: storedOpenRouterKey ? 'anthropic/claude-3.5-haiku' : 'gpt-4o-mini',
+          // OpenRouter: use Claude Haiku, Groq: use fast Llama model
+          model: storedOpenRouterKey ? 'anthropic/claude-3.5-haiku' : 'llama-3.1-8b-instant',
           messages: [
             {
               role: 'system',
@@ -5405,9 +5750,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       let summary = ''
       const summaryKey = openRouterKey || apiKey
       if (summaryKey && transcript.length > 10) {
+        // Use appropriate API based on which key is available
         const summaryApiUrl = openRouterKey
           ? 'https://openrouter.ai/api/v1/chat/completions'
-          : 'https://api.openai.com/v1/chat/completions'
+          : 'https://api.groq.com/openai/v1/chat/completions'
 
         const summaryHeaders: Record<string, string> = {
           'Authorization': `Bearer ${summaryKey}`,
@@ -5421,7 +5767,8 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           method: 'POST',
           headers: summaryHeaders,
           body: JSON.stringify({
-            model: openRouterKey ? 'anthropic/claude-3.5-haiku' : 'gpt-4o-mini',
+            // OpenRouter: use Claude Haiku, Groq: use fast Llama model
+            model: openRouterKey ? 'anthropic/claude-3.5-haiku' : 'llama-3.1-8b-instant',
             messages: [
               {
                 role: 'system',
@@ -5958,6 +6305,49 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [])
 
+  // Ctrl+, to open settings - works from anywhere except text inputs
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return
+
+      if (e.ctrlKey && e.key === ',' && !e.shiftKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        setView('settings')
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
+
+  // Settings view j/k keyboard navigation for tabs
+  const SETTINGS_TABS: SettingsTab[] = ['general', 'encoding', 'shortcuts', 'whatsnew', 'debug']
+  useEffect(() => {
+    if (view !== 'settings') return
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return
+
+      const currentIndex = SETTINGS_TABS.indexOf(settingsTab)
+
+      // j: Move to next tab
+      if (e.key === 'j' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        const nextIndex = (currentIndex + 1) % SETTINGS_TABS.length
+        setSettingsTab(SETTINGS_TABS[nextIndex])
+      }
+      // k: Move to previous tab
+      if (e.key === 'k' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        const prevIndex = (currentIndex - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length
+        setSettingsTab(SETTINGS_TABS[prevIndex])
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [view, settingsTab])
+
   // Main view j/k/Enter/gg/G keyboard navigation for items
   useEffect(() => {
     if (view !== 'main') return
@@ -6108,14 +6498,14 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           </button>
 
           <div style={styles.videoPlayerContainer}>
-            {selectedVideo.path ? (
+            {(selectedVideo.tempPath || selectedVideo.path) ? (
               <Plyr
                 ref={plyrRef}
                 source={{
                   type: 'video',
                   sources: [
                     {
-                      src: convertFileSrc(selectedVideo.path),
+                      src: convertFileSrc(selectedVideo.tempPath || selectedVideo.path),
                       type: 'video/webm'
                     }
                   ]
@@ -6282,45 +6672,211 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   <div>
                     <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12}}>
                       <h3 style={{fontSize: 14, fontWeight: 600, color: '#fff', margin: 0}}>Transcript</h3>
-                      <button
-                        style={styles.copyButton}
-                        onClick={() => copyToClipboard(selectedVideo.transcript!)}
-                      >
-                        Copy
-                      </button>
+                      <div style={{display: 'flex', gap: 8}}>
+                        {selectedTranscriptIndices.size > 0 && (
+                          <button
+                            style={{
+                              padding: '6px 12px',
+                              fontSize: 12,
+                              backgroundColor: '#666',
+                              border: 'none',
+                              borderRadius: 6,
+                              color: '#fff',
+                              cursor: 'pointer'
+                            }}
+                            onClick={() => setSelectedTranscriptIndices(new Set())}
+                          >
+                            Clear Selection
+                          </button>
+                        )}
+                        <button
+                          style={styles.copyButton}
+                          onClick={() => copyToClipboard(selectedVideo.transcript!)}
+                        >
+                          Copy
+                        </button>
+                      </div>
                     </div>
-                    {selectedVideo.transcriptSegments && selectedVideo.transcriptSegments.length > 0 ? (
-                      <div style={styles.transcriptContent}>
-                        {selectedVideo.transcriptSegments.map((segment, index) => (
-                          <div key={index} style={{marginBottom: 12, display: 'flex', gap: 8}}>
-                            <button
-                              onClick={() => {
-                                if (plyrRef.current?.plyr) {
-                                  plyrRef.current.plyr.currentTime = segment.start
-                                  plyrRef.current.plyr.play()
-                                }
-                              }}
-                              style={{
-                                backgroundColor: 'transparent',
-                                border: 'none',
-                                color: '#1e90ff',
-                                fontSize: 12,
-                                fontFamily: 'monospace',
-                                cursor: 'pointer',
-                                padding: 0,
-                                minWidth: 55,
-                                textAlign: 'left',
-                                flexShrink: 0,
-                              }}
-                              title="Click to jump to this time"
-                            >
-                              {formatTimestamp(segment.start)}
-                            </button>
-                            <span style={{color: '#ccc', fontSize: 13, lineHeight: 1.6}}>
-                              {segment.text}
+
+                    {/* Selection info and remove button */}
+                    {selectedTranscriptIndices.size > 0 && selectedVideo.transcriptSegments && selectedVideo.path && (
+                      <div style={{
+                        padding: 12,
+                        marginBottom: 12,
+                        backgroundColor: 'rgba(220, 38, 38, 0.1)',
+                        border: '1px solid rgba(220, 38, 38, 0.3)',
+                        borderRadius: 6
+                      }}>
+                        <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
+                          <div style={{fontSize: 12, color: '#f87171'}}>
+                            {selectedTranscriptIndices.size} segment{selectedTranscriptIndices.size !== 1 ? 's' : ''} selected
+                            <span style={{color: '#888', marginLeft: 8}}>
+                              ({formatTimestamp(
+                                Array.from(selectedTranscriptIndices).reduce((sum, idx) => {
+                                  const seg = selectedVideo.transcriptSegments![idx]
+                                  return sum + (seg ? seg.end - seg.start : 0)
+                                }, 0)
+                              )} total)
                             </span>
                           </div>
-                        ))}
+                          <button
+                            style={{
+                              padding: '8px 16px',
+                              fontSize: 12,
+                              fontWeight: 600,
+                              backgroundColor: processingTranscriptCuts ? '#333' : '#dc2626',
+                              border: 'none',
+                              borderRadius: 6,
+                              color: '#fff',
+                              cursor: processingTranscriptCuts ? 'not-allowed' : 'pointer',
+                              opacity: processingTranscriptCuts ? 0.7 : 1
+                            }}
+                            disabled={processingTranscriptCuts}
+                            onClick={async () => {
+                              if (!selectedVideo.transcriptSegments || !selectedVideo.path) return
+                              setProcessingTranscriptCuts(true)
+                              try {
+                                // Convert selected indices to cuts
+                                const cuts = Array.from(selectedTranscriptIndices)
+                                  .sort((a, b) => a - b)
+                                  .map(idx => selectedVideo.transcriptSegments![idx])
+                                  .filter(Boolean)
+                                  .map(seg => ({ start: seg.start, end: seg.end }))
+
+                                if (cuts.length === 0) {
+                                  alert('No valid segments selected')
+                                  return
+                                }
+
+                                addLog(`Removing ${cuts.length} transcript segment(s)...`)
+                                const cutsJson = JSON.stringify(cuts)
+                                const outputPath = await invoke<string>('multi_cut_video', {
+                                  inputPath: selectedVideo.path,
+                                  cutsJson
+                                })
+
+                                // Get file info for the new video
+                                const fileSize = await invoke<number>('get_file_size', { path: outputPath })
+                                const duration = await invoke<number>('get_video_duration', { path: outputPath })
+
+                                // Create new video entry
+                                const filename = outputPath.split(/[\\/]/).pop() || 'edited.mp4'
+                                const newVideo: VideoInfo = {
+                                  id: generateShortId(),
+                                  filename,
+                                  path: outputPath,
+                                  date: new Date().toISOString(),
+                                  duration,
+                                  size: fileSize
+                                }
+
+                                // Add to video list
+                                setVideos(prev => [newVideo, ...prev])
+                                addLog(`Transcript edit complete: ${filename} (${cuts.length} segments removed)`)
+
+                                // Clear selection and switch to new video
+                                setSelectedTranscriptIndices(new Set())
+                                setSelectedVideo(newVideo)
+                                setActiveTab('summary')
+                              } catch (e) {
+                                console.error('Transcript cut failed:', e)
+                                addLog(`Transcript cut failed: ${e}`)
+                                alert(`Failed to remove segments: ${e}`)
+                              } finally {
+                                setProcessingTranscriptCuts(false)
+                              }
+                            }}
+                          >
+                            {processingTranscriptCuts ? 'Processing...' : 'Remove Selected Segments'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Hint about selection */}
+                    {selectedVideo.transcriptSegments && selectedVideo.transcriptSegments.length > 0 && selectedVideo.path && (
+                      <div style={{
+                        fontSize: 11,
+                        color: '#666',
+                        marginBottom: 12,
+                        padding: '8px 12px',
+                        backgroundColor: '#0a0a0a',
+                        borderRadius: 6,
+                        border: '1px solid #222'
+                      }}>
+                        Click on text to select segments for removal. Selected segments will be cut from the video.
+                      </div>
+                    )}
+
+                    {selectedVideo.transcriptSegments && selectedVideo.transcriptSegments.length > 0 ? (
+                      <div style={styles.transcriptContent}>
+                        {selectedVideo.transcriptSegments.map((segment, index) => {
+                          const isSelected = selectedTranscriptIndices.has(index)
+                          return (
+                            <div
+                              key={index}
+                              style={{
+                                marginBottom: 12,
+                                display: 'flex',
+                                gap: 8,
+                                padding: '6px 8px',
+                                borderRadius: 4,
+                                backgroundColor: isSelected ? 'rgba(220, 38, 38, 0.15)' : 'transparent',
+                                border: isSelected ? '1px solid rgba(220, 38, 38, 0.3)' : '1px solid transparent',
+                                transition: 'background-color 0.15s, border-color 0.15s'
+                              }}
+                            >
+                              <button
+                                onClick={() => {
+                                  if (plyrRef.current?.plyr) {
+                                    plyrRef.current.plyr.currentTime = segment.start
+                                    plyrRef.current.plyr.play()
+                                  }
+                                }}
+                                style={{
+                                  backgroundColor: 'transparent',
+                                  border: 'none',
+                                  color: isSelected ? '#f87171' : '#1e90ff',
+                                  fontSize: 12,
+                                  fontFamily: 'monospace',
+                                  cursor: 'pointer',
+                                  padding: 0,
+                                  minWidth: 55,
+                                  textAlign: 'left',
+                                  flexShrink: 0,
+                                }}
+                                title="Click to jump to this time"
+                              >
+                                {formatTimestamp(segment.start)}
+                              </button>
+                              <span
+                                onClick={() => {
+                                  if (!selectedVideo.path) return // Only allow selection if local file exists
+                                  setSelectedTranscriptIndices(prev => {
+                                    const newSet = new Set(prev)
+                                    if (newSet.has(index)) {
+                                      newSet.delete(index)
+                                    } else {
+                                      newSet.add(index)
+                                    }
+                                    return newSet
+                                  })
+                                }}
+                                style={{
+                                  color: isSelected ? '#f87171' : '#ccc',
+                                  fontSize: 13,
+                                  lineHeight: 1.6,
+                                  textDecoration: isSelected ? 'line-through' : 'none',
+                                  cursor: selectedVideo.path ? 'pointer' : 'default',
+                                  userSelect: 'none'
+                                }}
+                                title={selectedVideo.path ? 'Click to toggle selection for removal' : 'Local file required for editing'}
+                              >
+                                {segment.text}
+                              </span>
+                            </div>
+                          )
+                        })}
                       </div>
                     ) : (
                       <div style={styles.transcriptContent}>{selectedVideo.transcript}</div>
@@ -6818,6 +7374,312 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     >
                       {trimming ? 'Trimming...' : 'Trim Video'} <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Ctrl+Enter)</span>
                     </button>
+
+                    {/* Silence Detection Section */}
+                    <div style={{marginTop: 24, paddingTop: 20, borderTop: '1px solid #222'}}>
+                      <h4 style={{fontSize: 13, fontWeight: 600, color: '#fff', margin: '0 0 12px 0'}}>Silence Detection</h4>
+
+                      {/* Settings */}
+                      <div style={{display: 'flex', gap: 12, marginBottom: 12}}>
+                        <div style={{flex: 1}}>
+                          <label style={{fontSize: 11, color: '#666', display: 'block', marginBottom: 4}}>Threshold (dB)</label>
+                          <input
+                            type="number"
+                            value={silenceThreshold}
+                            onChange={(e) => setSilenceThreshold(parseFloat(e.target.value) || -50)}
+                            style={{
+                              width: '100%',
+                              padding: '6px 8px',
+                              fontSize: 12,
+                              backgroundColor: '#1a1a1a',
+                              border: '1px solid #333',
+                              borderRadius: 4,
+                              color: '#fff'
+                            }}
+                            min="-80"
+                            max="-10"
+                            step="5"
+                          />
+                        </div>
+                        <div style={{flex: 1}}>
+                          <label style={{fontSize: 11, color: '#666', display: 'block', marginBottom: 4}}>Min Duration (s)</label>
+                          <input
+                            type="number"
+                            value={silenceMinDuration}
+                            onChange={(e) => setSilenceMinDuration(parseFloat(e.target.value) || 0.5)}
+                            style={{
+                              width: '100%',
+                              padding: '6px 8px',
+                              fontSize: 12,
+                              backgroundColor: '#1a1a1a',
+                              border: '1px solid #333',
+                              borderRadius: 4,
+                              color: '#fff'
+                            }}
+                            min="0.3"
+                            max="10"
+                            step="0.1"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Detect button */}
+                      <button
+                        style={{
+                          width: '100%',
+                          padding: '10px 14px',
+                          fontSize: 13,
+                          backgroundColor: detectingSilence ? '#333' : '#1a1a1a',
+                          border: '1px solid #333',
+                          borderRadius: 6,
+                          color: '#fff',
+                          cursor: detectingSilence ? 'not-allowed' : 'pointer',
+                          marginBottom: 12
+                        }}
+                        disabled={detectingSilence}
+                        onClick={async () => {
+                          if (!selectedVideo?.path) return
+                          setDetectingSilence(true)
+                          setSilenceSegments([])
+                          try {
+                            addLog(`Detecting silence (threshold: ${silenceThreshold}dB, min: ${silenceMinDuration}s)...`)
+                            const result = await invoke<string>('detect_silence', {
+                              inputPath: selectedVideo.path,
+                              thresholdDb: silenceThreshold,
+                              minDuration: silenceMinDuration
+                            })
+                            const segments = JSON.parse(result)
+                            setSilenceSegments(segments)
+                            addLog(`Found ${segments.length} silence segment(s)`)
+                          } catch (e) {
+                            addLog(`Silence detection failed: ${e}`)
+                            alert(`Failed to detect silence: ${e}`)
+                          } finally {
+                            setDetectingSilence(false)
+                          }
+                        }}
+                      >
+                        {detectingSilence ? 'Detecting...' : 'Detect Silence'}
+                      </button>
+
+                      {/* Results */}
+                      {silenceSegments.length > 0 && (
+                        <div>
+                          <div style={{
+                            fontSize: 11,
+                            color: '#666',
+                            marginBottom: 8
+                          }}>
+                            Found {silenceSegments.length} silence segment(s) totaling {formatTimestamp(silenceSegments.reduce((sum, s) => sum + s.duration, 0))}
+                          </div>
+
+                          {/* Segment list */}
+                          <div style={{
+                            maxHeight: 150,
+                            overflowY: 'auto',
+                            backgroundColor: '#0a0a0a',
+                            borderRadius: 6,
+                            border: '1px solid #222',
+                            marginBottom: 12
+                          }}>
+                            {silenceSegments.map((seg, i) => (
+                              <div
+                                key={i}
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  padding: '8px 12px',
+                                  borderBottom: i < silenceSegments.length - 1 ? '1px solid #222' : 'none',
+                                  fontSize: 12,
+                                  cursor: 'pointer'
+                                }}
+                                onClick={() => {
+                                  // Jump to silence start
+                                  if (plyrRef.current?.plyr) {
+                                    plyrRef.current.plyr.currentTime = seg.start
+                                  }
+                                }}
+                                title="Click to jump to this segment"
+                              >
+                                <span style={{color: '#888'}}>
+                                  {formatTimestamp(seg.start)} → {formatTimestamp(seg.end)}
+                                </span>
+                                <span style={{color: '#666'}}>
+                                  {seg.duration.toFixed(1)}s
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+
+                          {/* Remove silence button */}
+                          <button
+                            style={{
+                              width: '100%',
+                              padding: '12px 14px',
+                              fontSize: 13,
+                              fontWeight: 600,
+                              backgroundColor: trimming ? '#333' : '#dc2626',
+                              border: 'none',
+                              borderRadius: 6,
+                              color: '#fff',
+                              cursor: trimming ? 'not-allowed' : 'pointer'
+                            }}
+                            disabled={trimming}
+                            onClick={async () => {
+                              if (!selectedVideo?.path) return
+                              setTrimming(true)
+                              try {
+                                addLog(`Removing ${silenceSegments.length} silence segments...`)
+                                const cutsJson = JSON.stringify(silenceSegments.map(s => ({
+                                  start: s.start,
+                                  end: s.end
+                                })))
+                                const outputPath = await invoke<string>('multi_cut_video', {
+                                  inputPath: selectedVideo.path,
+                                  cutsJson
+                                })
+                                addLog(`Silence removed! Output: ${outputPath}`)
+
+                                // Add new video to list
+                                const newVideo: VideoInfo = {
+                                  id: Date.now().toString(),
+                                  filename: outputPath.split(/[/\\]/).pop() || 'edited.mp4',
+                                  path: outputPath,
+                                  createdAt: new Date().toISOString()
+                                }
+                                setVideos(prev => [newVideo, ...prev])
+                                setSilenceSegments([])
+                                alert(`Silence removed! New file saved as:\n${outputPath}`)
+                              } catch (e) {
+                                addLog(`Failed to remove silence: ${e}`)
+                                alert(`Failed to remove silence: ${e}`)
+                              } finally {
+                                setTrimming(false)
+                              }
+                            }}
+                          >
+                            {trimming ? 'Processing...' : `Remove All Silence (${silenceSegments.length} cuts)`}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Filler Word Detection Section */}
+                    {selectedVideo.transcriptSegments && selectedVideo.transcriptSegments.length > 0 && (
+                      <div style={{marginTop: 24, paddingTop: 20, borderTop: '1px solid #222'}}>
+                        <h4 style={{fontSize: 13, fontWeight: 600, color: '#fff', margin: '0 0 12px 0'}}>Filler Word Detection</h4>
+                        <p style={{fontSize: 11, color: '#666', marginBottom: 12}}>
+                          Detect "um", "uh", "like", "you know" and other filler words in your transcript.
+                        </p>
+
+                        {/* Detect button */}
+                        <button
+                          style={{
+                            width: '100%',
+                            padding: '10px 14px',
+                            fontSize: 13,
+                            backgroundColor: '#1a1a1a',
+                            border: '1px solid #333',
+                            borderRadius: 6,
+                            color: '#fff',
+                            cursor: 'pointer',
+                            marginBottom: 12
+                          }}
+                          onClick={() => {
+                            const fillerPattern = /\b(um+|uh+|hmm+|like|you know|basically|actually|literally|so+|right|okay|well|i mean|kind of|sort of)\b/gi
+                            const detected: {start: number, end: number, text: string, fillers: string[]}[] = []
+                            selectedVideo.transcriptSegments?.forEach(seg => {
+                              const matches = seg.text.match(fillerPattern)
+                              if (matches && matches.length > 0) {
+                                const fillerRatio = matches.join('').length / seg.text.length
+                                if (fillerRatio > 0.15 || matches.length >= 2) {
+                                  detected.push({
+                                    start: seg.start,
+                                    end: seg.end,
+                                    text: seg.text,
+                                    fillers: [...new Set(matches.map(m => m.toLowerCase()))]
+                                  })
+                                }
+                              }
+                            })
+                            setFillerSegments(detected)
+                            addLog(`Found ${detected.length} segments with filler words`)
+                          }}
+                        >
+                          Detect Filler Words
+                        </button>
+
+                        {fillerSegments.length > 0 && (
+                          <div>
+                            <div style={{fontSize: 11, color: '#666', marginBottom: 8}}>
+                              Found {fillerSegments.length} segment(s) with filler words
+                            </div>
+                            <div style={{maxHeight: 150, overflowY: 'auto', backgroundColor: '#0a0a0a', borderRadius: 6, border: '1px solid #222', marginBottom: 12}}>
+                              {fillerSegments.map((seg, i) => (
+                                <div key={i} style={{padding: '8px 12px', borderBottom: i < fillerSegments.length - 1 ? '1px solid #222' : 'none', fontSize: 12, cursor: 'pointer'}}
+                                  onClick={() => { if (plyrRef.current?.plyr) plyrRef.current.plyr.currentTime = seg.start }}
+                                  title="Click to jump to this segment">
+                                  <div style={{display: 'flex', justifyContent: 'space-between', marginBottom: 4}}>
+                                    <span style={{color: '#888'}}>{formatTimestamp(seg.start)} → {formatTimestamp(seg.end)}</span>
+                                    <span style={{color: '#f7b955', fontSize: 10}}>{seg.fillers.join(', ')}</span>
+                                  </div>
+                                  <div style={{color: '#666', fontSize: 11, fontStyle: 'italic'}}>"{seg.text.slice(0, 60)}{seg.text.length > 60 ? '...' : ''}"</div>
+                                </div>
+                              ))}
+                            </div>
+                            <button
+                              style={{width: '100%', padding: '12px 14px', fontSize: 13, fontWeight: 600, backgroundColor: trimming ? '#333' : '#f7b955', border: 'none', borderRadius: 6, color: '#000', cursor: trimming ? 'not-allowed' : 'pointer'}}
+                              disabled={trimming}
+                              onClick={async () => {
+                                if (!selectedVideo?.path) return
+                                setTrimming(true)
+                                try {
+                                  const cutsJson = JSON.stringify(fillerSegments.map(s => ({ start: s.start, end: s.end })))
+                                  const outputPath = await invoke<string>('multi_cut_video', { inputPath: selectedVideo.path, cutsJson })
+                                  const newVideo: VideoInfo = { id: Date.now().toString(), filename: outputPath.split(/[/\\]/).pop() || 'edited.mp4', path: outputPath, createdAt: new Date().toISOString() }
+                                  setVideos(prev => [newVideo, ...prev])
+                                  setFillerSegments([])
+                                  alert(`Filler words removed!\n${outputPath}`)
+                                } catch (e) { alert(`Failed: ${e}`) }
+                                finally { setTrimming(false) }
+                              }}
+                            >
+                              {trimming ? 'Processing...' : `Remove Filler Segments (${fillerSegments.length} cuts)`}
+                            </button>
+                          </div>
+                        )}
+
+                        {(silenceSegments.length > 0 || fillerSegments.length > 0) && (
+                          <button
+                            style={{width: '100%', padding: '12px 14px', fontSize: 13, fontWeight: 600, marginTop: 12, backgroundColor: trimming ? '#333' : '#0070f3', border: 'none', borderRadius: 6, color: '#fff', cursor: trimming ? 'not-allowed' : 'pointer'}}
+                            disabled={trimming}
+                            onClick={async () => {
+                              if (!selectedVideo?.path) return
+                              setTrimming(true)
+                              try {
+                                const allCuts = [...silenceSegments.map(s => ({ start: s.start, end: s.end })), ...fillerSegments.map(s => ({ start: s.start, end: s.end }))].sort((a, b) => a.start - b.start)
+                                const merged: {start: number, end: number}[] = []
+                                for (const cut of allCuts) {
+                                  if (merged.length === 0 || cut.start > merged[merged.length - 1].end) merged.push({ ...cut })
+                                  else merged[merged.length - 1].end = Math.max(merged[merged.length - 1].end, cut.end)
+                                }
+                                const cutsJson = JSON.stringify(merged)
+                                const outputPath = await invoke<string>('multi_cut_video', { inputPath: selectedVideo.path, cutsJson })
+                                const newVideo: VideoInfo = { id: Date.now().toString(), filename: outputPath.split(/[/\\]/).pop() || 'edited.mp4', path: outputPath, createdAt: new Date().toISOString() }
+                                setVideos(prev => [newVideo, ...prev])
+                                setSilenceSegments([])
+                                setFillerSegments([])
+                                alert(`AI Cleanup complete! Removed ${merged.length} segments.\n${outputPath}`)
+                              } catch (e) { alert(`AI Cleanup failed: ${e}`) }
+                              finally { setTrimming(false) }
+                            }}
+                          >
+                            {trimming ? 'Processing...' : `AI Cleanup (${silenceSegments.length + fillerSegments.length} total cuts)`}
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div style={styles.emptyState}>
@@ -7823,8 +8685,46 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       {!availableEncoders.includes('qsv') && !availableEncoders.includes('nvenc') && '⚠ No GPU encoders detected - using CPU'}
                     </div>
                   </div>
-                  <div style={{ ...styles.settingValue, color: availableEncoders.length > 1 ? '#4ade80' : '#f59e0b' }}>
-                    {availableEncoders.length - 1} GPU{availableEncoders.length - 1 !== 1 ? 's' : ''}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ ...styles.settingValue, color: availableEncoders.length > 1 ? '#4ade80' : '#f59e0b' }}>
+                      {availableEncoders.length - 1} GPU{availableEncoders.length - 1 !== 1 ? 's' : ''}
+                    </div>
+                    <button
+                      onClick={async () => {
+                        // Clear cache and re-detect
+                        localStorage.removeItem('sc2-encoders-cache')
+                        localStorage.removeItem('sc2-encoder-codecs-cache')
+                        localStorage.removeItem('sc2-encoders-cache-time')
+                        addLog('Re-detecting encoders...')
+                        try {
+                          const [encoders, codecsMap] = await Promise.all([
+                            invoke<string[]>('detect_encoders'),
+                            invoke<Record<string, string[]>>('detect_encoder_codecs')
+                          ])
+                          setAvailableEncoders(encoders)
+                          setEncoderCodecs(codecsMap)
+                          localStorage.setItem('sc2-encoders-cache', JSON.stringify(encoders))
+                          localStorage.setItem('sc2-encoder-codecs-cache', JSON.stringify(codecsMap))
+                          localStorage.setItem('sc2-encoders-cache-time', Date.now().toString())
+                          addLog(`Available encoders: ${encoders.join(', ')}`)
+                        } catch {
+                          setAvailableEncoders(['cpu'])
+                          setEncoderCodecs({ cpu: ['h264', 'hevc', 'vp9', 'av1'] })
+                        }
+                      }}
+                      style={{
+                        background: 'transparent',
+                        border: '1px solid #333',
+                        borderRadius: 4,
+                        color: '#888',
+                        padding: '4px 8px',
+                        fontSize: 11,
+                        cursor: 'pointer'
+                      }}
+                      title="Refresh encoder detection (e.g., after installing new GPU)"
+                    >
+                      ↻ Refresh
+                    </button>
                   </div>
                 </div>
                 <div style={styles.settingCard}>
@@ -7849,25 +8749,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                         <option value="cpu">CPU Only (ultrafast)</option>
                   </select>
                 </div>
-                {/* Warning when hardware encoder selected but codec is not MP4 */}
-                {(encoder === 'qsv' || encoder === 'nvenc' || (encoder === 'auto' && (availableEncoders.includes('qsv') || availableEncoders.includes('nvenc')))) && codec !== 'mp4' && (
-                  <div style={{
-                    background: '#78350f',
-                    border: '1px solid #f59e0b',
-                    borderRadius: 6,
-                    padding: '12px 16px',
-                    marginTop: 12,
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: 10
-                  }}>
-                    <span style={{ color: '#fbbf24', fontSize: 16 }}>⚠</span>
-                    <div style={{ color: '#fef3c7', fontSize: 13, lineHeight: 1.5 }}>
-                      <strong>Hardware encoding requires MP4 codec.</strong> Your current codec ({codec.toUpperCase()}) uses software encoding.
-                      To use {encoder === 'auto' ? 'GPU' : encoder === 'qsv' ? 'Intel QSV' : 'NVIDIA NVENC'} acceleration, change Video Codec to <strong>MP4 (H.264)</strong> below.
-                    </div>
-                  </div>
-                )}
               </div>
 
               <div style={styles.settingGroup}>
@@ -7876,7 +8757,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   <div style={styles.settingInfo}>
                     <div style={styles.settingTitle}>Video Codec</div>
                     <div style={styles.settingDesc}>
-                      AV1 = smallest files (newest), VP9 = good compression, MP4 = universal compatibility
+                      {encoder === 'cpu' || encoder === 'auto'
+                        ? 'AV1 = smallest files, VP9 = good compression, MP4 = universal compatibility'
+                        : `Showing codecs supported by ${encoder === 'qsv' ? 'Intel QSV' : 'NVIDIA NVENC'}`
+                      }
                     </div>
                   </div>
                   <select
@@ -7888,11 +8772,70 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       saveSettings({ codec: val })
                     }}
                   >
-                    <option value="av1">AV1 (Recommended)</option>
-                    <option value="vp9">VP9</option>
-                    <option value="mp4">MP4 (H.264)</option>
+                    {/* Show codec options based on selected encoder's capabilities */}
+                    {(() => {
+                      // Get supported codecs for current encoder
+                      const supportedCodecs = encoder === 'auto'
+                        ? ['h264', 'hevc', 'vp9', 'av1'] // Auto mode: show all, will fallback to CPU if needed
+                        : (encoderCodecs[encoder] || ['h264', 'vp9', 'av1'])
+
+                      const options: React.ReactNode[] = []
+
+                      // AV1 - only show if encoder supports it
+                      if (supportedCodecs.includes('av1')) {
+                        const isHwAccelerated = encoder !== 'cpu' && encoder !== 'auto'
+                        options.push(
+                          <option key="av1" value="av1">
+                            AV1 {isHwAccelerated ? '(GPU accelerated)' : '(Recommended)'}
+                          </option>
+                        )
+                      }
+
+                      // VP9 - only show if encoder supports it (NVENC does NOT support VP9)
+                      if (supportedCodecs.includes('vp9')) {
+                        const isHwAccelerated = encoder === 'qsv' && encoderCodecs.qsv?.includes('vp9')
+                        options.push(
+                          <option key="vp9" value="vp9">
+                            VP9 {isHwAccelerated ? '(GPU accelerated)' : ''}
+                          </option>
+                        )
+                      }
+
+                      // H.264/MP4 - always available (all hardware encoders support it)
+                      if (supportedCodecs.includes('h264')) {
+                        const isHwAccelerated = encoder !== 'cpu' && encoder !== 'auto'
+                        options.push(
+                          <option key="mp4" value="mp4">
+                            MP4 (H.264) {isHwAccelerated ? '- GPU accelerated' : '- Universal'}
+                          </option>
+                        )
+                      }
+
+                      return options
+                    })()}
                   </select>
                 </div>
+                {/* Note when using GPU encoder with codec that falls back to software */}
+                {encoder !== 'cpu' && encoder !== 'auto' && (
+                  (codec === 'av1' && !encoderCodecs[encoder]?.includes('av1')) ||
+                  (codec === 'vp9' && !encoderCodecs[encoder]?.includes('vp9'))
+                ) && (
+                  <div style={{
+                    background: '#1e3a5f',
+                    border: '1px solid #3b82f6',
+                    borderRadius: 6,
+                    padding: '12px 16px',
+                    marginTop: 12,
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 10
+                  }}>
+                    <span style={{ color: '#60a5fa', fontSize: 16 }}>ℹ</span>
+                    <div style={{ color: '#dbeafe', fontSize: 13, lineHeight: 1.5 }}>
+                      Your GPU doesn't support {codec.toUpperCase()} encoding. Recording will use CPU software encoding for this codec.
+                    </div>
+                  </div>
+                )}
                 <div style={styles.settingCard}>
                   <div style={styles.settingInfo}>
                     <div style={styles.settingTitle}>Bitrate</div>
@@ -8047,6 +8990,13 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
+                      <div style={styles.settingTitle}>Ctrl + ,</div>
+                      <div style={styles.settingDesc}>Open Settings</div>
+                    </div>
+                    <span style={{ color: '#4a9eff', fontFamily: 'monospace' }}>Settings</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
                       <div style={styles.settingTitle}>Alt + 1</div>
                       <div style={styles.settingDesc}>Switch to Screencasts tab</div>
                     </div>
@@ -8186,6 +9136,29 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     <div>
                       <div style={styles.settingTitle}>Escape</div>
                       <div style={styles.settingDesc}>Return to main screen</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Back</span>
+                  </div>
+                </div>
+              </div>
+
+              <div style={styles.settingGroup}>
+                <h3 style={styles.groupTitle}>Settings View</h3>
+                <p style={{ color: '#888', fontSize: 13, marginBottom: 16 }}>
+                  Keyboard shortcuts when in Settings.
+                </p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>j / k</div>
+                      <div style={styles.settingDesc}>Navigate to next / previous settings tab</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Navigate</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Escape</div>
+                      <div style={styles.settingDesc}>Return to main view</div>
                     </div>
                     <span style={{ color: '#888', fontFamily: 'monospace' }}>Back</span>
                   </div>
@@ -9486,18 +10459,62 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       {editingVideo && (
         <VideoEditor
           video={editingVideo}
-          onSave={async (cuts) => {
+          onSave={async (cuts, overlays) => {
             if (!editingVideo.path) {
               alert('Local file not available for editing')
               return
             }
             try {
-              // Convert cuts to JSON for Rust
-              const cutsJson = JSON.stringify(cuts.map(c => ({ start: c.start, end: c.end })))
-              const outputPath = await invoke<string>('multi_cut_video', {
-                inputPath: editingVideo.path,
-                cutsJson
-              })
+              let outputPath: string
+
+              // Determine which operations to perform
+              const hasCuts = cuts.length > 0
+              const hasOverlays = overlays.length > 0
+
+              if (hasCuts && hasOverlays) {
+                // Both cuts and overlays - use export_video_with_edits
+                const cutsJson = JSON.stringify(cuts.map(c => ({ start: c.start, end: c.end })))
+                const overlaysJson = JSON.stringify(overlays.map(o => ({
+                  x: o.x,
+                  y: o.y,
+                  width: o.width,
+                  height: o.height,
+                  startTime: o.startTime,
+                  endTime: o.endTime,
+                  color: o.color
+                })))
+                outputPath = await invoke<string>('export_video_with_edits', {
+                  inputPath: editingVideo.path,
+                  cutsJson,
+                  overlaysJson
+                })
+              } else if (hasCuts) {
+                // Only cuts - use existing multi_cut_video
+                const cutsJson = JSON.stringify(cuts.map(c => ({ start: c.start, end: c.end })))
+                outputPath = await invoke<string>('multi_cut_video', {
+                  inputPath: editingVideo.path,
+                  cutsJson
+                })
+              } else if (hasOverlays) {
+                // Only overlays - use apply_video_overlays
+                const overlaysJson = JSON.stringify(overlays.map(o => ({
+                  x: o.x,
+                  y: o.y,
+                  width: o.width,
+                  height: o.height,
+                  startTime: o.startTime,
+                  endTime: o.endTime,
+                  color: o.color
+                })))
+                outputPath = await invoke<string>('apply_video_overlays', {
+                  inputPath: editingVideo.path,
+                  overlaysJson
+                })
+              } else {
+                // Nothing to do
+                setEditingVideo(null)
+                return
+              }
 
               // Get file info for the new video
               const fileSize = await invoke<number>('get_file_size', { path: outputPath })
@@ -9516,15 +10533,19 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
 
               // Add to video list
               setVideos(prev => [newVideo, ...prev])
-              addLog(`Video edited: ${filename} (${cuts.length} segments removed)`)
+              const editLog = [
+                cuts.length > 0 ? `${cuts.length} cut${cuts.length !== 1 ? 's' : ''}` : '',
+                overlays.length > 0 ? `${overlays.length} redaction${overlays.length !== 1 ? 's' : ''}` : ''
+              ].filter(Boolean).join(', ')
+              addLog(`Video edited: ${filename} (${editLog})`)
 
               // Close editor and select new video
               setEditingVideo(null)
               setSelectedVideo(newVideo)
               setActiveTab('summary')
             } catch (e) {
-              console.error('Multi-cut failed:', e)
-              alert(`Failed to process cuts: ${e}`)
+              console.error('Video editing failed:', e)
+              alert(`Failed to process video: ${e}`)
             }
           }}
           onCancel={() => setEditingVideo(null)}

@@ -1,9 +1,9 @@
 ---
 allowed-tools: Bash, mcp__local-helper__local_status, mcp__local-helper__local_write_file, mcp__local-helper__local_read_file, mcp__local-helper__local_list_dir
-description: Swap Screencast 2 with latest GitHub Actions build
+description: Swap Screencast2 with latest GitHub Actions build
 ---
 
-# Swap Screencast 2 Exe
+# Swap Screencast2 Exe
 
 Download the latest build artifact from GitHub Actions and install it.
 
@@ -47,13 +47,13 @@ Use mcp__local-helper__local_write_file to push the exe:
 
 Tell the user:
 1. New build is at `C:\Users\valen\Downloads\screencast2.exe`
-2. Close the running Screencast 2 (right-click tray icon → Exit)
-3. Copy the new exe to `C:\Users\valen\AppData\Local\Screencast 2\`
+2. Close the running Screencast2 (right-click tray icon → Exit)
+3. Copy the new exe to `C:\Users\valen\AppData\Local\Screencast2\`
 4. Start the app
 
 Or give them this PowerShell one-liner:
 ```powershell
-Stop-Process -Name 'Screencast 2' -Force -ErrorAction SilentlyContinue; Stop-Process -Name 'screencast2' -Force -ErrorAction SilentlyContinue; Start-Sleep 1; Copy-Item -Force 'C:\Users\valen\Downloads\screencast2.exe' 'C:\Users\valen\AppData\Local\Screencast 2\screencast2.exe'; Start-Process 'C:\Users\valen\AppData\Local\Screencast 2\screencast2.exe'
+Stop-Process -Name 'Screencast2' -Force -ErrorAction SilentlyContinue; Stop-Process -Name 'screencast2' -Force -ErrorAction SilentlyContinue; Start-Sleep 1; Copy-Item -Force 'C:\Users\valen\Downloads\screencast2.exe' 'C:\Users\valen\AppData\Local\Screencast2\screencast2.exe'; Start-Process 'C:\Users\valen\AppData\Local\Screencast2\screencast2.exe'
 ```
 
 ---
@@ -63,7 +63,7 @@ Stop-Process -Name 'Screencast 2' -Force -ErrorAction SilentlyContinue; Stop-Pro
 Run this PowerShell command directly:
 
 ```powershell
-Stop-Process -Name 'Screencast 2' -Force -ErrorAction SilentlyContinue; Stop-Process -Name 'screencast2' -Force -ErrorAction SilentlyContinue; Start-Sleep 1; Remove-Item -Recurse -Force 'C:\Users\valen\Documents\GitHub\screencast2-tauri\build-output' -ErrorAction SilentlyContinue; gh run download (gh run list -L1 --json databaseId -q '.[0].databaseId' --repo valentinyeo/screencast2-tauri) -D 'C:\Users\valen\Documents\GitHub\screencast2-tauri\build-output' --repo valentinyeo/screencast2-tauri; Copy-Item -Force 'C:\Users\valen\Documents\GitHub\screencast2-tauri\build-output\windows-build\screencast2.exe' 'C:\Users\valen\AppData\Local\Screencast 2\screencast2.exe'; Start-Process 'C:\Users\valen\AppData\Local\Screencast 2\screencast2.exe'; Write-Host 'Swapped and started Screencast 2'
+Stop-Process -Name 'Screencast2' -Force -ErrorAction SilentlyContinue; Stop-Process -Name 'screencast2' -Force -ErrorAction SilentlyContinue; Start-Sleep 1; Remove-Item -Recurse -Force 'C:\Users\valen\Documents\GitHub\screencast2-tauri\build-output' -ErrorAction SilentlyContinue; gh run download (gh run list -L1 --json databaseId -q '.[0].databaseId' --repo valentinyeo/screencast2-tauri) -D 'C:\Users\valen\Documents\GitHub\screencast2-tauri\build-output' --repo valentinyeo/screencast2-tauri; Copy-Item -Force 'C:\Users\valen\Documents\GitHub\screencast2-tauri\build-output\windows-build\screencast2.exe' 'C:\Users\valen\AppData\Local\Screencast2\screencast2.exe'; Start-Process 'C:\Users\valen\AppData\Local\Screencast2\screencast2.exe'; Write-Host 'Swapped and started Screencast2'
 ```
 
 This will:

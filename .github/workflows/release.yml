@@ -43,7 +43,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: v__VERSION__
-          releaseName: 'Screencast 2 v__VERSION__'
+          releaseName: 'Screencast2 v__VERSION__'
           releaseBody: |
             Lightweight screen recorder with minimal RAM footprint.
 

@@ -1,9 +1,9 @@
-# Build and install Screencast 2 (Tauri)
+# Build and install Screencast2 (Tauri)
 # Run this from PowerShell as Administrator
 
 $ErrorActionPreference = "Stop"
 
-Write-Host "=== Screencast 2 Build Script ===" -ForegroundColor Cyan
+Write-Host "=== Screencast2 Build Script ===" -ForegroundColor Cyan
 
 # Check for VS Build Tools
 $vsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"

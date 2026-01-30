@@ -1,4 +1,4 @@
-# Install Screencast 2 via NSIS Installer
+# Install Screencast2 via NSIS Installer
 
 Download and run the latest NSIS installer from GitHub Actions.
 Fallback when /swap exe swapping doesn't work.

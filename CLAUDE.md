@@ -135,7 +135,7 @@ Use ticket comments to coordinate:
 
 ## Version Management
 
-**Current Version:** 0.1.158
+**Current Version:** 0.1.159
 
 **CRITICAL: Bump version before EVERY push!**
 
@@ -184,7 +184,7 @@ Do NOT suggest `cargo build` or `cargo check` - Rust is not installed locally.
    mcp__local-helper__local_swap_exe({
      processName: "screencast2",
      sourcePath: "C:\\Users\\valen\\Downloads\\sc2-build\\windows-build\\screencast2.exe",
-     destPath: "C:\\Users\\valen\\AppData\\Local\\Screencast 2\\screencast2.exe"
+     destPath: "C:\\Users\\valen\\AppData\\Local\\Screencast2\\screencast2.exe"
    })
    ```
 
@@ -215,7 +215,7 @@ Run `/swap` to replace the exe locally.
 **For CI/CD builds, use `local_gh_run_download`. Never base64 encode large files!**
 
 **Allowed paths:**
-- `C:\Users\valen\AppData\Local` (Screencast 2 install location)
+- `C:\Users\valen\AppData\Local` (Screencast2 install location)
 - `C:\Users\valen\Downloads`
 - `C:\Users\valen\Documents\GitHub`
 

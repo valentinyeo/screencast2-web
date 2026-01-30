@@ -124,7 +124,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>Admin - Screencast 2</title>
+  <title>Admin - Screencast2</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -401,7 +401,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 <body>
   <div class="container">
     <div class="header">
-      <h1>Screencast 2</h1>
+      <h1>Screencast2</h1>
     </div>
 
     <div class="stats">

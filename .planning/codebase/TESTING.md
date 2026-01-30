@@ -49,7 +49,7 @@ If build succeeds, `/swap` command deploys it.
 
 In-app debug log accessible via Settings > Debug Logs:
 - Records all operations with timestamps
-- Persisted to `AppData\Local\Screencast 2\logs.txt`
+- Persisted to `AppData\Local\Screencast2\logs.txt`
 - Helpful for troubleshooting cloud uploads
 
 ## Recommendations
