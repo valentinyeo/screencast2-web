@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useRef, useCallback, useEffect, forwardRef, useImperativeHandle } from 'react'
 import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -8,9 +8,7 @@ import { open as openUrl } from '@tauri-apps/plugin-shell'
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
 import { Plyr } from 'plyr-react'
 import 'plyr-react/plyr.css'
-// @ts-ignore - TOAST UI has incomplete TS types
-import ImageEditor from '@toast-ui/react-image-editor'
-import 'tui-image-editor/dist/tui-image-editor.css'
+// Custom ScreenshotEditor component defined below replaces Toast UI
 
 // Generate short unique ID (5 chars = 916M possibilities)
 function generateShortId(): string {
@@ -1419,6 +1417,293 @@ const CHANGELOG = [
     ]
   }
 ]
+
+// ============================================================================
+// Custom Screenshot Editor Component
+// ============================================================================
+
+type EditorTool = 'arrow' | 'crop' | 'rect'
+
+interface ScreenshotEditorProps {
+  imageSrc: string
+  onSave: (dataUrl: string) => void
+  onCancel: () => void
+}
+
+interface DrawAction {
+  type: 'arrow' | 'rect'
+  startX: number
+  startY: number
+  endX: number
+  endY: number
+  color: string
+  lineWidth: number
+}
+
+interface CropArea {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+const ScreenshotEditor = React.forwardRef<{ getInstance: () => { toDataURL: () => string } }, ScreenshotEditorProps>(
+  ({ imageSrc, onSave, onCancel }, ref) => {
+    const canvasRef = useRef<HTMLCanvasElement>(null)
+    const [tool, setTool] = useState<EditorTool>('arrow')
+    const [color, setColor] = useState('#ff0000')
+    const [lineWidth, setLineWidth] = useState(3)
+    const [actions, setActions] = useState<DrawAction[]>([])
+    const [cropArea, setCropArea] = useState<CropArea | null>(null)
+    const [isDrawing, setIsDrawing] = useState(false)
+    const [startPos, setStartPos] = useState({ x: 0, y: 0 })
+    const [currentPos, setCurrentPos] = useState({ x: 0, y: 0 })
+    const [image, setImage] = useState<HTMLImageElement | null>(null)
+    const [canvasSize, setCanvasSize] = useState({ width: 800, height: 600 })
+
+    // Load image
+    useEffect(() => {
+      const img = new Image()
+      img.onload = () => {
+        setImage(img)
+        const maxWidth = window.innerWidth - 200
+        const maxHeight = window.innerHeight - 200
+        let width = img.width
+        let height = img.height
+        if (width > maxWidth) {
+          height = (maxWidth / width) * height
+          width = maxWidth
+        }
+        if (height > maxHeight) {
+          width = (maxHeight / height) * width
+          height = maxHeight
+        }
+        setCanvasSize({ width: Math.floor(width), height: Math.floor(height) })
+      }
+      img.src = imageSrc
+    }, [imageSrc])
+
+    // Draw arrow helper
+    const drawArrow = useCallback((ctx: CanvasRenderingContext2D, fromX: number, fromY: number, toX: number, toY: number, arrowColor: string, width: number) => {
+      const headLen = width * 4
+      const angle = Math.atan2(toY - fromY, toX - fromX)
+      ctx.strokeStyle = arrowColor
+      ctx.fillStyle = arrowColor
+      ctx.lineWidth = width
+      ctx.lineCap = 'round'
+      ctx.lineJoin = 'round'
+      ctx.beginPath()
+      ctx.moveTo(fromX, fromY)
+      ctx.lineTo(toX, toY)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(toX, toY)
+      ctx.lineTo(toX - headLen * Math.cos(angle - Math.PI / 6), toY - headLen * Math.sin(angle - Math.PI / 6))
+      ctx.lineTo(toX - headLen * Math.cos(angle + Math.PI / 6), toY - headLen * Math.sin(angle + Math.PI / 6))
+      ctx.closePath()
+      ctx.fill()
+    }, [])
+
+    // Expose toDataURL via ref
+    useImperativeHandle(ref, () => ({
+      getInstance: () => ({
+        toDataURL: () => {
+          if (!image) return imageSrc
+          const finalCanvas = document.createElement('canvas')
+          const scale = image.width / canvasSize.width
+          if (cropArea) {
+            finalCanvas.width = cropArea.width * scale
+            finalCanvas.height = cropArea.height * scale
+          } else {
+            finalCanvas.width = image.width
+            finalCanvas.height = image.height
+          }
+          const ctx = finalCanvas.getContext('2d')
+          if (!ctx) return imageSrc
+          if (cropArea) {
+            ctx.drawImage(image, cropArea.x * scale, cropArea.y * scale, cropArea.width * scale, cropArea.height * scale, 0, 0, finalCanvas.width, finalCanvas.height)
+          } else {
+            ctx.drawImage(image, 0, 0)
+          }
+          actions.forEach(action => {
+            const sx = cropArea ? -cropArea.x * scale : 0
+            const sy = cropArea ? -cropArea.y * scale : 0
+            if (action.type === 'arrow') {
+              drawArrow(ctx, action.startX * scale + sx, action.startY * scale + sy, action.endX * scale + sx, action.endY * scale + sy, action.color, action.lineWidth * scale)
+            } else if (action.type === 'rect') {
+              ctx.fillStyle = action.color
+              ctx.fillRect(Math.min(action.startX, action.endX) * scale + sx, Math.min(action.startY, action.endY) * scale + sy, Math.abs(action.endX - action.startX) * scale, Math.abs(action.endY - action.startY) * scale)
+            }
+          })
+          return finalCanvas.toDataURL('image/png')
+        }
+      })
+    }), [image, canvasSize, cropArea, actions, imageSrc, drawArrow])
+
+    // Redraw canvas
+    useEffect(() => {
+      const canvas = canvasRef.current
+      if (!canvas || !image) return
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      ctx.drawImage(image, 0, 0, canvasSize.width, canvasSize.height)
+      actions.forEach(action => {
+        if (action.type === 'arrow') {
+          drawArrow(ctx, action.startX, action.startY, action.endX, action.endY, action.color, action.lineWidth)
+        } else if (action.type === 'rect') {
+          ctx.fillStyle = action.color
+          ctx.fillRect(Math.min(action.startX, action.endX), Math.min(action.startY, action.endY), Math.abs(action.endX - action.startX), Math.abs(action.endY - action.startY))
+        }
+      })
+      if (isDrawing) {
+        if (tool === 'arrow') {
+          drawArrow(ctx, startPos.x, startPos.y, currentPos.x, currentPos.y, color, lineWidth)
+        } else if (tool === 'rect') {
+          ctx.fillStyle = color
+          ctx.fillRect(Math.min(startPos.x, currentPos.x), Math.min(startPos.y, currentPos.y), Math.abs(currentPos.x - startPos.x), Math.abs(currentPos.y - startPos.y))
+        } else if (tool === 'crop') {
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'
+          ctx.fillRect(0, 0, canvas.width, canvas.height)
+          const x = Math.min(startPos.x, currentPos.x), y = Math.min(startPos.y, currentPos.y)
+          const w = Math.abs(currentPos.x - startPos.x), h = Math.abs(currentPos.y - startPos.y)
+          ctx.clearRect(x, y, w, h)
+          ctx.drawImage(image, 0, 0, canvasSize.width, canvasSize.height)
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'
+          ctx.fillRect(0, 0, canvas.width, y)
+          ctx.fillRect(0, y + h, canvas.width, canvas.height - y - h)
+          ctx.fillRect(0, y, x, h)
+          ctx.fillRect(x + w, y, canvas.width - x - w, h)
+          ctx.strokeStyle = '#fff'
+          ctx.lineWidth = 2
+          ctx.setLineDash([5, 5])
+          ctx.strokeRect(x, y, w, h)
+          ctx.setLineDash([])
+        }
+      }
+      if (cropArea && !isDrawing) {
+        ctx.strokeStyle = '#0070f3'
+        ctx.lineWidth = 2
+        ctx.setLineDash([5, 5])
+        ctx.strokeRect(cropArea.x, cropArea.y, cropArea.width, cropArea.height)
+        ctx.setLineDash([])
+      }
+    }, [image, canvasSize, actions, isDrawing, startPos, currentPos, tool, color, lineWidth, cropArea, drawArrow])
+
+    const getCanvasCoords = (e: React.MouseEvent<HTMLCanvasElement>) => {
+      const canvas = canvasRef.current
+      if (!canvas) return { x: 0, y: 0 }
+      const rect = canvas.getBoundingClientRect()
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top }
+    }
+
+    const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+      const pos = getCanvasCoords(e)
+      setStartPos(pos)
+      setCurrentPos(pos)
+      setIsDrawing(true)
+    }
+
+    const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+      if (!isDrawing) return
+      setCurrentPos(getCanvasCoords(e))
+    }
+
+    const handleMouseUp = () => {
+      if (!isDrawing) return
+      setIsDrawing(false)
+      if (tool === 'arrow' || tool === 'rect') {
+        const dx = Math.abs(currentPos.x - startPos.x), dy = Math.abs(currentPos.y - startPos.y)
+        if (dx > 5 || dy > 5) {
+          setActions([...actions, { type: tool, startX: startPos.x, startY: startPos.y, endX: currentPos.x, endY: currentPos.y, color, lineWidth }])
+        }
+      } else if (tool === 'crop') {
+        const x = Math.min(startPos.x, currentPos.x), y = Math.min(startPos.y, currentPos.y)
+        const w = Math.abs(currentPos.x - startPos.x), h = Math.abs(currentPos.y - startPos.y)
+        if (w > 10 && h > 10) setCropArea({ x, y, width: w, height: h })
+      }
+    }
+
+    const handleUndo = () => {
+      if (actions.length > 0) setActions(actions.slice(0, -1))
+      else if (cropArea) setCropArea(null)
+    }
+
+    // Keyboard shortcuts
+    useEffect(() => {
+      const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          onCancel()
+        } else if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+          e.preventDefault()
+          if (actions.length > 0) setActions(prev => prev.slice(0, -1))
+          else if (cropArea) setCropArea(null)
+        } else if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+          e.preventDefault()
+          const dataUrl = (ref as any)?.current?.getInstance?.()?.toDataURL?.() || imageSrc
+          onSave(dataUrl)
+        } else if (e.key === 'a' || e.key === 'A') {
+          setTool('arrow')
+        } else if (e.key === 'r' || e.key === 'R') {
+          setTool('rect')
+        } else if (e.key === 'c' || e.key === 'C') {
+          setTool('crop')
+        }
+      }
+      window.addEventListener('keydown', handleKeyDown)
+      return () => window.removeEventListener('keydown', handleKeyDown)
+    }, [actions, cropArea, onCancel, onSave, imageSrc, ref])
+
+    const toolbarStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px', background: '#0a0a0a', borderRadius: '8px', border: '1px solid #333' }
+    const toolBtnStyle = (active: boolean): React.CSSProperties => ({ width: '40px', height: '40px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: active ? '#333' : 'transparent', border: '1px solid ' + (active ? '#555' : '#333'), borderRadius: '6px', color: active ? '#fff' : '#888', cursor: 'pointer', transition: 'all 0.2s' })
+    const colorBtnStyle = (c: string, active: boolean): React.CSSProperties => ({ width: '24px', height: '24px', background: c, border: active ? '2px solid #fff' : '2px solid transparent', borderRadius: '4px', cursor: 'pointer' })
+
+    return (
+      <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.95)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10000 }}>
+        <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-start' }}>
+          <div style={toolbarStyle}>
+            <button style={toolBtnStyle(tool === 'arrow')} onClick={() => setTool('arrow')} title="Arrow (A)">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="5" y1="19" x2="19" y2="5" /><polyline points="10 5 19 5 19 14" /></svg>
+            </button>
+            <button style={toolBtnStyle(tool === 'rect')} onClick={() => setTool('rect')} title="Rectangle (R)">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="6" width="16" height="12" rx="1" /></svg>
+            </button>
+            <button style={toolBtnStyle(tool === 'crop')} onClick={() => setTool('crop')} title="Crop (C)">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 2v4h12v12h4M2 6h4m12 12v4" /><rect x="6" y="6" width="12" height="12" strokeDasharray="3 3" /></svg>
+            </button>
+            <div style={{ height: '1px', background: '#333', margin: '4px 0' }} />
+            <div style={{ display: 'flex', gap: '4px', justifyContent: 'center', flexWrap: 'wrap' }}>
+              <button style={colorBtnStyle('#ff0000', color === '#ff0000')} onClick={() => setColor('#ff0000')} title="Red" />
+              <button style={colorBtnStyle('#ffcc00', color === '#ffcc00')} onClick={() => setColor('#ffcc00')} title="Yellow" />
+              <button style={colorBtnStyle('#ffffff', color === '#ffffff')} onClick={() => setColor('#ffffff')} title="White" />
+              <button style={colorBtnStyle('#000000', color === '#000000')} onClick={() => setColor('#000000')} title="Black" />
+            </div>
+            <div style={{ height: '1px', background: '#333', margin: '4px 0' }} />
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
+              <span style={{ fontSize: '10px', color: '#666' }}>Width</span>
+              <input type="range" min="1" max="8" value={lineWidth} onChange={e => setLineWidth(Number(e.target.value))} style={{ width: '36px' }} />
+            </div>
+            <div style={{ height: '1px', background: '#333', margin: '4px 0' }} />
+            <button style={{ ...toolBtnStyle(false), opacity: actions.length > 0 || cropArea ? 1 : 0.3 }} onClick={handleUndo} disabled={actions.length === 0 && !cropArea} title="Undo (Ctrl+Z)">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 10h10a5 5 0 0 1 5 5v2" /><polyline points="3 10 8 5 8 15" /></svg>
+            </button>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <canvas ref={canvasRef} width={canvasSize.width} height={canvasSize.height} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp} style={{ border: '1px solid #333', borderRadius: '8px', cursor: tool === 'crop' ? 'crosshair' : 'default' }} />
+            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+              <button onClick={onCancel} style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #333', borderRadius: '6px', color: '#888', cursor: 'pointer', fontSize: '13px' }}>Cancel</button>
+              <button onClick={() => { const dataUrl = (ref as any)?.current?.getInstance?.()?.toDataURL?.() || imageSrc; onSave(dataUrl) }} style={{ padding: '8px 16px', background: '#0070f3', border: 'none', borderRadius: '6px', color: '#fff', cursor: 'pointer', fontSize: '13px', fontWeight: 500 }}>Save</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+)
+
+// ============================================================================
+// Main App Component
+// ============================================================================
 
 export default function App() {
   const [state, setState] = useState<RecordingState>('idle')
@@ -4601,7 +4886,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         const target = e.target as HTMLElement
         if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
           e.preventDefault()
-          const tabs: Array<'summary' | 'transcript' | 'keyframes'> = ['summary', 'transcript', 'keyframes']
+          const tabs: Array<'summary' | 'transcript' | 'keyframes' | 'edit'> = ['summary', 'transcript', 'keyframes', 'edit']
           const currentIndex = tabs.indexOf(activeTab)
           const nextIndex = (currentIndex + 1) % tabs.length
           setActiveTab(tabs[nextIndex])
@@ -7965,136 +8250,19 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
 
       {/* Screenshot Image Editor Modal */}
       {editingScreenshot && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0,0,0,0.95)',
-          zIndex: 10000,
-          display: 'flex',
-          flexDirection: 'column',
-        }}>
-          {/* Editor Header */}
-          <div style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            padding: '12px 16px',
-            background: '#111',
-            borderBottom: '1px solid #333',
-          }}>
-            <div style={{ color: '#fff', fontSize: 14, fontWeight: 500 }}>
-              Edit Screenshot: {editingScreenshot.title || editingScreenshot.filename}
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                style={{
-                  background: '#333',
-                  border: 'none',
-                  color: '#fff',
-                  padding: '8px 16px',
-                  borderRadius: 4,
-                  cursor: 'pointer',
-                  fontSize: 13,
-                }}
-                onClick={() => setEditingScreenshot(null)}
-              >
-                Cancel
-              </button>
-              <button
-                style={{
-                  background: '#4a9eff',
-                  border: 'none',
-                  color: '#fff',
-                  padding: '8px 16px',
-                  borderRadius: 4,
-                  cursor: 'pointer',
-                  fontSize: 13,
-                  fontWeight: 500,
-                }}
-                onClick={saveEditedScreenshot}
-              >
-                Save
-              </button>
-            </div>
-          </div>
-
-          {/* Editor Container */}
-          <div style={{ flex: 1, overflow: 'hidden' }}>
-            <ImageEditor
-              ref={imageEditorRef}
-              includeUI={{
-                loadImage: {
-                  path: editingScreenshot.path
-                    ? convertFileSrc(editingScreenshot.path)
-                    : editingScreenshot.cloudflareUrl || '',
-                  name: editingScreenshot.filename,
-                },
-                theme: {
-                  // Dark theme to match app
-                  'common.bi.image': '',
-                  'common.bisize.width': '0',
-                  'common.bisize.height': '0',
-                  'common.backgroundImage': 'none',
-                  'common.backgroundColor': '#1e1e1e',
-                  'common.border': '0px',
-                  'header.backgroundImage': 'none',
-                  'header.backgroundColor': '#1e1e1e',
-                  'header.border': '0px',
-                  'menu.normalIcon.color': '#8a8a8a',
-                  'menu.activeIcon.color': '#fff',
-                  'menu.disabledIcon.color': '#434343',
-                  'menu.hoverIcon.color': '#fff',
-                  'menu.iconSize.width': '24px',
-                  'menu.iconSize.height': '24px',
-                  'submenu.backgroundColor': '#1e1e1e',
-                  'submenu.partition.color': '#3c3c3c',
-                  'submenu.normalIcon.color': '#8a8a8a',
-                  'submenu.activeIcon.color': '#fff',
-                  'submenu.iconSize.width': '32px',
-                  'submenu.iconSize.height': '32px',
-                  'submenu.normalLabel.color': '#8a8a8a',
-                  'submenu.normalLabel.fontWeight': 'normal',
-                  'submenu.activeLabel.color': '#fff',
-                  'submenu.activeLabel.fontWeight': 'normal',
-                  'checkbox.border': '1px solid #3c3c3c',
-                  'checkbox.backgroundColor': '#1e1e1e',
-                  'range.pointer.color': '#fff',
-                  'range.bar.color': '#666',
-                  'range.subbar.color': '#4a9eff',
-                  'range.disabledPointer.color': '#414141',
-                  'range.disabledBar.color': '#282828',
-                  'range.disabledSubbar.color': '#414141',
-                  'range.value.color': '#fff',
-                  'range.value.fontWeight': 'normal',
-                  'range.value.fontSize': '11px',
-                  'range.value.border': '1px solid #353535',
-                  'range.value.backgroundColor': '#151515',
-                  'range.title.color': '#fff',
-                  'range.title.fontWeight': 'normal',
-                  'colorpicker.button.border': '1px solid #3c3c3c',
-                  'colorpicker.title.color': '#fff',
-                },
-                menu: ['crop', 'flip', 'rotate', 'draw', 'shape', 'icon', 'text'],
-                initMenu: 'draw',
-                uiSize: {
-                  width: '100%',
-                  height: 'calc(100vh - 60px)',
-                },
-                menuBarPosition: 'left',
-              }}
-              cssMaxHeight={window.innerHeight - 60}
-              cssMaxWidth={window.innerWidth}
-              selectionStyle={{
-                cornerSize: 20,
-                rotatingPointOffset: 70,
-              }}
-              usageStatistics={false}
-            />
-          </div>
-        </div>
+        <ScreenshotEditor
+          ref={imageEditorRef}
+          imageSrc={editingScreenshot.path
+            ? convertFileSrc(editingScreenshot.path)
+            : editingScreenshot.cloudflareUrl || ''}
+          onSave={(dataUrl) => {
+            // Temporarily set the dataUrl so saveEditedScreenshot can access it
+            const mockRef = { getInstance: () => ({ toDataURL: () => dataUrl }) }
+            ;(imageEditorRef as any).current = mockRef
+            saveEditedScreenshot()
+          }}
+          onCancel={() => setEditingScreenshot(null)}
+        />
       )}
     </div>
   )
