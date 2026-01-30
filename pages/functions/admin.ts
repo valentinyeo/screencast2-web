@@ -129,83 +129,84 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #000;
+      background: #0a0a0a;
       color: #ededed;
       line-height: 1.5;
     }
-    .container { max-width: 900px; margin: 0 auto; padding: 20px; }
+    .container { max-width: 800px; margin: 0 auto; padding: 16px; }
 
-    /* Header */
+    /* Header - minimal like app */
     .header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 12px 0;
-      margin-bottom: 16px;
+      padding: 8px 0;
+      margin-bottom: 8px;
     }
-    .header h1 { font-size: 15px; font-weight: 500; }
+    .header h1 { font-size: 14px; font-weight: 500; color: #888; }
 
-    /* Stats bar - matching app style */
+    /* Stats bar - compact matching app */
     .stats {
       display: flex;
       gap: 1px;
-      margin-bottom: 20px;
+      margin: 2px 0 8px;
       background: #333;
-      border-radius: 8px;
+      border-radius: 3px;
       overflow: hidden;
     }
     .stat {
       flex: 1;
       text-align: center;
-      padding: 14px 8px;
-      background: #0a0a0a;
+      padding: 2px 3px;
+      background: #111;
     }
-    .stat-value { font-size: 18px; font-weight: 500; color: #fff; font-variant-numeric: tabular-nums; }
-    .stat-label { font-size: 10px; color: #666; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px; }
+    .stat-value { font-size: 10px; font-weight: 500; color: #999; font-variant-numeric: tabular-nums; }
+    .stat-label { font-size: 7px; color: #555; text-transform: uppercase; letter-spacing: 0.2px; }
 
-    /* Tabs */
+    /* Tabs - matching app tab bar */
     .tabs {
       display: flex;
-      gap: 4px;
-      margin-bottom: 16px;
+      gap: 2px;
+      margin-bottom: 12px;
       background: #111;
-      padding: 4px;
-      border-radius: 8px;
+      padding: 3px;
+      border-radius: 6px;
       width: fit-content;
     }
     .tab {
-      padding: 8px 16px;
+      padding: 6px 14px;
       background: transparent;
       border: none;
-      color: #888;
-      font-size: 13px;
+      color: #666;
+      font-size: 12px;
       cursor: pointer;
-      border-radius: 6px;
+      border-radius: 4px;
       transition: all 0.15s;
     }
     .tab:hover { color: #fff; }
-    .tab.active { background: #222; color: #fff; }
+    .tab.active { background: #1a1a1a; color: #fff; }
 
     /* List view - matching app style */
-    .list { display: flex; flex-direction: column; gap: 2px; }
+    .list { display: flex; flex-direction: column; gap: 1px; }
     .item {
       display: flex;
       align-items: center;
-      gap: 12px;
-      padding: 10px 12px;
-      border-radius: 6px;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 4px;
       transition: background 0.1s;
       text-decoration: none;
       color: inherit;
+      background: #0f0f0f;
     }
-    .item:hover { background: #111; }
+    .item:hover { background: #151515; }
 
     /* Thumbnail */
     .thumb {
-      width: 72px;
-      height: 40px;
-      background: #111;
-      border-radius: 4px;
+      width: 64px;
+      height: 36px;
+      background: #1a1a1a;
+      border-radius: 3px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -218,76 +219,69 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       height: 100%;
       object-fit: cover;
     }
-    .thumb-icon { color: #444; font-size: 14px; }
+    .thumb-icon { color: #444; font-size: 12px; }
 
     /* Info */
     .info { flex: 1; min-width: 0; }
     .name {
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 500;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      color: #fff;
+      color: #e0e0e0;
+      text-decoration: none;
     }
+    .name:hover { color: #fff; }
     .meta {
-      font-size: 11px;
-      color: #666;
-      margin-top: 2px;
+      font-size: 10px;
+      color: #555;
+      margin-top: 1px;
     }
 
     /* Actions */
-    .actions { display: flex; gap: 6px; align-items: center; }
+    .actions { display: flex; gap: 4px; align-items: center; }
     .badge {
-      padding: 3px 8px;
-      font-size: 10px;
-      border-radius: 4px;
+      padding: 2px 6px;
+      font-size: 9px;
+      border-radius: 3px;
       background: #1a1a1a;
-      color: #888;
-      border: 1px solid #333;
+      color: #666;
+      border: 1px solid #2a2a2a;
     }
     .badge.transcript { background: #0f2a1d; color: #22c55e; border-color: #166534; }
     .badge.ext { text-transform: uppercase; }
 
     .btn {
-      padding: 6px 10px;
-      font-size: 11px;
+      padding: 4px 8px;
+      font-size: 10px;
       background: #1a1a1a;
-      border: 1px solid #333;
-      color: #888;
-      border-radius: 4px;
+      border: 1px solid #2a2a2a;
+      color: #666;
+      border-radius: 3px;
       cursor: pointer;
       transition: all 0.15s;
     }
     .btn:hover { background: #222; color: #fff; border-color: #444; }
-    .btn.delete:hover { background: #441111; color: #ff4444; border-color: #661111; }
+    .btn.delete:hover { background: #331111; color: #ff4444; border-color: #551111; }
 
     /* Batch controls */
     .batch-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 12px;
-      background: #0a0a0a;
-      border: 1px solid #222;
-      border-radius: 8px;
-      margin-bottom: 12px;
+      padding: 8px 10px;
+      background: #0f0f0f;
+      border: 1px solid #1a1a1a;
+      border-radius: 4px;
+      margin-bottom: 8px;
     }
-    .batch-bar span { font-size: 12px; color: #888; }
-    .batch-actions { display: flex; gap: 8px; }
+    .batch-bar span { font-size: 10px; color: #666; }
+    .batch-actions { display: flex; gap: 6px; }
 
-    .checkbox { width: 16px; height: 16px; cursor: pointer; flex-shrink: 0; }
+    .checkbox { width: 14px; height: 14px; cursor: pointer; flex-shrink: 0; }
 
-    .empty { text-align: center; padding: 48px; color: #444; font-size: 14px; }
-
-    .section-title {
-      font-size: 12px;
-      font-weight: 500;
-      color: #888;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      margin: 24px 0 12px 0;
-    }
+    .empty { text-align: center; padding: 40px; color: #444; font-size: 12px; }
 
     /* Hide sections based on active tab */
     .section { display: none; }
