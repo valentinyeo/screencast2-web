@@ -236,6 +236,16 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.160',
+    date: '2026-01-30',
+    changes: [
+      { type: 'added', text: 'Auto-open screenshot after capture (SC2-89)' },
+      { type: 'fixed', text: 'Close to tray restored - X minimizes to tray (SC2-90)' },
+      { type: 'fixed', text: 'Non-blocking video import - no UI freeze (SC2-86)' },
+      { type: 'fixed', text: 'Settings j/k navigation focuses tab content (SC2-81)' },
+    ]
+  },
+  {
     version: '0.1.159',
     date: '2026-01-30',
     changes: [
@@ -2682,6 +2692,7 @@ export default function App() {
   const saveLocationRef = useRef<string>(localStorage.getItem('sc2-savelocation') || '') // Initialize from localStorage for instant hotkey access
   const uploadSecretRef = useRef<string>(localStorage.getItem('sc2-upload-secret') || '') // Initialize from localStorage for instant hotkey access
   const screenshotInProgressRef = useRef<boolean>(false) // Lock to prevent concurrent screenshot operations
+  const settingsContentRef = useRef<HTMLDivElement>(null) // Ref for settings content area to focus after j/k navigation
   const [selectedScreenshot, setSelectedScreenshot] = useState<ScreenshotInfo | null>(null)
   const [editingScreenshotFilename, setEditingScreenshotFilename] = useState(false)
   const [tempScreenshotFilename, setTempScreenshotFilename] = useState('')
@@ -3567,6 +3578,10 @@ export default function App() {
           return updated
         })
 
+        // Navigate to show the screenshot immediately
+        setMainTab('screenshots')
+        setSelectedScreenshot(initialScreenshotInfo)
+
         // BACKGROUND: Upload to Cloudflare + AI analysis
         ;(async () => {
           try {
@@ -3828,6 +3843,10 @@ export default function App() {
           localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
           return updated
         })
+
+        // Navigate to show the screenshot immediately
+        setMainTab('screenshots')
+        setSelectedScreenshot(screenshotInfo)
 
         // Background: upload to Cloudflare + AI analysis
         const currentUploadSecret = uploadSecretRef.current
@@ -4159,6 +4178,10 @@ export default function App() {
           return updated
         })
 
+        // Navigate to show the screenshot immediately
+        setMainTab('screenshots')
+        setSelectedScreenshot(screenshotInfo)
+
       } catch (e) {
         addLog(`Active Window Copy failed: ${e}`)
       } finally {
@@ -4214,6 +4237,10 @@ export default function App() {
           localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
           return updated
         })
+
+        // Navigate to show the screenshot immediately
+        setMainTab('screenshots')
+        setSelectedScreenshot(screenshotInfo)
 
         // Read file and upload to Cloudflare
         const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
@@ -5399,7 +5426,7 @@ export default function App() {
 
           // Copy file to save location first (quick operation)
           const tempPath = `${saveLocation}\\${originalFilename.replace(/\.[^.]+$/, '')}_temp_${timestamp}.${originalFilename.split('.').pop()}`
-          await invoke('copy_file', { sourcePath: inputPath, destPath: tempPath })
+          await invoke('copy_file', { source: inputPath, dest: tempPath })
           addLog(`Copied to: ${tempPath}`)
 
           // Create video info with compressing flag - add to list IMMEDIATELY
@@ -6607,6 +6634,13 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         e.preventDefault()
         setView('settings')
         setSettingsTab('shortcuts')
+        // Focus content after navigation - delay to let React render
+        setTimeout(() => {
+          if (settingsContentRef.current) {
+            const firstInteractive = settingsContentRef.current.querySelector<HTMLElement>('select, input, button:not([style*="Back"])')
+            if (firstInteractive) firstInteractive.focus()
+          }
+        }, 50)
       }
     }
     window.addEventListener('keydown', handleKeyDown)
@@ -6622,14 +6656,36 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       if (e.ctrlKey && e.key === ',' && !e.shiftKey && !e.altKey && !e.metaKey) {
         e.preventDefault()
         setView('settings')
+        // Focus first interactive element in settings content
+        setTimeout(() => {
+          if (settingsContentRef.current) {
+            const firstInteractive = settingsContentRef.current.querySelector<HTMLElement>('select, input, button:not([style*="Back"])')
+            if (firstInteractive) firstInteractive.focus()
+          }
+        }, 50)
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [])
 
-  // Settings view j/k keyboard navigation for tabs
+  // Settings view j/k keyboard navigation for tabs with content focus
   const SETTINGS_TABS: SettingsTab[] = ['general', 'encoding', 'shortcuts', 'whatsnew', 'debug']
+
+  // Focus first interactive element in settings content after tab change
+  const focusSettingsContent = useCallback(() => {
+    setTimeout(() => {
+      if (settingsContentRef.current) {
+        const firstInteractive = settingsContentRef.current.querySelector<HTMLElement>(
+          'select, input, button:not([style*="Back"])'
+        )
+        if (firstInteractive) {
+          firstInteractive.focus()
+        }
+      }
+    }, 50) // Small delay to let React re-render the new tab content
+  }, [])
+
   useEffect(() => {
     if (view !== 'settings') return
 
@@ -6644,17 +6700,42 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         e.preventDefault()
         const nextIndex = (currentIndex + 1) % SETTINGS_TABS.length
         setSettingsTab(SETTINGS_TABS[nextIndex])
+        focusSettingsContent()
       }
       // k: Move to previous tab
       if (e.key === 'k' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
         e.preventDefault()
         const prevIndex = (currentIndex - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length
         setSettingsTab(SETTINGS_TABS[prevIndex])
+        focusSettingsContent()
+      }
+      // Tab/Shift+Tab: Cycle through content elements
+      if (e.key === 'Tab' && settingsContentRef.current) {
+        const interactiveElements = Array.from(
+          settingsContentRef.current.querySelectorAll<HTMLElement>('select, input, button')
+        )
+        if (interactiveElements.length === 0) return
+
+        const currentFocusIndex = interactiveElements.findIndex(el => el === document.activeElement)
+
+        if (e.shiftKey) {
+          // Shift+Tab: Move to previous element
+          if (currentFocusIndex <= 0) {
+            e.preventDefault()
+            interactiveElements[interactiveElements.length - 1].focus()
+          }
+        } else {
+          // Tab: Move to next element
+          if (currentFocusIndex === interactiveElements.length - 1) {
+            e.preventDefault()
+            interactiveElements[0].focus()
+          }
+        }
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [view, settingsTab])
+  }, [view, settingsTab, focusSettingsContent])
 
   // Main view j/k/Enter/gg/G keyboard navigation for items
   useEffect(() => {
@@ -8810,7 +8891,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         </nav>
 
         {/* Content */}
-        <main style={styles.content}>
+        <main ref={settingsContentRef} style={styles.content}>
           <div style={styles.contentHeader}>
             <button style={styles.backButton} onClick={() => setView('main')}>
               ← Back
@@ -9877,6 +9958,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           } catch (err) {
                             addLog(`Failed to open video: ${err}`)
                           }
+                        } else if ((e.key === 'e' || e.key === 'E') && video.path) {
+                          e.preventDefault()
+                          setEditingVideo(video)
                         } else if (e.key === 'Delete') {
                           e.preventDefault()
                           deleteVideoEverywhere(video)
@@ -9929,6 +10013,16 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                               title="Copy File"
                             >
                               Copy
+                            </button>
+                            <button
+                              style={{...styles.actionIconButton, color: '#4a9eff'}}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingVideo(video);
+                              }}
+                              title="Edit Video (E)"
+                            >
+                              Edit
                             </button>
                           </>
                         )}
@@ -10044,6 +10138,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             } catch (err) {
                               addLog(`Failed to open video: ${err}`)
                             }
+                          } else if ((e.key === 'e' || e.key === 'E') && video.path) {
+                            e.preventDefault()
+                            setEditingVideo(video)
                           } else if (e.key === 'Delete') {
                             e.preventDefault()
                             deleteVideoEverywhere(video)
@@ -10201,6 +10298,18 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                 title="Copy File (F)"
                               >
                                 Copy
+                              </button>
+                            )}
+                            {video.path && (
+                              <button
+                                style={{...styles.actionIconButton, color: '#4a9eff'}}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setEditingVideo(video)
+                                }}
+                                title="Edit Video (E)"
+                              >
+                                Edit
                               </button>
                             )}
                             <button

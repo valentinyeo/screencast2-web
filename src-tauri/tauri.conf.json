@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Screencast2",
-  "version": "0.1.159",
+  "version": "0.1.160",
   "identifier": "com.screencast2.recorder",
   "build": {
     "frontendDist": "../dist",
@@ -12,6 +12,7 @@
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "Screencast2",
         "width": 950,
         "height": 650,

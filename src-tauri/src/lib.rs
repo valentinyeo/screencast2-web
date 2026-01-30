@@ -917,6 +917,28 @@ fn trim_video(input_path: String, start_secs: f64, end_secs: f64) -> Result<Stri
     }
 }
 
+// Helper function to check if a video file has an audio track
+fn video_has_audio(input_path: &str) -> bool {
+    let mut cmd = Command::new("ffprobe");
+    cmd.args([
+        "-v", "error",
+        "-select_streams", "a:0",
+        "-show_entries", "stream=codec_type",
+        "-of", "csv=p=0",
+        input_path
+    ]);
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    match cmd.output() {
+        Ok(output) => {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            stdout.trim().contains("audio")
+        }
+        Err(_) => false
+    }
+}
+
 // Cut multiple segments from video using FFmpeg complex filter
 // cuts_json: JSON array of {start, end} objects representing segments to REMOVE
 #[tauri::command]
@@ -934,6 +956,9 @@ fn multi_cut_video(input_path: String, cuts_json: String) -> Result<String, Stri
     if cuts.is_empty() {
         return Err("No cuts specified".to_string());
     }
+
+    // Check if video has audio track
+    let has_audio = video_has_audio(&input_path);
 
     // Get video duration for building segments
     let mut cmd = Command::new("ffprobe");
@@ -1006,60 +1031,69 @@ fn multi_cut_video(input_path: String, cuts_json: String) -> Result<String, Stri
         ));
         video_labels.push(format!("[v{}]", i));
 
-        // Audio trim (if audio exists)
-        filter_parts.push(format!(
-            "[0:a]atrim=start={}:end={},asetpts=PTS-STARTPTS[a{}]",
-            start_ts, end_ts, i
-        ));
-        audio_labels.push(format!("[a{}]", i));
+        // Audio trim (only if audio track exists)
+        if has_audio {
+            filter_parts.push(format!(
+                "[0:a]atrim=start={}:end={},asetpts=PTS-STARTPTS[a{}]",
+                start_ts, end_ts, i
+            ));
+            audio_labels.push(format!("[a{}]", i));
+        }
     }
 
-    // Add concat filter
+    // Add concat filter - with or without audio depending on input
     let n = keep_segments.len();
-    filter_parts.push(format!(
-        "{}concat=n={}:v=1:a=1[outv][outa]",
-        video_labels.join("") + &audio_labels.join(""),
-        n
-    ));
+    if has_audio {
+        filter_parts.push(format!(
+            "{}concat=n={}:v=1:a=1[outv][outa]",
+            video_labels.join("") + &audio_labels.join(""),
+            n
+        ));
+    } else {
+        filter_parts.push(format!(
+            "{}concat=n={}:v=1:a=0[outv]",
+            video_labels.join(""),
+            n
+        ));
+    }
 
     let filter_complex = filter_parts.join(";");
 
-    // Run FFmpeg with complex filter
-    #[cfg(target_os = "windows")]
-    let output = Command::new("ffmpeg")
-        .args([
-            "-y",
-            "-i", &input_path,
-            "-filter_complex", &filter_complex,
-            "-map", "[outv]",
-            "-map", "[outa]",
-            "-c:v", "libx264",
-            "-preset", "fast",
-            "-crf", "23",
-            "-c:a", "aac",
-            "-b:a", "128k",
-            &output_str
-        ])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
+    // Build FFmpeg arguments based on whether audio exists
+    let mut args = vec![
+        "-y".to_string(),
+        "-i".to_string(), input_path.clone(),
+        "-filter_complex".to_string(), filter_complex,
+        "-map".to_string(), "[outv]".to_string(),
+    ];
 
-    #[cfg(not(target_os = "windows"))]
-    let output = Command::new("ffmpeg")
-        .args([
-            "-y",
-            "-i", &input_path,
-            "-filter_complex", &filter_complex,
-            "-map", "[outv]",
-            "-map", "[outa]",
-            "-c:v", "libx264",
-            "-preset", "fast",
-            "-crf", "23",
-            "-c:a", "aac",
-            "-b:a", "128k",
-            &output_str
-        ])
-        .output()
+    if has_audio {
+        args.push("-map".to_string());
+        args.push("[outa]".to_string());
+    }
+
+    args.extend([
+        "-c:v".to_string(), "libx264".to_string(),
+        "-preset".to_string(), "fast".to_string(),
+        "-crf".to_string(), "23".to_string(),
+    ]);
+
+    if has_audio {
+        args.extend([
+            "-c:a".to_string(), "aac".to_string(),
+            "-b:a".to_string(), "128k".to_string(),
+        ]);
+    }
+
+    args.push(output_str.clone());
+
+    // Run FFmpeg with complex filter
+    let mut cmd = Command::new("ffmpeg");
+    cmd.args(&args);
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let output = cmd.output()
         .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
 
     if output.status.success() {
@@ -1074,33 +1108,28 @@ fn multi_cut_video(input_path: String, cuts_json: String) -> Result<String, Stri
 // Returns JSON array of {start, end, duration} silence segments
 #[tauri::command]
 fn detect_silence(input_path: String, threshold_db: f64, min_duration: f64) -> Result<String, String> {
+    // First check if video has an audio track
+    if !video_has_audio(&input_path) {
+        return Err("Video has no audio track. Silence detection requires audio.".to_string());
+    }
+
     // Build the silencedetect filter string
     // n = noise threshold in dB (e.g., -50dB)
     // d = minimum duration in seconds (e.g., 0.5)
     let filter = format!("silencedetect=n={}dB:d={}", threshold_db, min_duration);
 
     // Run FFmpeg with silencedetect filter
+    let mut cmd = Command::new("ffmpeg");
+    cmd.args([
+        "-i", &input_path,
+        "-af", &filter,
+        "-f", "null",
+        "-"
+    ]);
     #[cfg(target_os = "windows")]
-    let output = Command::new("ffmpeg")
-        .args([
-            "-i", &input_path,
-            "-af", &filter,
-            "-f", "null",
-            "-"
-        ])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
+    cmd.creation_flags(CREATE_NO_WINDOW);
 
-    #[cfg(not(target_os = "windows"))]
-    let output = Command::new("ffmpeg")
-        .args([
-            "-i", &input_path,
-            "-af", &filter,
-            "-f", "null",
-            "-"
-        ])
-        .output()
+    let output = cmd.output()
         .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
 
     // silencedetect outputs to stderr (FFmpeg convention)
@@ -2761,13 +2790,12 @@ pub fn run() {
         .expect("error building app")
         .run(|app, event| {
             if let RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { api, .. }, .. } = event {
-                if label == "main" {
-                    // Hide window instead of closing
-                    if let Some(window) = app.get_webview_window("main") {
-                        let _ = window.hide();
-                    }
-                    api.prevent_close();
+                // Hide window instead of closing (minimize to tray)
+                // Always prevent close and hide for any window label to handle all cases
+                if let Some(window) = app.get_webview_window(&label) {
+                    let _ = window.hide();
                 }
+                api.prevent_close();
             }
         });
 }

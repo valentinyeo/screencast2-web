@@ -2,6 +2,27 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.160] - 2026-01-30
+
+### Added
+- **Auto-open screenshot** (SC2-89)
+  - Screenshots now auto-navigate to show the captured image immediately
+  - Works for all screenshot hotkeys: Ctrl+Alt+S/F/E/Q
+
+### Fixed
+- **Close to tray restored** (SC2-90)
+  - Clicking X minimizes to system tray again (instead of closing app)
+  - Fixed window label matching issue in Tauri 2.x
+
+- **Non-blocking video import** (SC2-86)
+  - Imported videos appear in gallery immediately
+  - Compression runs in background without freezing UI
+  - Fixed copy_file parameter mismatch
+
+- **Settings keyboard navigation** (SC2-81)
+  - j/k navigation now focuses first control in each tab
+  - Tab/Shift+Tab cycles through settings controls
+
 ## [0.1.159] - 2026-01-30
 
 ### Added
