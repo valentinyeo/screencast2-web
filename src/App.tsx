@@ -77,7 +77,7 @@ function playSound(type: 'start' | 'stop'): void {
 
 type RecordingState = 'idle' | 'recording' | 'paused'
 type View = 'main' | 'settings' | 'screenshots'
-type SettingsTab = 'general' | 'shortcuts' | 'whatsnew' | 'debug'
+type SettingsTab = 'general' | 'encoding' | 'shortcuts' | 'whatsnew' | 'debug'
 type Codec = 'av1' | 'vp9' | 'mp4'
 type Bitrate = '500000' | '1000000' | '2000000' | '4000000' | '8000000'
 type Encoder = 'auto' | 'qsv' | 'nvenc' | 'cpu'
@@ -136,6 +136,7 @@ interface ScreenshotInfo {
   uploading?: boolean
   title?: string  // AI-generated description
   analyzing?: boolean  // Currently being analyzed by AI
+  lastModified?: number  // Timestamp for cache busting after edits
 }
 
 // Geist Design System Theme
@@ -234,6 +235,16 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.155',
+    date: '2026-01-30',
+    changes: [
+      { type: 'added', text: 'Encoding settings tab with hardware detection (SC2-69)' },
+      { type: 'added', text: 'Delete Everywhere button - Cloudflare + local in one click (SC2-72)' },
+      { type: 'fixed', text: 'Screenshot editor Save button now works (SC2-71, SC2-66)' },
+      { type: 'fixed', text: 'Video import uses hardware encoding, retry uploads (SC2-68)' },
+    ]
+  },
   {
     version: '0.1.154',
     date: '2026-01-30',
@@ -1526,41 +1537,44 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
       ctx.fill()
     }, [])
 
-    // Expose toDataURL via ref
-    useImperativeHandle(ref, () => ({
-      getInstance: () => ({
-        toDataURL: () => {
-          if (!image) return imageSrc
-          const finalCanvas = document.createElement('canvas')
-          const scale = image.width / canvasSize.width
-          if (cropArea) {
-            finalCanvas.width = cropArea.width * scale
-            finalCanvas.height = cropArea.height * scale
-          } else {
-            finalCanvas.width = image.width
-            finalCanvas.height = image.height
-          }
-          const ctx = finalCanvas.getContext('2d')
-          if (!ctx) return imageSrc
-          if (cropArea) {
-            ctx.drawImage(image, cropArea.x * scale, cropArea.y * scale, cropArea.width * scale, cropArea.height * scale, 0, 0, finalCanvas.width, finalCanvas.height)
-          } else {
-            ctx.drawImage(image, 0, 0)
-          }
-          actions.forEach(action => {
-            const sx = cropArea ? -cropArea.x * scale : 0
-            const sy = cropArea ? -cropArea.y * scale : 0
-            if (action.type === 'arrow') {
-              drawArrow(ctx, action.startX * scale + sx, action.startY * scale + sy, action.endX * scale + sx, action.endY * scale + sy, action.color, action.lineWidth * scale)
-            } else if (action.type === 'rect') {
-              ctx.fillStyle = action.color
-              ctx.fillRect(Math.min(action.startX, action.endX) * scale + sx, Math.min(action.startY, action.endY) * scale + sy, Math.abs(action.endX - action.startX) * scale, Math.abs(action.endY - action.startY) * scale)
-            }
-          })
-          return finalCanvas.toDataURL('image/png')
+    // Generate final image data URL (used by Save button and exposed via ref)
+    const getDataUrl = useCallback(() => {
+      if (!image) return imageSrc
+      const finalCanvas = document.createElement('canvas')
+      const scale = image.width / canvasSize.width
+      if (cropArea) {
+        finalCanvas.width = cropArea.width * scale
+        finalCanvas.height = cropArea.height * scale
+      } else {
+        finalCanvas.width = image.width
+        finalCanvas.height = image.height
+      }
+      const ctx = finalCanvas.getContext('2d')
+      if (!ctx) return imageSrc
+      if (cropArea) {
+        ctx.drawImage(image, cropArea.x * scale, cropArea.y * scale, cropArea.width * scale, cropArea.height * scale, 0, 0, finalCanvas.width, finalCanvas.height)
+      } else {
+        ctx.drawImage(image, 0, 0)
+      }
+      actions.forEach(action => {
+        const sx = cropArea ? -cropArea.x * scale : 0
+        const sy = cropArea ? -cropArea.y * scale : 0
+        if (action.type === 'arrow') {
+          drawArrow(ctx, action.startX * scale + sx, action.startY * scale + sy, action.endX * scale + sx, action.endY * scale + sy, action.color, action.lineWidth * scale)
+        } else if (action.type === 'rect') {
+          ctx.fillStyle = action.color
+          ctx.fillRect(Math.min(action.startX, action.endX) * scale + sx, Math.min(action.startY, action.endY) * scale + sy, Math.abs(action.endX - action.startX) * scale, Math.abs(action.endY - action.startY) * scale)
         }
       })
-    }), [image, canvasSize, cropArea, actions, imageSrc, drawArrow])
+      return finalCanvas.toDataURL('image/png')
+    }, [image, canvasSize, cropArea, actions, imageSrc, drawArrow])
+
+    // Expose toDataURL via ref for parent component
+    useImperativeHandle(ref, () => ({
+      getInstance: () => ({
+        toDataURL: getDataUrl
+      })
+    }), [getDataUrl])
 
     // Redraw canvas
     useEffect(() => {
@@ -1662,8 +1676,7 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
           else if (cropArea) setCropArea(null)
         } else if ((e.ctrlKey || e.metaKey) && e.key === 's') {
           e.preventDefault()
-          const dataUrl = (ref as any)?.current?.getInstance?.()?.toDataURL?.() || imageSrc
-          onSave(dataUrl)
+          onSave(getDataUrl())
         } else if (e.key === 'a' || e.key === 'A') {
           setTool('arrow')
         } else if (e.key === 'r' || e.key === 'R') {
@@ -1714,7 +1727,7 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
             <canvas ref={canvasRef} width={canvasSize.width} height={canvasSize.height} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp} style={{ border: '1px solid #333', borderRadius: '8px', cursor: tool === 'crop' ? 'crosshair' : 'default' }} />
             <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
               <button onClick={onCancel} style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #333', borderRadius: '6px', color: '#888', cursor: 'pointer', fontSize: '13px' }}>Cancel</button>
-              <button onClick={() => { const dataUrl = (ref as any)?.current?.getInstance?.()?.toDataURL?.() || imageSrc; onSave(dataUrl) }} style={{ padding: '8px 16px', background: '#0070f3', border: 'none', borderRadius: '6px', color: '#fff', cursor: 'pointer', fontSize: '13px', fontWeight: 500 }}>Save</button>
+              <button onClick={() => onSave(getDataUrl())} style={{ padding: '8px 16px', background: '#0070f3', border: 'none', borderRadius: '6px', color: '#fff', cursor: 'pointer', fontSize: '13px', fontWeight: 500 }}>Save</button>
             </div>
           </div>
         </div>
@@ -2475,7 +2488,8 @@ export default function App() {
       invoke<boolean>('compress_video', {
         inputPath: outputPath,
         outputPath: compressedPath,
-        codec: currentCodec === 'mp4' ? 'mp4' : 'webm'
+        codec: currentCodec === 'mp4' ? 'mp4' : 'webm',
+        encoder: encoder
       }).then(async (success) => {
         if (success) {
           // Get compressed file size
@@ -3024,7 +3038,7 @@ export default function App() {
     return () => { unlisten.then(fn => fn()) }
   }, [])
 
-  // Listen for active-window-screenshot event (Ctrl+Alt+W hotkey) - capture only the active window
+  // Listen for active-window-screenshot event (Ctrl+Alt+W hotkey) - capture active window and open editor
   useEffect(() => {
     const unlisten = listen('active-window-screenshot', async () => {
       // Prevent concurrent executions
@@ -3075,8 +3089,7 @@ export default function App() {
           addLog('Failed to copy to clipboard after 3 attempts')
         }
 
-        // Play success sound and show tray confirmation
-        playSound('stop')
+        // Show tray confirmation
         invoke('show_tray_success').catch(() => {})
 
         // Get current upload secret from ref
@@ -3105,6 +3118,10 @@ export default function App() {
           localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
           return updated
         })
+
+        // Open editor IMMEDIATELY
+        setEditingScreenshot(initialScreenshotInfo)
+        playSound('stop')
 
         // Background: Upload to Cloudflare + AI analysis
         ;(async () => {
@@ -3425,18 +3442,26 @@ export default function App() {
   }
 
   // Save edited screenshot from image editor
-  const saveEditedScreenshot = async () => {
-    if (!editingScreenshot || !imageEditorRef.current) return
+  // dataUrl parameter allows direct passing from onSave callback (bypasses ref issues)
+  const saveEditedScreenshot = async (dataUrl?: string) => {
+    if (!editingScreenshot) return
 
     try {
       addLog('Saving edited screenshot...')
 
-      // Get the edited image data from the editor
-      const editorInstance = imageEditorRef.current.getInstance()
-      const dataUrl = editorInstance.toDataURL({ format: 'png', quality: 1.0 })
+      // Use passed dataUrl or try to get from ref (for backwards compatibility)
+      let imageDataUrl = dataUrl
+      if (!imageDataUrl && imageEditorRef.current) {
+        const editorInstance = imageEditorRef.current.getInstance()
+        imageDataUrl = editorInstance.toDataURL()
+      }
+      if (!imageDataUrl) {
+        addLog('Error: No image data available')
+        return
+      }
 
       // Convert base64 to bytes
-      const base64Data = dataUrl.split(',')[1]
+      const base64Data = imageDataUrl.split(',')[1]
       const binaryString = atob(base64Data)
       const bytes = new Uint8Array(binaryString.length)
       for (let i = 0; i < binaryString.length; i++) {
@@ -3457,10 +3482,11 @@ export default function App() {
 
       // Update screenshot info if path changed
       const newFilename = savePath.split(/[\\/]/).pop() || 'edited.png'
+      const lastModified = Date.now()  // For cache busting thumbnails
       if (savePath !== editingScreenshot.path) {
         setScreenshots(prev => {
           const updated = prev.map(s =>
-            s.id === editingScreenshot.id ? { ...s, path: savePath, filename: newFilename, size: bytes.length } : s
+            s.id === editingScreenshot.id ? { ...s, path: savePath, filename: newFilename, size: bytes.length, lastModified } : s
           )
           localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
           return updated
@@ -3469,7 +3495,7 @@ export default function App() {
         // Update size since we overwrote
         setScreenshots(prev => {
           const updated = prev.map(s =>
-            s.id === editingScreenshot.id ? { ...s, size: bytes.length } : s
+            s.id === editingScreenshot.id ? { ...s, size: bytes.length, lastModified } : s
           )
           localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
           return updated
@@ -3519,9 +3545,9 @@ export default function App() {
         }
       }
 
-      // Navigate to screenshots tab and select the edited screenshot
+      // Navigate to screenshots tab and select the edited screenshot with updated lastModified
       setMainTab('screenshots')
-      setSelectedScreenshot(editingScreenshot)
+      setSelectedScreenshot({ ...editingScreenshot, lastModified })
       setEditingScreenshot(null)
       addLog('Screenshot edit saved successfully')
     } catch (error) {
@@ -3906,85 +3932,132 @@ export default function App() {
     addLog(`Starting upload: ${video.filename}`)
     addLog(`Video ID: ${videoId}`)
 
-    try {
-      // Read video file as blob
-      addLog('Reading video file...')
-      const response = await invoke<number[]>('read_file_bytes', { path: video.path })
-      const uint8Array = new Uint8Array(response)
-      const mimeType = video.filename.endsWith('.mp4') ? 'video/mp4' : 'video/webm'
-      const blob = new Blob([uint8Array], { type: mimeType })
-      addLog(`File read: ${(blob.size / 1024 / 1024).toFixed(2)} MB, type: ${mimeType}`)
+    const maxRetries = 3
+    let lastError: Error | null = null
 
-      // Prepare metadata (strip keyframes from topics to keep payload small)
-      const safeTopics = video.topics?.map((t: TopicCluster) => {
-        const { keyframes: _, ...restTopic } = t
-        return restTopic
-      })
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        if (attempt > 1) {
+          addLog(`Retry attempt ${attempt}/${maxRetries}...`)
+          await new Promise(resolve => setTimeout(resolve, 1000 * attempt)) // Exponential backoff
+        }
 
-      const metadata = JSON.stringify({
-        filename: video.customName || video.filename,
-        transcript: video.transcript,
-        transcriptSegments: video.transcriptSegments,
-        summary: video.summary,
-        topics: safeTopics,
-        date: video.date
-      })
+        // Read video file as blob
+        addLog('Reading video file...')
+        const response = await invoke<number[]>('read_file_bytes', { path: video.path })
+        const uint8Array = new Uint8Array(response)
+        const mimeType = video.filename.endsWith('.mp4') ? 'video/mp4' : 'video/webm'
+        const blob = new Blob([uint8Array], { type: mimeType })
+        const fileSizeMB = blob.size / 1024 / 1024
+        addLog(`File read: ${fileSizeMB.toFixed(2)} MB, type: ${mimeType}`)
 
-      // Create form data for R2 upload
-      const formData = new FormData()
-      formData.append('video', blob, video.filename)
-      formData.append('metadata', metadata)
-      formData.append('id', videoId)
+        // Check file size (Cloudflare Pages has 100MB limit)
+        if (fileSizeMB > 100) {
+          throw new Error(`File too large: ${fileSizeMB.toFixed(1)}MB exceeds 100MB limit. Try reducing quality settings.`)
+        }
 
-      // Upload to R2 via Pages function
-      const apiUrl = 'https://screencast2.com/api/upload'
-      addLog(`Uploading to: ${apiUrl}`)
+        // Prepare metadata (strip keyframes from topics to keep payload small)
+        const safeTopics = video.topics?.map((t: TopicCluster) => {
+          const { keyframes: _, ...restTopic } = t
+          return restTopic
+        })
 
-      const uploadResponse = await tauriFetch(apiUrl, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${uploadSecret}`
-        },
-        body: formData
-      })
+        const metadata = JSON.stringify({
+          filename: video.customName || video.filename,
+          transcript: video.transcript,
+          transcriptSegments: video.transcriptSegments,
+          summary: video.summary,
+          topics: safeTopics,
+          date: video.date
+        })
 
-      addLog(`Response status: ${uploadResponse.status}`)
-      const responseText = await uploadResponse.text()
-      addLog(`Response body: ${responseText.slice(0, 200)}`)
+        // Create form data for R2 upload
+        const formData = new FormData()
+        formData.append('video', blob, video.filename)
+        formData.append('metadata', metadata)
+        formData.append('id', videoId)
 
-      if (!uploadResponse.ok) {
-        let errorMessage = `HTTP ${uploadResponse.status}`
-        try {
-          const errorData = JSON.parse(responseText)
-          errorMessage = errorData.error || errorMessage
-          addLog(`ERROR: ${errorMessage}`)
-        } catch {}
-        throw new Error(errorMessage)
+        // Upload to R2 via Pages function
+        const apiUrl = 'https://screencast2.com/api/upload'
+        addLog(`Uploading to: ${apiUrl} (attempt ${attempt})`)
+
+        const uploadResponse = await tauriFetch(apiUrl, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${uploadSecret}`
+          },
+          body: formData
+        })
+
+        addLog(`Response status: ${uploadResponse.status}`)
+        const responseText = await uploadResponse.text()
+        addLog(`Response body: ${responseText.slice(0, 500)}`)
+
+        if (!uploadResponse.ok) {
+          let errorMessage = `HTTP ${uploadResponse.status}`
+          try {
+            const errorData = JSON.parse(responseText)
+            errorMessage = errorData.error || errorMessage
+          } catch {
+            // If response isn't JSON, use the raw text
+            if (responseText) {
+              errorMessage = `${errorMessage}: ${responseText.slice(0, 200)}`
+            }
+          }
+          addLog(`ERROR (attempt ${attempt}): ${errorMessage}`)
+
+          // Don't retry on auth errors or client errors (4xx)
+          if (uploadResponse.status === 401 || uploadResponse.status === 403) {
+            throw new Error('Authentication failed. Check your Upload Secret in Settings.')
+          }
+          if (uploadResponse.status === 400) {
+            throw new Error(`Bad request: ${errorMessage}`)
+          }
+
+          // Retry on server errors (5xx) or network issues
+          lastError = new Error(errorMessage)
+          continue
+        }
+
+        const data = JSON.parse(responseText)
+        const cloudflareUrl = data.url
+        addLog(`SUCCESS! URL: ${cloudflareUrl}`)
+
+        // Update video with share URL
+        const updated = videos.map(v =>
+          v.id === video.id ? { ...v, cloudflareUrl } : v
+        )
+        setVideos(updated)
+        saveVideosToStorage(updated)
+
+        if (selectedVideo?.id === video.id) {
+          setSelectedVideo({ ...selectedVideo, cloudflareUrl })
+        }
+
+        setUploading(false)
+        return // Success, exit the function
+
+      } catch (error) {
+        lastError = error instanceof Error ? error : new Error('Unknown error')
+        addLog(`Attempt ${attempt} failed: ${lastError.message}`)
+
+        // Check if it's a non-retryable error
+        if (lastError.message.includes('Authentication failed') ||
+            lastError.message.includes('File too large') ||
+            lastError.message.includes('Bad request')) {
+          break // Don't retry these errors
+        }
+
+        console.error(`Upload attempt ${attempt} failed:`, error)
       }
-
-      const data = JSON.parse(responseText)
-      const cloudflareUrl = data.url
-      addLog(`SUCCESS! URL: ${cloudflareUrl}`)
-
-      // Update video with share URL
-      const updated = videos.map(v =>
-        v.id === video.id ? { ...v, cloudflareUrl } : v
-      )
-      setVideos(updated)
-      saveVideosToStorage(updated)
-
-      if (selectedVideo?.id === video.id) {
-        setSelectedVideo({ ...selectedVideo, cloudflareUrl })
-      }
-
-    } catch (error) {
-      const errMsg = error instanceof Error ? error.message : 'Unknown error'
-      addLog(`FAILED: ${errMsg}`)
-      console.error('Upload failed:', error)
-      alert(`Upload failed: ${errMsg}`)
-    } finally {
-      setUploading(false)
     }
+
+    // All retries exhausted
+    const errMsg = lastError?.message || 'Unknown error after all retries'
+    addLog(`FAILED after ${maxRetries} attempts: ${errMsg}`)
+    console.error('Upload failed after all retries:', lastError)
+    alert(`Upload failed: ${errMsg}`)
+    setUploading(false)
   }
 
   const deleteFromCloudflare = async (video: VideoInfo) => {
@@ -4095,6 +4168,125 @@ export default function App() {
     }
   }
 
+  // Delete video from BOTH Cloudflare and local
+  const deleteVideoEverywhere = async (video: VideoInfo) => {
+    const hasCloudflare = !!video.cloudflareUrl
+    const hasLocal = !!video.path
+
+    if (!hasCloudflare && !hasLocal) {
+      // Just remove from list
+      deleteVideo(video, false)
+      return
+    }
+
+    setUploading(true)
+    addLog(`Deleting video everywhere: ${video.filename}`)
+
+    try {
+      // Delete from Cloudflare if uploaded
+      if (hasCloudflare && uploadSecret) {
+        const apiUrl = 'https://screencast2.com/api/delete'
+        const deleteResponse = await tauriFetch(apiUrl, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${uploadSecret}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ id: video.id })
+        })
+        if (deleteResponse.ok) {
+          addLog('Deleted from Cloudflare')
+        } else {
+          addLog(`Cloudflare delete warning: ${await deleteResponse.text()}`)
+        }
+      }
+
+      // Delete local file
+      if (hasLocal) {
+        await invoke('delete_file', { path: video.path })
+        addLog('Deleted local file')
+      }
+
+      // Remove from list
+      const updated = videos.filter(v => v.id !== video.id)
+      setVideos(updated)
+      localStorage.setItem('sc2-videos', JSON.stringify(updated))
+      if (selectedVideo?.id === video.id) {
+        setSelectedVideo(null)
+      }
+      addLog('Video deleted from everywhere')
+
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : 'Unknown error'
+      addLog(`Delete everywhere failed: ${errMsg}`)
+      alert(`Failed to fully delete: ${errMsg}`)
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  // Delete screenshot from BOTH Cloudflare and local
+  const deleteScreenshotEverywhere = async (screenshot: ScreenshotInfo) => {
+    const hasCloudflare = !!screenshot.cloudflareUrl
+    const hasLocal = !!screenshot.path
+
+    if (!hasCloudflare && !hasLocal) {
+      // Just remove from list
+      const updated = screenshots.filter(s => s.id !== screenshot.id)
+      setScreenshots(updated)
+      localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+      if (selectedScreenshot?.id === screenshot.id) {
+        setSelectedScreenshot(null)
+      }
+      return
+    }
+
+    setUploading(true)
+    addLog(`Deleting screenshot everywhere: ${screenshot.filename}`)
+
+    try {
+      // Delete from Cloudflare if uploaded
+      if (hasCloudflare && uploadSecret) {
+        const apiUrl = 'https://screencast2.com/api/delete-screenshots'
+        const deleteResponse = await tauriFetch(apiUrl, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${uploadSecret}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ ids: [screenshot.id] })
+        })
+        if (deleteResponse.ok) {
+          addLog('Deleted from Cloudflare')
+        } else {
+          addLog(`Cloudflare delete warning: ${await deleteResponse.text()}`)
+        }
+      }
+
+      // Delete local file
+      if (hasLocal) {
+        await invoke('delete_file', { path: screenshot.path })
+        addLog('Deleted local file')
+      }
+
+      // Remove from list
+      const updated = screenshots.filter(s => s.id !== screenshot.id)
+      setScreenshots(updated)
+      localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+      if (selectedScreenshot?.id === screenshot.id) {
+        setSelectedScreenshot(null)
+      }
+      addLog('Screenshot deleted from everywhere')
+
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : 'Unknown error'
+      addLog(`Delete everywhere failed: ${errMsg}`)
+      alert(`Failed to fully delete: ${errMsg}`)
+    } finally {
+      setUploading(false)
+    }
+  }
+
   const pickSaveLocation = async () => {
     try {
       const selected = await open({
@@ -4155,10 +4347,15 @@ export default function App() {
           setImportProgress(`Compressing ${i + 1}/${files.length}: ${originalFilename}`)
           addLog(`Compressing to ${extension.toUpperCase()}...`)
 
+          // Use stored encoder preference or auto-detect
+          const currentEncoder = localStorage.getItem('sc2-encoder') || 'auto'
+          addLog(`Using encoder: ${currentEncoder}`)
+
           await invoke('compress_video', {
             inputPath,
             outputPath,
-            codec: currentCodec
+            codec: currentCodec,
+            encoder: currentEncoder
           })
 
           // Get duration using FFprobe
@@ -4392,95 +4589,124 @@ export default function App() {
       const storedUploadSecret = localStorage.getItem('sc2-upload-secret')
       if (storedUploadSecret) {
         addLog('Auto-uploading to Cloudflare...')
-        try {
-          // Get the updated video info
-          const updatedVideoInfo = updatedVideos.find((v: VideoInfo) => v.id === videoInfo.id)
-          if (updatedVideoInfo) {
-            // Re-read file for upload
-            const fileResponse = await invoke<number[]>('read_file_bytes', { path: updatedVideoInfo.path })
-            const fileUint8Array = new Uint8Array(fileResponse)
-            const fileMimeType = updatedVideoInfo.filename.endsWith('.mp4') ? 'video/mp4' : 'video/webm'
-            const fileBlob = new Blob([fileUint8Array], { type: fileMimeType })
+        const maxRetries = 3
+        let uploadSuccess = false
 
-            // Prepare metadata (strip keyframes from topics)
-            const safeTopics = updatedVideoInfo.topics?.map((t: TopicCluster) => {
-              const { keyframes: _, ...restTopic } = t
-              return restTopic
-            })
-
-            const metadata = JSON.stringify({
-              filename: updatedVideoInfo.customName || updatedVideoInfo.filename,
-              transcript: updatedVideoInfo.transcript,
-              transcriptSegments: updatedVideoInfo.transcriptSegments,
-              summary: updatedVideoInfo.summary,
-              topics: safeTopics,
-              date: updatedVideoInfo.date
-            })
-
-            // Create form data for R2 upload
-            const uploadFormData = new FormData()
-            uploadFormData.append('video', fileBlob, updatedVideoInfo.filename)
-            uploadFormData.append('metadata', metadata)
-            uploadFormData.append('id', updatedVideoInfo.id)
-
-            const apiUrl = 'https://screencast2.com/api/upload'
-            const uploadResponse = await tauriFetch(apiUrl, {
-              method: 'POST',
-              headers: {
-                'Authorization': `Bearer ${storedUploadSecret}`
-              },
-              body: uploadFormData
-            })
-
-            if (uploadResponse.ok) {
-              const uploadData = await uploadResponse.json()
-              const cloudflareUrl = uploadData.url
-              addLog(`Uploaded to Cloudflare: ${cloudflareUrl}`)
-
-              // Update video with Cloudflare URL
-              storedVideos = JSON.parse(localStorage.getItem('sc2-videos') || '[]')
-              updatedVideos = storedVideos.map((v: VideoInfo) =>
-                v.id === videoInfo.id ? { ...v, cloudflareUrl } : v
-              )
-              localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
-              setVideos(updatedVideos)
-
-              // Copy link AND transcript to clipboard
-              const clipboardContent = `${cloudflareUrl}\n\n${transcript}`
-              await navigator.clipboard.writeText(clipboardContent)
-              addLog('Share link and transcript copied to clipboard!')
-
-              // Play confirmation sound (ascending chime)
-              try {
-                const ctx = new AudioContext()
-                const gainNode = ctx.createGain()
-                gainNode.connect(ctx.destination)
-                gainNode.gain.value = 0.2
-
-                // Three ascending tones (C5, E5, G5)
-                const frequencies = [523.25, 659.25, 783.99]
-                frequencies.forEach((freq, i) => {
-                  const osc = ctx.createOscillator()
-                  osc.type = 'sine'
-                  osc.frequency.value = freq
-                  osc.connect(gainNode)
-                  const startTime = ctx.currentTime + (i * 0.1)
-                  osc.start(startTime)
-                  osc.stop(startTime + 0.15)
-                  if (i === frequencies.length - 1) {
-                    osc.onended = () => ctx.close()
-                  }
-                })
-              } catch (e) {
-                console.error('Failed to play confirmation sound:', e)
-              }
-            } else {
-              const errorText = await uploadResponse.text()
-              addLog(`Cloudflare upload failed: ${uploadResponse.status} - ${errorText}`)
+        for (let attempt = 1; attempt <= maxRetries && !uploadSuccess; attempt++) {
+          try {
+            if (attempt > 1) {
+              addLog(`Auto-upload retry ${attempt}/${maxRetries}...`)
+              await new Promise(resolve => setTimeout(resolve, 1000 * attempt))
             }
+
+            // Get the updated video info
+            const updatedVideoInfo = updatedVideos.find((v: VideoInfo) => v.id === videoInfo.id)
+            if (updatedVideoInfo) {
+              // Re-read file for upload
+              const fileResponse = await invoke<number[]>('read_file_bytes', { path: updatedVideoInfo.path })
+              const fileUint8Array = new Uint8Array(fileResponse)
+              const fileMimeType = updatedVideoInfo.filename.endsWith('.mp4') ? 'video/mp4' : 'video/webm'
+              const fileBlob = new Blob([fileUint8Array], { type: fileMimeType })
+              const fileSizeMB = fileBlob.size / 1024 / 1024
+
+              // Check file size limit
+              if (fileSizeMB > 100) {
+                addLog(`File too large for upload: ${fileSizeMB.toFixed(1)}MB exceeds 100MB limit`)
+                break // Don't retry size issues
+              }
+
+              // Prepare metadata (strip keyframes from topics)
+              const safeTopics = updatedVideoInfo.topics?.map((t: TopicCluster) => {
+                const { keyframes: _, ...restTopic } = t
+                return restTopic
+              })
+
+              const metadata = JSON.stringify({
+                filename: updatedVideoInfo.customName || updatedVideoInfo.filename,
+                transcript: updatedVideoInfo.transcript,
+                transcriptSegments: updatedVideoInfo.transcriptSegments,
+                summary: updatedVideoInfo.summary,
+                topics: safeTopics,
+                date: updatedVideoInfo.date
+              })
+
+              // Create form data for R2 upload
+              const uploadFormData = new FormData()
+              uploadFormData.append('video', fileBlob, updatedVideoInfo.filename)
+              uploadFormData.append('metadata', metadata)
+              uploadFormData.append('id', updatedVideoInfo.id)
+
+              const apiUrl = 'https://screencast2.com/api/upload'
+              addLog(`Uploading ${fileSizeMB.toFixed(1)}MB to Cloudflare (attempt ${attempt})...`)
+              const uploadResponse = await tauriFetch(apiUrl, {
+                method: 'POST',
+                headers: {
+                  'Authorization': `Bearer ${storedUploadSecret}`
+                },
+                body: uploadFormData
+              })
+
+              if (uploadResponse.ok) {
+                const uploadData = await uploadResponse.json()
+                const cloudflareUrl = uploadData.url
+                addLog(`Uploaded to Cloudflare: ${cloudflareUrl}`)
+                uploadSuccess = true
+
+                // Update video with Cloudflare URL
+                storedVideos = JSON.parse(localStorage.getItem('sc2-videos') || '[]')
+                updatedVideos = storedVideos.map((v: VideoInfo) =>
+                  v.id === videoInfo.id ? { ...v, cloudflareUrl } : v
+                )
+                localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
+                setVideos(updatedVideos)
+
+                // Copy link AND transcript to clipboard
+                const clipboardContent = `${cloudflareUrl}\n\n${transcript}`
+                await navigator.clipboard.writeText(clipboardContent)
+                addLog('Share link and transcript copied to clipboard!')
+
+                // Play confirmation sound (ascending chime)
+                try {
+                  const ctx = new AudioContext()
+                  const gainNode = ctx.createGain()
+                  gainNode.connect(ctx.destination)
+                  gainNode.gain.value = 0.2
+
+                  // Three ascending tones (C5, E5, G5)
+                  const frequencies = [523.25, 659.25, 783.99]
+                  frequencies.forEach((freq, i) => {
+                    const osc = ctx.createOscillator()
+                    osc.type = 'sine'
+                    osc.frequency.value = freq
+                    osc.connect(gainNode)
+                    const startTime = ctx.currentTime + (i * 0.1)
+                    osc.start(startTime)
+                    osc.stop(startTime + 0.15)
+                    if (i === frequencies.length - 1) {
+                      osc.onended = () => ctx.close()
+                    }
+                  })
+                } catch (e) {
+                  console.error('Failed to play confirmation sound:', e)
+                }
+              } else {
+                const errorText = await uploadResponse.text()
+                addLog(`Cloudflare upload failed (attempt ${attempt}): ${uploadResponse.status} - ${errorText}`)
+
+                // Don't retry auth errors
+                if (uploadResponse.status === 401 || uploadResponse.status === 403) {
+                  addLog('Authentication failed. Check Upload Secret in Settings.')
+                  break
+                }
+              }
+            }
+          } catch (uploadError) {
+            addLog(`Cloudflare upload error (attempt ${attempt}): ${uploadError}`)
           }
-        } catch (uploadError) {
-          addLog(`Cloudflare upload error: ${uploadError}`)
+        }
+
+        if (!uploadSuccess) {
+          addLog('Auto-upload failed after all retries. You can retry manually from the video detail page.')
         }
       }
 
@@ -6213,10 +6439,18 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   </button>
                 )}
                 <button
-                  style={{...styles.sidebarActionButton, color: '#888', marginBottom: 0}}
+                  style={{...styles.sidebarActionButton, color: '#888'}}
                   onClick={() => deleteVideo(selectedVideo, true)}
                 >
                   Delete Local File
+                </button>
+                <button
+                  style={{...styles.sidebarActionButton, color: '#e53e3e', marginBottom: 0, ...(uploading ? styles.actionButtonDisabled : {})}}
+                  onClick={() => deleteVideoEverywhere(selectedVideo)}
+                  disabled={uploading}
+                  title="Delete from both Cloudflare and local storage"
+                >
+                  Delete Everywhere
                 </button>
               </div>
             </div>
@@ -6273,7 +6507,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           }}>
             {selectedScreenshot.path ? (
               <img
-                src={convertFileSrc(selectedScreenshot.path)}
+                src={`${convertFileSrc(selectedScreenshot.path)}${selectedScreenshot.lastModified ? `?v=${selectedScreenshot.lastModified}` : ''}`}
                 alt={selectedScreenshot.title || selectedScreenshot.filename}
                 style={{
                   maxWidth: '100%',
@@ -6472,7 +6706,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             )}
 
             <button
-              style={{...styles.sidebarActionButton, color: '#888', marginBottom: 0}}
+              style={{...styles.sidebarActionButton, color: '#888'}}
               onClick={() => {
                 const updated = screenshots.filter(s => s.id !== selectedScreenshot.id)
                 setScreenshots(updated)
@@ -6483,6 +6717,14 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               title="Delete Screenshot (Del)"
             >
               Delete from List <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Del)</span>
+            </button>
+            <button
+              style={{...styles.sidebarActionButton, color: '#e53e3e', marginBottom: 0, ...(uploading ? styles.actionButtonDisabled : {})}}
+              onClick={() => deleteScreenshotEverywhere(selectedScreenshot)}
+              disabled={uploading}
+              title="Delete from both Cloudflare and local storage"
+            >
+              Delete Everywhere
             </button>
           </div>
         </div>
@@ -6645,7 +6887,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   }}>
                     {screenshot.path ? (
                       <img
-                        src={convertFileSrc(screenshot.path)}
+                        src={`${convertFileSrc(screenshot.path)}${screenshot.lastModified ? `?v=${screenshot.lastModified}` : ''}`}
                         alt={screenshot.filename}
                         style={{
                           width: '100%',
@@ -6876,6 +7118,12 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               <span style={styles.sidebarIcon}></span> General
             </button>
             <button
+              style={{...styles.sidebarItem, ...(settingsTab === 'encoding' ? styles.sidebarItemActive : {})}}
+              onClick={() => setSettingsTab('encoding')}
+            >
+              <span style={styles.sidebarIcon}></span> Encoding
+            </button>
+            <button
               style={{...styles.sidebarItem, ...(settingsTab === 'shortcuts' ? styles.sidebarItemActive : {})}}
               onClick={() => setSettingsTab('shortcuts')}
             >
@@ -6906,7 +7154,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               ← Back
             </button>
             <h1 style={styles.pageTitle}>
-              {settingsTab === 'general' ? 'General' : settingsTab === 'shortcuts' ? 'Keyboard Shortcuts' : settingsTab === 'whatsnew' ? "What's New" : 'Debug Log'}
+              {settingsTab === 'general' ? 'General' : settingsTab === 'encoding' ? 'Encoding' : settingsTab === 'shortcuts' ? 'Keyboard Shortcuts' : settingsTab === 'whatsnew' ? "What's New" : 'Debug Log'}
             </h1>
           </div>
 
@@ -6933,94 +7181,16 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
 
               <div style={styles.settingGroup}>
                 <h3 style={styles.groupTitle}>Recording</h3>
+                <p style={{ color: '#888', fontSize: 13, marginBottom: 16 }}>
+                  For codec, bitrate, and encoder settings, see the <button
+                    style={{ background: 'none', border: 'none', color: '#0070f3', cursor: 'pointer', padding: 0, fontSize: 13, textDecoration: 'underline' }}
+                    onClick={() => setSettingsTab('encoding')}
+                  >Encoding</button> tab.
+                </p>
                 <div style={styles.settingCard}>
                   <div style={styles.settingInfo}>
-                    <div style={styles.settingTitle}>Video Codec</div>
-                    <div style={styles.settingDesc}>AV1 = smaller files, VP9 = wider compatibility, MP4 = universal</div>
-                  </div>
-                  <select
-                    style={styles.settingSelect}
-                    value={codec}
-                    onChange={(e) => {
-                      const val = e.target.value as Codec
-                      setCodec(val)
-                      saveSettings({ codec: val })
-                    }}
-                  >
-                    <option value="av1">AV1 (Recommended)</option>
-                    <option value="vp9">VP9</option>
-                    <option value="mp4">MP4 (H.264)</option>
-                  </select>
-                </div>
-                <div style={styles.settingCard}>
-                  <div style={styles.settingInfo}>
-                    <div style={styles.settingTitle}>Bitrate</div>
-                    <div style={styles.settingDesc}>Video quality vs file size</div>
-                  </div>
-                  <select
-                    style={styles.settingSelect}
-                    value={bitrate}
-                    onChange={(e) => {
-                      const val = e.target.value as Bitrate
-                      setBitrate(val)
-                      saveSettings({ bitrate: val })
-                    }}
-                  >
-                    <option value="500000">0.5 Mbps (Smallest)</option>
-                    <option value="1000000">1 Mbps (Recommended)</option>
-                    <option value="2000000">2 Mbps</option>
-                    <option value="4000000">4 Mbps</option>
-                    <option value="8000000">8 Mbps (Highest)</option>
-                  </select>
-                </div>
-                <div style={styles.settingCard}>
-                  <div style={styles.settingInfo}>
-                    <div style={styles.settingTitle}>Audio Quality</div>
-                    <div style={styles.settingDesc}>Audio processing filters for microphone (FFmpeg only)</div>
-                  </div>
-                  <select
-                    style={styles.settingSelect}
-                    value={audioQuality}
-                    onChange={(e) => {
-                      const val = e.target.value as 'basic' | 'enhanced' | 'studio'
-                      setAudioQuality(val)
-                      localStorage.setItem('sc2-audioquality', val)
-                    }}
-                  >
-                    <option value="basic">Basic (Light filtering)</option>
-                    <option value="enhanced">Enhanced (Recommended - Podcast quality)</option>
-                    <option value="studio">Studio (Maximum processing)</option>
-                  </select>
-                </div>
-                <div style={styles.settingCard}>
-                  <div style={styles.settingInfo}>
-                    <div style={styles.settingTitle}>Video Encoder</div>
-                    <div style={styles.settingDesc}>
-                      Hardware encoders use GPU for low CPU during recording.
-                      {availableEncoders.includes('qsv') && ' Intel QSV detected.'}
-                      {availableEncoders.includes('nvenc') && ' NVIDIA NVENC detected.'}
-                      {!availableEncoders.includes('qsv') && !availableEncoders.includes('nvenc') && ' No GPU encoder detected.'}
-                    </div>
-                  </div>
-                  <select
-                    style={styles.settingSelect}
-                    value={encoder}
-                    onChange={(e) => {
-                      const val = e.target.value as Encoder
-                      setEncoder(val)
-                      localStorage.setItem('sc2-encoder', val)
-                    }}
-                  >
-                    <option value="auto">Auto (Recommended)</option>
-                    {availableEncoders.includes('qsv') && <option value="qsv">Intel QSV (GPU)</option>}
-                    {availableEncoders.includes('nvenc') && <option value="nvenc">NVIDIA NVENC (GPU)</option>}
-                    <option value="cpu">CPU Only (ultrafast)</option>
-                  </select>
-                </div>
-                <div style={styles.settingCard}>
-                  <div style={styles.settingInfo}>
-                    <div style={styles.settingTitle}>Hotkey</div>
-                    <div style={styles.settingDesc}>Toggle recording</div>
+                    <div style={styles.settingTitle}>Recording Hotkey</div>
+                    <div style={styles.settingDesc}>Toggle browser-based recording</div>
                   </div>
                   <div style={styles.settingValue}>Ctrl+Shift+R</div>
                 </div>
@@ -7142,6 +7312,141 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 </div>
               </div>
 
+            </div>
+          )}
+
+          {settingsTab === 'encoding' && (
+            <div style={styles.settingsContainer}>
+              <div style={styles.settingGroup}>
+                <h3 style={styles.groupTitle}>Hardware Acceleration</h3>
+                <p style={{ color: '#888', fontSize: 13, marginBottom: 16 }}>
+                  Hardware encoders use your GPU for fast encoding with minimal CPU usage.
+                  This affects both recording and video imports.
+                </p>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>Detected Encoders</div>
+                    <div style={styles.settingDesc}>
+                      {availableEncoders.includes('qsv') && '✓ Intel Quick Sync (QSV) available'}
+                      {availableEncoders.includes('qsv') && availableEncoders.includes('nvenc') && ' • '}
+                      {availableEncoders.includes('nvenc') && '✓ NVIDIA NVENC available'}
+                      {!availableEncoders.includes('qsv') && !availableEncoders.includes('nvenc') && '⚠ No GPU encoders detected - using CPU'}
+                    </div>
+                  </div>
+                  <div style={{ ...styles.settingValue, color: availableEncoders.length > 1 ? '#4ade80' : '#f59e0b' }}>
+                    {availableEncoders.length - 1} GPU{availableEncoders.length - 1 !== 1 ? 's' : ''}
+                  </div>
+                </div>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>Video Encoder</div>
+                    <div style={styles.settingDesc}>
+                      Select which encoder to use. Auto will pick the best available.
+                    </div>
+                  </div>
+                  <select
+                    style={styles.settingSelect}
+                    value={encoder}
+                    onChange={(e) => {
+                      const val = e.target.value as Encoder
+                      setEncoder(val)
+                      localStorage.setItem('sc2-encoder', val)
+                    }}
+                  >
+                    <option value="auto">Auto (Recommended)</option>
+                    {availableEncoders.includes('qsv') && <option value="qsv">Intel QSV (GPU)</option>}
+                    {availableEncoders.includes('nvenc') && <option value="nvenc">NVIDIA NVENC (GPU)</option>}
+                    <option value="cpu">CPU Only (ultrafast)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style={styles.settingGroup}>
+                <h3 style={styles.groupTitle}>Video Format</h3>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>Video Codec</div>
+                    <div style={styles.settingDesc}>
+                      AV1 = smallest files (newest), VP9 = good compression, MP4 = universal compatibility
+                    </div>
+                  </div>
+                  <select
+                    style={styles.settingSelect}
+                    value={codec}
+                    onChange={(e) => {
+                      const val = e.target.value as Codec
+                      setCodec(val)
+                      saveSettings({ codec: val })
+                    }}
+                  >
+                    <option value="av1">AV1 (Recommended)</option>
+                    <option value="vp9">VP9</option>
+                    <option value="mp4">MP4 (H.264)</option>
+                  </select>
+                </div>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>Bitrate</div>
+                    <div style={styles.settingDesc}>Higher = better quality but larger files</div>
+                  </div>
+                  <select
+                    style={styles.settingSelect}
+                    value={bitrate}
+                    onChange={(e) => {
+                      const val = e.target.value as Bitrate
+                      setBitrate(val)
+                      saveSettings({ bitrate: val })
+                    }}
+                  >
+                    <option value="500000">0.5 Mbps (Smallest)</option>
+                    <option value="1000000">1 Mbps (Recommended)</option>
+                    <option value="2000000">2 Mbps</option>
+                    <option value="4000000">4 Mbps</option>
+                    <option value="8000000">8 Mbps (Highest)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style={styles.settingGroup}>
+                <h3 style={styles.groupTitle}>Audio</h3>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>Audio Quality</div>
+                    <div style={styles.settingDesc}>Processing filters for microphone audio (FFmpeg recordings)</div>
+                  </div>
+                  <select
+                    style={styles.settingSelect}
+                    value={audioQuality}
+                    onChange={(e) => {
+                      const val = e.target.value as 'basic' | 'enhanced' | 'studio'
+                      setAudioQuality(val)
+                      localStorage.setItem('sc2-audioquality', val)
+                    }}
+                  >
+                    <option value="basic">Basic (Light filtering)</option>
+                    <option value="enhanced">Enhanced (Recommended - Podcast quality)</option>
+                    <option value="studio">Studio (Maximum processing)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style={styles.settingGroup}>
+                <h3 style={styles.groupTitle}>About Hardware Encoding</h3>
+                <div style={{ color: '#888', fontSize: 13, lineHeight: 1.6 }}>
+                  <p style={{ marginBottom: 12 }}>
+                    <strong style={{ color: '#fff' }}>Intel Quick Sync (QSV)</strong> - Built into Intel CPUs with integrated graphics.
+                    Fast encoding with good quality. Available on most Intel laptops and desktops.
+                  </p>
+                  <p style={{ marginBottom: 12 }}>
+                    <strong style={{ color: '#fff' }}>NVIDIA NVENC</strong> - Dedicated encoding hardware on NVIDIA GPUs.
+                    Very fast encoding with excellent quality. Available on GTX 600 series and newer.
+                  </p>
+                  <p>
+                    <strong style={{ color: '#fff' }}>CPU (ultrafast)</strong> - Software encoding using your processor.
+                    Uses more CPU but works on any computer. Best for computers without GPU encoders.
+                  </p>
+                </div>
+              </div>
             </div>
           )}
 
@@ -8017,7 +8322,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       }}>
                         {screenshot.path ? (
                           <img
-                            src={convertFileSrc(screenshot.path)}
+                            src={`${convertFileSrc(screenshot.path)}${screenshot.lastModified ? `?v=${screenshot.lastModified}` : ''}`}
                             alt={screenshot.filename}
                             style={{
                               width: '100%',
@@ -8272,7 +8577,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         }}>
                           {screenshot.path ? (
                             <img
-                              src={convertFileSrc(screenshot.path)}
+                              src={`${convertFileSrc(screenshot.path)}${screenshot.lastModified ? `?v=${screenshot.lastModified}` : ''}`}
                               alt={screenshot.filename}
                               style={{
                                 width: '100%',
@@ -8511,10 +8816,8 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             ? convertFileSrc(editingScreenshot.path)
             : editingScreenshot.cloudflareUrl || ''}
           onSave={(dataUrl) => {
-            // Temporarily set the dataUrl so saveEditedScreenshot can access it
-            const mockRef = { getInstance: () => ({ toDataURL: () => dataUrl }) }
-            ;(imageEditorRef as any).current = mockRef
-            saveEditedScreenshot()
+            // Pass dataUrl directly to avoid ref issues
+            saveEditedScreenshot(dataUrl)
           }}
           onCancel={() => setEditingScreenshot(null)}
         />

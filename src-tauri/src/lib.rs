@@ -738,35 +738,77 @@ fn get_video_duration(path: String) -> Result<f64, String> {
     duration_str.parse::<f64>().map_err(|e| format!("Failed to parse duration: {}", e))
 }
 
-// Compress video using FFmpeg (aggressive compression for small files)
+// Compress video using FFmpeg (fast compression with hardware acceleration)
+// encoder: "auto", "qsv", "nvenc", or "cpu"
 #[tauri::command]
-fn compress_video(input_path: String, output_path: String, codec: String) -> Result<bool, String> {
-    // Build FFmpeg args for aggressive compression (matching recording settings)
+fn compress_video(input_path: String, output_path: String, codec: String, encoder: String) -> Result<bool, String> {
+    // Build FFmpeg args
     let mut args = vec![
         "-y".to_string(),                    // Overwrite output
         "-i".to_string(), input_path.clone(),
     ];
 
-    if codec == "mp4" {
-        args.extend([
-            "-c:v".to_string(), "libx264".to_string(),
-            "-preset".to_string(), "slow".to_string(),
-            "-crf".to_string(), "35".to_string(),         // Very aggressive
-            "-pix_fmt".to_string(), "yuv420p".to_string(),
-            "-c:a".to_string(), "aac".to_string(),
-            "-b:a".to_string(), "32k".to_string(),        // Phone quality
-        ]);
+    // Auto-detect best encoder if "auto" is specified
+    let selected_encoder = if encoder == "auto" {
+        let available = detect_encoders();
+        if available.contains(&"qsv".to_string()) {
+            "qsv"
+        } else if available.contains(&"nvenc".to_string()) {
+            "nvenc"
+        } else {
+            "cpu"
+        }
     } else {
-        // WebM/VP9
+        encoder.as_str()
+    };
+
+    if codec == "mp4" {
+        match selected_encoder {
+            "qsv" => {
+                // Intel Quick Sync - very low CPU, fast encoding
+                args.extend([
+                    "-c:v".to_string(), "h264_qsv".to_string(),
+                    "-preset".to_string(), "veryfast".to_string(),
+                    "-global_quality".to_string(), "32".to_string(),  // Good compression
+                    "-pix_fmt".to_string(), "nv12".to_string(),
+                    "-c:a".to_string(), "aac".to_string(),
+                    "-b:a".to_string(), "32k".to_string(),
+                ]);
+            }
+            "nvenc" => {
+                // NVIDIA NVENC - very low CPU, fast encoding
+                args.extend([
+                    "-c:v".to_string(), "h264_nvenc".to_string(),
+                    "-preset".to_string(), "p1".to_string(),  // Fastest preset
+                    "-cq".to_string(), "32".to_string(),      // Good compression
+                    "-pix_fmt".to_string(), "yuv420p".to_string(),
+                    "-c:a".to_string(), "aac".to_string(),
+                    "-b:a".to_string(), "32k".to_string(),
+                ]);
+            }
+            _ => {
+                // CPU - use ultrafast for speed
+                args.extend([
+                    "-c:v".to_string(), "libx264".to_string(),
+                    "-preset".to_string(), "ultrafast".to_string(),  // Fast encoding
+                    "-crf".to_string(), "32".to_string(),            // Good compression
+                    "-pix_fmt".to_string(), "yuv420p".to_string(),
+                    "-c:a".to_string(), "aac".to_string(),
+                    "-b:a".to_string(), "32k".to_string(),
+                ]);
+            }
+        }
+    } else {
+        // WebM/VP9 - use fastest CPU settings (no HW acceleration for VP9 on Windows)
         args.extend([
             "-c:v".to_string(), "libvpx-vp9".to_string(),
-            "-crf".to_string(), "48".to_string(),         // Very aggressive
+            "-crf".to_string(), "42".to_string(),              // Good compression
             "-b:v".to_string(), "0".to_string(),
-            "-deadline".to_string(), "good".to_string(),
-            "-cpu-used".to_string(), "2".to_string(),
+            "-deadline".to_string(), "realtime".to_string(),   // Fastest encoding
+            "-cpu-used".to_string(), "8".to_string(),          // Maximum speed
             "-row-mt".to_string(), "1".to_string(),
             "-c:a".to_string(), "libopus".to_string(),
-            "-b:a".to_string(), "16k".to_string(),        // Phone quality
+            "-b:a".to_string(), "16k".to_string(),
         ]);
     }
 
@@ -2042,6 +2084,11 @@ pub fn run() {
             app.global_shortcut().on_shortcut(active_window_shortcut, move |_app, _shortcut, event| {
                 // Only fire on key press, not release
                 if event.state == ShortcutState::Pressed {
+                    // Bring window to foreground and maximize it (same as Ctrl+Alt+D)
+                    if let Some(w) = handle_for_active_window.get_webview_window("main") {
+                        force_window_foreground(&w);
+                        let _ = w.maximize();
+                    }
                     let _ = handle_for_active_window.emit("active-window-screenshot", ());
                 }
             })?;

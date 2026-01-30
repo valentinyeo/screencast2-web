@@ -2,6 +2,32 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.155] - 2026-01-30
+
+### Added
+- **Encoding settings tab** (SC2-69)
+  - New dedicated "Encoding" tab in Settings
+  - Hardware acceleration display showing detected GPUs (Intel QSV, NVIDIA NVENC)
+  - Encoder selection dropdown with explanation of each type
+  - Video format and audio settings consolidated in one place
+
+- **Delete Everywhere button** (SC2-72)
+  - Single button to delete from both Cloudflare AND local storage
+  - Available for both videos and screenshots in detail view
+  - Red color indicates destructive action
+
+### Fixed
+- **Screenshot editor Save button** (SC2-71, SC2-66)
+  - Save button now properly closes editor and uploads to Cloudflare
+  - Fixed forwardRef callback handling for data URL extraction
+  - Thumbnails now update immediately after editing (cache-busting)
+
+- **Video import encoding** (SC2-68)
+  - Imported videos now use hardware encoding when available
+  - Fixed VP9 settings that caused encoding to hang (was using slow presets)
+  - Added retry logic for Cloudflare uploads (3 attempts with exponential backoff)
+  - Added 100MB file size check with clear error message
+
 ## [0.1.154] - 2026-01-30
 
 ### Added
