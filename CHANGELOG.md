@@ -2,6 +2,25 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.146] - 2026-01-30
+
+### Added
+- **Ctrl+C to copy files** (SC2-37)
+  - Press Ctrl+C on video or screenshot detail view to copy file to clipboard
+  - Copy File buttons now show (Ctrl+C) hint
+- **Copy screenshot description** (SC2-36)
+  - Copy button next to screenshot title to easily copy AI-generated description
+
+### Improved
+- **Stats bar compacted** (SC2-35)
+  - Removed duplicate stats bar, made remaining one smaller
+  - Reduced font sizes and padding for less visual noise
+
+### Removed
+- **Delete confirmation popups** (SC2-38)
+  - Delete Local File button no longer asks for confirmation
+  - Faster workflow with less interruption
+
 ## [0.1.145] - 2026-01-30
 
 ### Added

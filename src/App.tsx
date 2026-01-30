@@ -224,6 +224,16 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.146',
+    date: '2026-01-30',
+    changes: [
+      { type: 'added', text: 'Ctrl+C keyboard shortcut to copy files to clipboard (SC2-37)' },
+      { type: 'added', text: 'Copy button for screenshot description/title (SC2-36)' },
+      { type: 'improved', text: 'Stats bar made more compact (SC2-35)' },
+      { type: 'removed', text: 'Confirmation popups for delete actions (SC2-38)' },
+    ]
+  },
+  {
     version: '0.1.145',
     date: '2026-01-30',
     changes: [
@@ -3278,10 +3288,6 @@ export default function App() {
       return
     }
 
-    if (!confirm(`Delete "${video.customName || video.filename}" from Cloudflare?\n\nThis will remove the video from screencast2.com but keep the local copy.`)) {
-      return
-    }
-
     setUploading(true)
     addLog(`Deleting from Cloudflare: ${video.filename}`)
 
@@ -4247,6 +4253,24 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           setEditingFilename(false)
         }
       }
+
+      // Ctrl+C: Copy file to clipboard (when not in input field)
+      if (e.key === 'c' && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        const target = e.target as HTMLElement
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+          if (selectedScreenshot?.path) {
+            e.preventDefault()
+            invoke('copy_file_to_clipboard', { path: selectedScreenshot.path })
+              .then(() => addLog('Screenshot copied to clipboard'))
+              .catch((err) => addLog(`Failed to copy: ${err}`))
+          } else if (selectedVideo?.path) {
+            e.preventDefault()
+            invoke('copy_file_to_clipboard', { path: selectedVideo.path })
+              .then(() => addLog('Video copied to clipboard'))
+              .catch((err) => addLog(`Failed to copy: ${err}`))
+          }
+        }
+      }
     }
 
     window.addEventListener('keydown', handleKeyDown)
@@ -4858,8 +4882,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           alert(`Failed to copy file: ${e}`)
                         }
                       }}
+                      title="Copy Video File to Clipboard (Ctrl+C)"
                     >
-                      Copy File
+                      Copy File <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Ctrl+C)</span>
                     </button>
                   </>
                 ) : (
@@ -4942,11 +4967,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 )}
                 <button
                   style={{...styles.sidebarActionButton, ...styles.deleteButton}}
-                  onClick={() => {
-                    if (confirm('Delete local file? This will remove the video from your computer.')) {
-                      deleteVideo(selectedVideo, true)
-                    }
-                  }}
+                  onClick={() => deleteVideo(selectedVideo, true)}
                 >
                   Delete Local File
                 </button>
@@ -5057,16 +5078,43 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 autoFocus
               />
             ) : (
-              <h1
-                style={{...styles.videoDetailTitle, cursor: 'pointer'}}
-                onClick={() => {
-                  setTempScreenshotFilename(selectedScreenshot.title || selectedScreenshot.filename)
-                  setEditingScreenshotFilename(true)
-                }}
-                title="Click to rename"
-              >
-                {selectedScreenshot.title || selectedScreenshot.filename}
-              </h1>
+              <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
+                <h1
+                  style={{...styles.videoDetailTitle, cursor: 'pointer', flex: 1}}
+                  onClick={() => {
+                    setTempScreenshotFilename(selectedScreenshot.title || selectedScreenshot.filename)
+                    setEditingScreenshotFilename(true)
+                  }}
+                  title="Click to rename"
+                >
+                  {selectedScreenshot.title || selectedScreenshot.filename}
+                </h1>
+                {selectedScreenshot.title && (
+                  <button
+                    style={{
+                      background: '#1a1a1a',
+                      border: '1px solid #333',
+                      borderRadius: 4,
+                      color: '#888',
+                      padding: '4px 8px',
+                      fontSize: 11,
+                      cursor: 'pointer',
+                      flexShrink: 0
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      navigator.clipboard.writeText(selectedScreenshot.title || '').then(() => {
+                        const btn = e.currentTarget
+                        btn.textContent = 'Copied!'
+                        setTimeout(() => btn.textContent = 'Copy', 1500)
+                      })
+                    }}
+                    title="Copy description to clipboard"
+                  >
+                    Copy
+                  </button>
+                )}
+              </div>
             )}
           </div>
 
@@ -5138,9 +5186,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       alert(`Failed to copy file: ${e}`)
                     }
                   }}
-                  title="Copy File to Clipboard"
+                  title="Copy Screenshot File to Clipboard (Ctrl+C)"
                 >
-                  Copy File
+                  Copy File <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Ctrl+C)</span>
                 </button>
               </>
             )}
@@ -5172,13 +5220,11 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             <button
               style={{...styles.sidebarActionButton, background: '#221111', borderColor: '#441111', color: '#ff4444'}}
               onClick={() => {
-                if (confirm('Delete screenshot from list? (File will remain on disk)')) {
-                  const updated = screenshots.filter(s => s.id !== selectedScreenshot.id)
-                  setScreenshots(updated)
-                  localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
-                  setSelectedScreenshot(null)
-                  addLog('Screenshot removed from list')
-                }
+                const updated = screenshots.filter(s => s.id !== selectedScreenshot.id)
+                setScreenshots(updated)
+                localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                setSelectedScreenshot(null)
+                addLog('Screenshot removed from list')
               }}
               title="Delete Screenshot"
             >
@@ -5325,12 +5371,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     // Delete key - remove from list
                     else if (e.key === 'Delete') {
                       e.preventDefault()
-                      if (confirm('Delete screenshot from list? (File will remain on disk)')) {
-                        const updated = screenshots.filter(s => s.id !== screenshot.id)
-                        setScreenshots(updated)
-                        localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
-                        addLog('Screenshot removed from list')
-                      }
+                      const updated = screenshots.filter(s => s.id !== screenshot.id)
+                      setScreenshots(updated)
+                      localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                      addLog('Screenshot removed from list')
                     }
                   }}
                 >
@@ -5535,12 +5579,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         }}
                         onClick={(e) => {
                           e.stopPropagation()
-                          if (confirm('Delete screenshot from list? (File will remain on disk)')) {
-                            const updated = screenshots.filter(s => s.id !== screenshot.id)
-                            setScreenshots(updated)
-                            localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
-                            addLog('Screenshot removed from list')
-                          }
+                          const updated = screenshots.filter(s => s.id !== screenshot.id)
+                          setScreenshots(updated)
+                          localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                          addLog('Screenshot removed from list')
                         }}
                         onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
                         onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
@@ -6249,7 +6291,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             }}
             onClick={() => { setMainTab('videos'); setScreenshotsExpanded(false) }}
           >
-            Videos ({videos.length})
+            Videos
           </button>
           <button
             style={{
@@ -6258,7 +6300,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             }}
             onClick={() => setMainTab('screenshots')}
           >
-            Screenshots ({screenshots.length})
+            Screenshots
           </button>
         </div>
         <button
@@ -6268,33 +6310,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         >
           {viewMode === 'tile' ? 'List' : 'Grid'}
         </button>
-      </div>
-
-      {/* Stats bar */}
-      <div style={{
-        display: 'flex',
-        gap: 1,
-        marginBottom: 16,
-        background: '#333',
-        borderRadius: 8,
-        overflow: 'hidden'
-      }}>
-        <div style={{ flex: 1, textAlign: 'center', padding: '12px 8px', background: '#0a0a0a' }}>
-          <div style={{ fontSize: 16, fontWeight: 500, color: '#fff' }}>{videos.length}</div>
-          <div style={{ fontSize: 10, color: '#666', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 2 }}>Videos</div>
-        </div>
-        <div style={{ flex: 1, textAlign: 'center', padding: '12px 8px', background: '#0a0a0a' }}>
-          <div style={{ fontSize: 16, fontWeight: 500, color: '#fff' }}>{screenshots.length}</div>
-          <div style={{ fontSize: 10, color: '#666', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 2 }}>Screenshots</div>
-        </div>
-        <div style={{ flex: 1, textAlign: 'center', padding: '12px 8px', background: '#0a0a0a' }}>
-          <div style={{ fontSize: 16, fontWeight: 500, color: '#fff' }}>{formatSize(videos.reduce((acc, v) => acc + (v.size || 0), 0) + screenshots.reduce((acc, s) => acc + (s.size || 0), 0))}</div>
-          <div style={{ fontSize: 10, color: '#666', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 2 }}>Local Storage</div>
-        </div>
-        <div style={{ flex: 1, textAlign: 'center', padding: '12px 8px', background: '#0a0a0a' }}>
-          <div style={{ fontSize: 16, fontWeight: 500, color: '#fff' }}>{videos.filter(v => v.cloudflareUrl).length + screenshots.filter(s => s.cloudflareUrl).length}</div>
-          <div style={{ fontSize: 10, color: '#666', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 2 }}>Uploaded</div>
-        </div>
       </div>
 
       {/* Content area - Videos or Screenshots based on tab */}
@@ -6761,12 +6776,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
                           onClick={(e) => {
                             e.stopPropagation()
-                            if (confirm('Delete screenshot from list? (File will remain on disk)')) {
-                              const updated = screenshots.filter(s => s.id !== screenshot.id)
-                              setScreenshots(updated)
-                              localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
-                              addLog('Screenshot removed from list')
-                            }
+                            const updated = screenshots.filter(s => s.id !== screenshot.id)
+                            setScreenshots(updated)
+                            localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                            addLog('Screenshot removed from list')
                           }}
                           title="Remove from list (Del)"
                         >
@@ -6898,12 +6911,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             setEditingScreenshot(screenshot)
                           } else if (e.key === 'Delete') {
                             e.preventDefault()
-                            if (confirm('Delete screenshot from list? (File will remain on disk)')) {
-                              const updated = screenshots.filter(s => s.id !== screenshot.id)
-                              setScreenshots(updated)
-                              localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
-                              addLog('Screenshot removed from list')
-                            }
+                            const updated = screenshots.filter(s => s.id !== screenshot.id)
+                            setScreenshots(updated)
+                            localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                            addLog('Screenshot removed from list')
                           }
                         }}
                       >
@@ -7046,12 +7057,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                               style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
                               onClick={(e) => {
                                 e.stopPropagation()
-                                if (confirm('Delete screenshot from list? (File will remain on disk)')) {
-                                  const updated = screenshots.filter(s => s.id !== screenshot.id)
-                                  setScreenshots(updated)
-                                  localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
-                                  addLog('Screenshot removed from list')
-                                }
+                                const updated = screenshots.filter(s => s.id !== screenshot.id)
+                                setScreenshots(updated)
+                                localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                                addLog('Screenshot removed from list')
                               }}
                               title="Remove from list (Del)"
                             >
@@ -7320,29 +7329,28 @@ const createThemedStyles = (theme: ThemeTokens): { [key: string]: React.CSSPrope
   statsBar: {
     display: 'flex',
     gap: 1,
-    margin: '12px 16px',
+    margin: '2px 16px 4px',
     background: theme.border,
-    borderRadius: 8,
+    borderRadius: 3,
     overflow: 'hidden',
   },
   statItem: {
     flex: 1,
     textAlign: 'center' as const,
-    padding: '12px 8px',
+    padding: '2px 3px',
     background: theme.bgSecondary,
   },
   statValue: {
-    fontSize: 16,
+    fontSize: 10,
     fontWeight: 500,
-    color: theme.fg,
+    color: theme.fgSecondary,
     fontVariantNumeric: 'tabular-nums',
   },
   statLabel: {
-    fontSize: 10,
+    fontSize: 7,
     color: theme.fgTertiary,
     textTransform: 'uppercase' as const,
-    letterSpacing: '0.5px',
-    marginTop: 2,
+    letterSpacing: '0.2px',
   },
   tabBar: {
     display: 'flex',
