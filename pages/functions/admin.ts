@@ -133,67 +133,68 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       color: #ededed;
       line-height: 1.5;
     }
-    .container { max-width: 800px; margin: 0 auto; padding: 16px; }
+    .container { max-width: 960px; margin: 0 auto; padding: 24px; }
 
-    /* Header - minimal like app */
+    /* Header */
     .header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 8px 0;
-      margin-bottom: 8px;
+      padding: 12px 0;
+      margin-bottom: 16px;
     }
-    .header h1 { font-size: 14px; font-weight: 500; color: #888; }
+    .header h1 { font-size: 18px; font-weight: 600; color: #ededed; }
 
-    /* Stats bar - compact matching app */
+    /* Stats bar */
     .stats {
       display: flex;
       gap: 1px;
-      margin: 2px 0 8px;
+      margin: 8px 0 20px;
       background: #333;
-      border-radius: 3px;
+      border-radius: 6px;
       overflow: hidden;
     }
     .stat {
       flex: 1;
       text-align: center;
-      padding: 2px 3px;
+      padding: 12px 8px;
       background: #111;
     }
-    .stat-value { font-size: 10px; font-weight: 500; color: #999; font-variant-numeric: tabular-nums; }
-    .stat-label { font-size: 7px; color: #555; text-transform: uppercase; letter-spacing: 0.2px; }
+    .stat-value { font-size: 18px; font-weight: 600; color: #ededed; font-variant-numeric: tabular-nums; }
+    .stat-label { font-size: 11px; color: #666; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 4px; }
 
-    /* Tabs - matching app tab bar */
+    /* Tabs */
     .tabs {
       display: flex;
-      gap: 2px;
-      margin-bottom: 12px;
+      gap: 4px;
+      margin-bottom: 20px;
       background: #111;
-      padding: 3px;
-      border-radius: 6px;
+      padding: 4px;
+      border-radius: 8px;
       width: fit-content;
     }
     .tab {
-      padding: 6px 14px;
+      padding: 10px 20px;
       background: transparent;
       border: none;
-      color: #666;
-      font-size: 12px;
+      color: #888;
+      font-size: 14px;
+      font-weight: 500;
       cursor: pointer;
-      border-radius: 4px;
-      transition: all 0.15s;
+      border-radius: 6px;
+      transition: color 0.15s, background 0.15s;
     }
     .tab:hover { color: #fff; }
     .tab.active { background: #1a1a1a; color: #fff; }
 
-    /* List view - matching app style */
-    .list { display: flex; flex-direction: column; gap: 1px; }
+    /* List view */
+    .list { display: flex; flex-direction: column; gap: 2px; }
     .item {
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 8px 10px;
-      border-radius: 4px;
+      gap: 16px;
+      padding: 12px 16px;
+      border-radius: 8px;
       transition: background 0.1s;
       text-decoration: none;
       color: inherit;
@@ -203,10 +204,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     /* Thumbnail */
     .thumb {
-      width: 64px;
-      height: 36px;
+      width: 80px;
+      height: 45px;
       background: #1a1a1a;
-      border-radius: 3px;
+      border-radius: 6px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -219,48 +220,48 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       height: 100%;
       object-fit: cover;
     }
-    .thumb-icon { color: #444; font-size: 12px; }
+    .thumb-icon { color: #555; font-size: 16px; }
 
     /* Info */
     .info { flex: 1; min-width: 0; }
     .name {
-      font-size: 12px;
+      font-size: 15px;
       font-weight: 500;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      color: #e0e0e0;
+      color: #ededed;
       text-decoration: none;
     }
     .name:hover { color: #fff; }
     .meta {
-      font-size: 10px;
-      color: #555;
-      margin-top: 1px;
+      font-size: 13px;
+      color: #666;
+      margin-top: 4px;
     }
 
     /* Actions */
-    .actions { display: flex; gap: 4px; align-items: center; }
+    .actions { display: flex; gap: 8px; align-items: center; }
     .badge {
-      padding: 2px 6px;
-      font-size: 9px;
-      border-radius: 3px;
+      padding: 4px 10px;
+      font-size: 11px;
+      border-radius: 4px;
       background: #1a1a1a;
-      color: #666;
+      color: #888;
       border: 1px solid #2a2a2a;
     }
     .badge.transcript { background: #0f2a1d; color: #22c55e; border-color: #166534; }
     .badge.ext { text-transform: uppercase; }
 
     .btn {
-      padding: 4px 8px;
-      font-size: 10px;
+      padding: 8px 14px;
+      font-size: 13px;
       background: #1a1a1a;
       border: 1px solid #2a2a2a;
-      color: #666;
-      border-radius: 3px;
+      color: #888;
+      border-radius: 6px;
       cursor: pointer;
-      transition: all 0.15s;
+      transition: color 0.15s, background 0.15s, border-color 0.15s;
     }
     .btn:hover { background: #222; color: #fff; border-color: #444; }
     .btn.delete:hover { background: #331111; color: #ff4444; border-color: #551111; }
@@ -270,18 +271,18 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 8px 10px;
+      padding: 12px 16px;
       background: #0f0f0f;
       border: 1px solid #1a1a1a;
-      border-radius: 4px;
-      margin-bottom: 8px;
+      border-radius: 8px;
+      margin-bottom: 12px;
     }
-    .batch-bar span { font-size: 10px; color: #666; }
-    .batch-actions { display: flex; gap: 6px; }
+    .batch-bar span { font-size: 13px; color: #888; }
+    .batch-actions { display: flex; gap: 8px; }
 
-    .checkbox { width: 14px; height: 14px; cursor: pointer; flex-shrink: 0; }
+    .checkbox { width: 18px; height: 18px; cursor: pointer; flex-shrink: 0; }
 
-    .empty { text-align: center; padding: 40px; color: #444; font-size: 12px; }
+    .empty { text-align: center; padding: 60px; color: #555; font-size: 15px; }
 
     /* Hide sections based on active tab */
     .section { display: none; }

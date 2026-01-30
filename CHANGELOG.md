@@ -2,6 +2,26 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.148] - 2026-01-30
+
+### Added
+- **Ctrl+Alt+E hotkey** (SC2-44)
+  - Quick active window capture to clipboard (no upload, no AI)
+  - Faster than Ctrl+Alt+W for quick captures
+
+### Fixed
+- **Ctrl+Alt+F reliability** (SC2-42)
+  - Fixed stale closure bug causing screenshot hotkeys to fail
+  - Handlers now use refs to avoid re-registration issues
+
+### Improved
+- **Inline stats bar** (SC2-35, SC2-43)
+  - Stats moved inline next to tabs: `5 vid · 12 img · 2.4 GB · ☁ 3`
+  - Much more compact, doesn't take a full line
+  - Fixed tab active states (inactive tabs now properly dimmed)
+- **Shortcuts documentation** (SC2-37)
+  - Added Ctrl+C to Settings > Shortcuts overview
+
 ## [0.1.147] - 2026-01-30
 
 ### Added

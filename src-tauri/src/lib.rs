@@ -176,6 +176,64 @@ fn release_lock() {
     }
 }
 
+/// Force a window to the foreground on Windows, bypassing focus-stealing prevention.
+/// This uses the proper Windows API calls including SetForegroundWindow with
+/// AttachThreadInput to work around Windows' anti-focus-steal protection.
+#[cfg(target_os = "windows")]
+fn force_window_foreground(window: &tauri::WebviewWindow) {
+    use tauri::Emitter;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+        GetWindowThreadProcessId, IsIconic,
+    };
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentThreadId, AttachThreadInput,
+    };
+
+    // Get the raw HWND from Tauri window
+    if let Ok(hwnd) = window.hwnd() {
+        let hwnd = hwnd.0 as windows_sys::Win32::Foundation::HWND;
+
+        unsafe {
+            // If window is minimized, restore it first
+            if IsIconic(hwnd) != 0 {
+                ShowWindow(hwnd, SW_RESTORE);
+            } else {
+                ShowWindow(hwnd, SW_SHOW);
+            }
+
+            // Get the foreground window's thread
+            let foreground_hwnd = GetForegroundWindow();
+            let foreground_thread = GetWindowThreadProcessId(foreground_hwnd, std::ptr::null_mut());
+            let our_thread = GetCurrentThreadId();
+
+            // Attach to the foreground window's thread input
+            // This allows us to call SetForegroundWindow successfully
+            if foreground_thread != our_thread {
+                AttachThreadInput(our_thread, foreground_thread, 1); // TRUE = attach
+            }
+
+            // Now SetForegroundWindow should work
+            SetForegroundWindow(hwnd);
+
+            // Detach from the foreground thread
+            if foreground_thread != our_thread {
+                AttachThreadInput(our_thread, foreground_thread, 0); // FALSE = detach
+            }
+        }
+    }
+
+    // Also emit an event to let the frontend know to maximize if needed
+    let _ = window.emit("window-brought-to-foreground", ());
+}
+
+#[cfg(not(target_os = "windows"))]
+fn force_window_foreground(window: &tauri::WebviewWindow) {
+    // On non-Windows, just use the standard Tauri methods
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
 fn build_tray_menu(app: &AppHandle, recording: bool) -> tauri::Result<Menu<tauri::Wry>> {
     let version = env!("CARGO_PKG_VERSION");
     let sep = PredefinedMenuItem::separator(app)?;
@@ -293,6 +351,15 @@ fn show_tray_success(app: AppHandle) {
                 update_tray(&app_handle, recording);
             });
         }
+    }
+}
+
+/// Brings the main window to the foreground using proper Windows API calls
+/// to bypass Windows focus-stealing prevention
+#[tauri::command]
+fn bring_to_foreground(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        force_window_foreground(&w);
     }
 }
 
@@ -1562,8 +1629,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
-                let _ = w.show();
-                let _ = w.set_focus();
+                force_window_foreground(&w);
             }
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -1577,6 +1643,7 @@ pub fn run() {
             set_recording_state,
             get_recording_state,
             show_tray_success,
+            bring_to_foreground,
             open_folder,
             open_file,
             get_version,
@@ -1630,8 +1697,7 @@ pub fn run() {
                         // Single click on tray icon shows and focuses main window
                         TrayIconEvent::Click { button: MouseButton::Left, .. } => {
                             if let Some(w) = handle_for_tray.get_webview_window("main") {
-                                let _ = w.show();
-                                let _ = w.set_focus();
+                                force_window_foreground(&w);
                             }
                         }
                         // Double-click toggles FFmpeg recording
@@ -1646,8 +1712,7 @@ pub fn run() {
                         "quit" => app.exit(0),
                         "show" => {
                             if let Some(w) = app.get_webview_window("main") {
-                                let _ = w.show();
-                                let _ = w.set_focus();
+                                force_window_foreground(&w);
                             }
                         }
                         "toggle" => {
@@ -1667,6 +1732,10 @@ pub fn run() {
                             let _ = app.emit("cancel-recording", ());
                         }
                         "settings" => {
+                            // Bring window to foreground first
+                            if let Some(w) = app.get_webview_window("main") {
+                                force_window_foreground(&w);
+                            }
                             let _ = app.emit("open-settings", ());
                         }
                         "kill_ffmpeg" => {
@@ -1723,14 +1792,9 @@ pub fn run() {
                 // Only fire on key press, not release
                 if event.state == ShortcutState::Pressed {
                     // Bring window to foreground and maximize it
-                    // Use always-on-top trick to bypass Windows focus-stealing prevention
                     if let Some(w) = handle_for_screenshot_edit.get_webview_window("main") {
-                        let _ = w.show();
-                        let _ = w.unminimize();
-                        let _ = w.set_always_on_top(true);
+                        force_window_foreground(&w);
                         let _ = w.maximize();
-                        let _ = w.set_focus();
-                        let _ = w.set_always_on_top(false);
                     }
                     let _ = handle_for_screenshot_edit.emit("screenshot-and-edit", ());
                 }
@@ -1755,6 +1819,17 @@ pub fn run() {
                 // Only fire on key press, not release
                 if event.state == ShortcutState::Pressed {
                     let _ = handle_for_active_window.emit("active-window-screenshot", ());
+                }
+            })?;
+
+            // Register global hotkey (Ctrl+Alt+E) - capture active window and copy to clipboard only (no upload)
+            let active_window_copy_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyE);
+            let handle_for_active_window_copy = app.handle().clone();
+
+            app.global_shortcut().on_shortcut(active_window_copy_shortcut, move |_app, _shortcut, event| {
+                // Only fire on key press, not release
+                if event.state == ShortcutState::Pressed {
+                    let _ = handle_for_active_window_copy.emit("active-window-copy", ());
                 }
             })?;
 

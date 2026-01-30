@@ -234,6 +234,15 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.148',
+    date: '2026-01-30',
+    changes: [
+      { type: 'added', text: 'Ctrl+Alt+E for quick active window capture (SC2-44)' },
+      { type: 'fixed', text: 'Ctrl+Alt+F reliability - stale closure bug (SC2-42)' },
+      { type: 'improved', text: 'Inline stats bar, tab active states, shortcuts docs (SC2-35, SC2-37, SC2-43)' },
+    ]
+  },
+  {
     version: '0.1.147',
     date: '2026-01-30',
     changes: [
@@ -1417,6 +1426,8 @@ export default function App() {
   const imageEditorRef = useRef<any>(null)
   const [focusedId, setFocusedId] = useState<string | null>(null) // null means no item focused
   const focusedIdRef = useRef<string | null>(null) // Ref to avoid stale closures in event handlers
+  const saveLocationRef = useRef<string>('') // Ref to avoid stale closures in hotkey handlers
+  const uploadSecretRef = useRef<string>('') // Ref to avoid stale closures in hotkey handlers
   const [selectedScreenshot, setSelectedScreenshot] = useState<ScreenshotInfo | null>(null)
   const [editingScreenshotFilename, setEditingScreenshotFilename] = useState(false)
   const [tempScreenshotFilename, setTempScreenshotFilename] = useState('')
@@ -1673,13 +1684,10 @@ export default function App() {
     loadSettings()
   }, [])
 
-  // Listen for open-settings event from tray
+  // Listen for open-settings event from tray (window already brought to foreground by Rust)
   useEffect(() => {
     const unlisten = listen('open-settings', async () => {
       setView('settings')
-      const window = getCurrentWindow()
-      await window.show()
-      await window.setFocus()
     })
     return () => { unlisten.then(fn => fn()) }
   }, [])
@@ -1827,13 +1835,10 @@ export default function App() {
               await invoke('fix_video_seeking', { path: fullPath }).catch(() => {})
             }
             // Show app and navigate to video detail instead of opening Explorer
-            // Use always-on-top trick to bypass Windows focus-stealing prevention
+            // Use proper Windows API to bring window to foreground
+            await invoke('bring_to_foreground').catch(() => {})
             const win = getCurrentWindow()
-            win.show().catch(() => {})
-            win.setAlwaysOnTop(true).catch(() => {})
             win.maximize().catch(() => {})
-            win.setFocus().catch(() => {})
-            win.setAlwaysOnTop(false).catch(() => {})
             setView('main')
             setSelectedVideo(videoInfo)
           }, 500)
@@ -2081,13 +2086,10 @@ export default function App() {
       localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
 
       // Show app and navigate to video detail instead of opening Explorer
-      // Use always-on-top trick to bypass Windows focus-stealing prevention
+      // Use proper Windows API to bring window to foreground
+      await invoke('bring_to_foreground').catch(() => {})
       const win = getCurrentWindow()
-      win.show().catch(() => {})
-      win.setAlwaysOnTop(true).catch(() => {})
       win.maximize().catch(() => {})
-      win.setFocus().catch(() => {})
-      win.setAlwaysOnTop(false).catch(() => {})
       setView('main')
       setSelectedVideo(videoInfo)
 
@@ -2269,10 +2271,18 @@ export default function App() {
         playSound('start')
         addLog('Screenshot+Edit hotkey triggered')
 
+        // Get save location from ref, fallback to getting default if empty
+        let outputDir = saveLocationRef.current
+        if (!outputDir) {
+          try {
+            outputDir = await invoke<string>('get_default_save_dir')
+          } catch {
+            outputDir = await downloadDir()
+          }
+        }
+
         // Capture screenshot using native Windows API (instant)
-        const screenshotPath = await invoke<string>('capture_screenshot', {
-          outputDir: saveLocation
-        })
+        const screenshotPath = await invoke<string>('capture_screenshot', { outputDir })
 
         addLog(`Screenshot captured: ${screenshotPath}`)
 
@@ -2299,6 +2309,7 @@ export default function App() {
         playSound('stop')
 
         // Background: upload to Cloudflare + AI analysis (don't block editor)
+        const currentUploadSecret = uploadSecretRef.current
         ;(async () => {
           try {
             const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
@@ -2307,7 +2318,7 @@ export default function App() {
             let cloudflareUrl = ''
 
             // Upload to Cloudflare if upload secret is configured
-            if (uploadSecret) {
+            if (currentUploadSecret) {
               try {
                 const formData = new FormData()
                 formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
@@ -2315,7 +2326,7 @@ export default function App() {
 
                 const uploadResponse = await tauriFetch('https://screencast2.com/api/upload-screenshot', {
                   method: 'POST',
-                  headers: { 'Authorization': `Bearer ${uploadSecret}` },
+                  headers: { 'Authorization': `Bearer ${currentUploadSecret}` },
                   body: formData
                 })
 
@@ -2351,7 +2362,7 @@ export default function App() {
       }
     })
     return () => { unlisten.then(fn => fn()) }
-  }, [saveLocation, uploadSecret])
+  }, []) // Register once, use refs to access current values
 
   // Listen for screenshot-and-copy-file event (Ctrl+Alt+F hotkey) - take screenshot and copy file to clipboard
   useEffect(() => {
@@ -2361,10 +2372,18 @@ export default function App() {
         playSound('start')
         addLog('Screenshot+Copy hotkey triggered')
 
+        // Get save location from ref, fallback to getting default if empty
+        let outputDir = saveLocationRef.current
+        if (!outputDir) {
+          try {
+            outputDir = await invoke<string>('get_default_save_dir')
+          } catch {
+            outputDir = await downloadDir()
+          }
+        }
+
         // Capture screenshot using native Windows API (instant)
-        const screenshotPath = await invoke<string>('capture_screenshot', {
-          outputDir: saveLocation
-        })
+        const screenshotPath = await invoke<string>('capture_screenshot', { outputDir })
 
         addLog(`Screenshot captured: ${screenshotPath}`)
 
@@ -2392,6 +2411,7 @@ export default function App() {
         })
 
         // Background: upload to Cloudflare + AI analysis
+        const currentUploadSecret = uploadSecretRef.current
         ;(async () => {
           try {
             const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
@@ -2400,7 +2420,7 @@ export default function App() {
             let cloudflareUrl = ''
 
             // Upload to Cloudflare if upload secret is configured
-            if (uploadSecret) {
+            if (currentUploadSecret) {
               try {
                 const formData = new FormData()
                 formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
@@ -2408,7 +2428,7 @@ export default function App() {
 
                 const uploadResponse = await tauriFetch('https://screencast2.com/api/upload-screenshot', {
                   method: 'POST',
-                  headers: { 'Authorization': `Bearer ${uploadSecret}` },
+                  headers: { 'Authorization': `Bearer ${currentUploadSecret}` },
                   body: formData
                 })
 
@@ -2443,7 +2463,7 @@ export default function App() {
       }
     })
     return () => { unlisten.then(fn => fn()) }
-  }, [saveLocation, uploadSecret])
+  }, []) // Register once, use refs to access current values
 
   // Listen for active-window-screenshot event (Ctrl+Alt+W hotkey) - capture only the active window
   useEffect(() => {
@@ -2453,10 +2473,18 @@ export default function App() {
         playSound('start')
         addLog('Active Window Screenshot hotkey triggered')
 
+        // Get save location from ref, fallback to getting default if empty
+        let outputDir = saveLocationRef.current
+        if (!outputDir) {
+          try {
+            outputDir = await invoke<string>('get_default_save_dir')
+          } catch {
+            outputDir = await downloadDir()
+          }
+        }
+
         // Capture active window screenshot using native Windows API
-        const screenshotPath = await invoke<string>('capture_active_window', {
-          outputDir: saveLocation
-        })
+        const screenshotPath = await invoke<string>('capture_active_window', { outputDir })
 
         addLog(`Active window screenshot captured: ${screenshotPath}`)
 
@@ -2472,8 +2500,11 @@ export default function App() {
         playSound('stop')
         invoke('show_tray_success').catch(() => {})
 
+        // Get current upload secret from ref
+        const currentUploadSecret = uploadSecretRef.current
+
         // Log upload secret status (but don't return - still analyze with AI)
-        if (!uploadSecret) {
+        if (!currentUploadSecret) {
           addLog('WARNING: No upload secret - screenshot saved locally only (AI analysis will still run)')
         }
 
@@ -2505,7 +2536,7 @@ export default function App() {
             let cloudflareUrl = ''
 
             // Upload to Cloudflare if upload secret is configured
-            if (uploadSecret) {
+            if (currentUploadSecret) {
               try {
                 const formData = new FormData()
                 formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
@@ -2513,7 +2544,7 @@ export default function App() {
 
                 const uploadResponse = await tauriFetch('https://screencast2.com/api/upload-screenshot', {
                   method: 'POST',
-                  headers: { 'Authorization': `Bearer ${uploadSecret}` },
+                  headers: { 'Authorization': `Bearer ${currentUploadSecret}` },
                   body: formData
                 })
 
@@ -2562,7 +2593,61 @@ export default function App() {
       }
     })
     return () => { unlisten.then(fn => fn()) }
-  }, [saveLocation, uploadSecret])
+  }, []) // Register once, use refs to access current values
+
+  // Listen for active-window-copy event (Ctrl+Alt+E hotkey) - capture active window and copy to clipboard only
+  useEffect(() => {
+    const unlisten = listen('active-window-copy', async () => {
+      try {
+        // Play sound IMMEDIATELY for instant feedback
+        playSound('start')
+        addLog('Active Window Copy hotkey triggered (Ctrl+Alt+E)')
+
+        // Get save location from ref, fallback to getting default if empty
+        let outputDir = saveLocationRef.current
+        if (!outputDir) {
+          try {
+            outputDir = await invoke<string>('get_default_save_dir')
+          } catch {
+            outputDir = await downloadDir()
+          }
+        }
+
+        // Capture active window screenshot using native Windows API
+        const screenshotPath = await invoke<string>('capture_active_window', { outputDir })
+        addLog(`Active window captured: ${screenshotPath}`)
+
+        // Copy file to clipboard
+        await invoke('copy_file_to_clipboard', { path: screenshotPath })
+        addLog('Active window file copied to clipboard!')
+
+        // Play success sound and show tray confirmation
+        playSound('stop')
+        invoke('show_tray_success').catch(() => {})
+
+        // Add to screenshot list (no upload, no AI analysis)
+        const screenshotId = generateShortId()
+        const filename = screenshotPath.split(/[\\/]/).pop() || 'screenshot.png'
+        const screenshotInfo: ScreenshotInfo = {
+          id: screenshotId,
+          filename,
+          path: screenshotPath,
+          date: new Date().toISOString(),
+          size: 0
+        }
+
+        setScreenshots(prev => {
+          const updated = [screenshotInfo, ...prev]
+          localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+          return updated
+        })
+
+      } catch (e) {
+        addLog(`Active Window Copy failed: ${e}`)
+      }
+    })
+    return () => { unlisten.then(fn => fn()) }
+  }, []) // Register once, use refs to access current values
 
   // Analyze screenshot with AI vision to generate a descriptive title
   const analyzeScreenshot = async (screenshotInfo: ScreenshotInfo) => {
@@ -4453,6 +4538,16 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
     focusedIdRef.current = focusedId
   }, [focusedId])
 
+  // Keep saveLocationRef in sync with saveLocation state
+  useEffect(() => {
+    saveLocationRef.current = saveLocation
+  }, [saveLocation])
+
+  // Keep uploadSecretRef in sync with uploadSecret state
+  useEffect(() => {
+    uploadSecretRef.current = uploadSecret
+  }, [uploadSecret])
+
   // Reset focusedId when switching tabs
   useEffect(() => {
     setFocusedId(null)
@@ -5982,7 +6077,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
-                      <div style={styles.settingTitle}>F</div>
+                      <div style={styles.settingTitle}>F / Ctrl + C</div>
                       <div style={styles.settingDesc}>Copy screenshot image file to clipboard</div>
                     </div>
                     <span style={{ color: '#888', fontFamily: 'monospace' }}>Copy File</span>
@@ -6044,6 +6139,13 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       <div style={styles.settingDesc}>Play/pause video</div>
                     </div>
                     <span style={{ color: '#888', fontFamily: 'monospace' }}>Play</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Ctrl + C</div>
+                      <div style={styles.settingDesc}>Copy video file to clipboard</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Copy File</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
@@ -6267,60 +6369,47 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         </div>
       </div>
 
-      {/* Stats bar - matching web admin style */}
-      {(() => {
-        const totalVideoSize = videos.reduce((sum, v) => sum + (v.size || 0), 0)
-        const totalScreenshotSize = screenshots.reduce((sum, s) => sum + (s.size || 0), 0)
-        const totalSize = totalVideoSize + totalScreenshotSize
-        const formatBytes = (bytes: number) => {
-          if (bytes < 1024) return bytes + ' B'
-          if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
-          if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
-          return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB'
-        }
-        return (
-          <div style={styles.statsBar}>
-            <div style={styles.statItem}>
-              <div style={styles.statValue}>{videos.length}</div>
-              <div style={styles.statLabel}>Videos</div>
-            </div>
-            <div style={styles.statItem}>
-              <div style={styles.statValue}>{screenshots.length}</div>
-              <div style={styles.statLabel}>Screenshots</div>
-            </div>
-            <div style={styles.statItem}>
-              <div style={styles.statValue}>{formatBytes(totalSize)}</div>
-              <div style={styles.statLabel}>Local Storage</div>
-            </div>
-            <div style={styles.statItem}>
-              <div style={styles.statValue}>{videos.filter(v => v.cloudflareUrl).length}</div>
-              <div style={styles.statLabel}>Uploaded</div>
-            </div>
-          </div>
-        )
-      })()}
-
       {/* Tab bar for Videos/Screenshots */}
       <div style={styles.tabBar}>
-        <div style={styles.tabButtons}>
-          <button
-            style={{
-              ...styles.tabButton,
-              ...(mainTab === 'videos' ? styles.tabButtonActive : {})
-            }}
-            onClick={() => { setMainTab('videos'); setScreenshotsExpanded(false) }}
-          >
-            Videos
-          </button>
-          <button
-            style={{
-              ...styles.tabButton,
-              ...(mainTab === 'screenshots' ? styles.tabButtonActive : {})
-            }}
-            onClick={() => setMainTab('screenshots')}
-          >
-            Screenshots
-          </button>
+        <div style={{display: 'flex', alignItems: 'center'}}>
+          <div style={styles.tabButtons}>
+            <button
+              style={{
+                ...styles.tabButton,
+                ...(mainTab === 'videos' ? styles.tabButtonActive : {})
+              }}
+              onClick={() => { setMainTab('videos'); setScreenshotsExpanded(false) }}
+            >
+              Videos
+            </button>
+            <button
+              style={{
+                ...styles.tabButton,
+                ...(mainTab === 'screenshots' ? styles.tabButtonActive : {})
+              }}
+              onClick={() => setMainTab('screenshots')}
+            >
+              Screenshots
+            </button>
+          </div>
+          {/* Inline stats */}
+          {(() => {
+            const totalSize = videos.reduce((acc, v) => acc + (v.size || 0), 0)
+            const formatBytes = (bytes: number) => {
+              if (bytes < 1024) return bytes + ' B'
+              if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
+              if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
+              return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB'
+            }
+            const uploadedVideos = videos.filter(v => v.cloudflareUrl).length
+            const uploadedScreenshots = screenshots.filter(s => s.cloudflareUrl).length
+            const totalUploaded = uploadedVideos + uploadedScreenshots
+            return (
+              <span style={{ color: theme.fgTertiary, fontSize: 12, marginLeft: 12 }}>
+                {videos.length} vid · {screenshots.length} img · {formatBytes(totalSize)}{totalUploaded > 0 ? ` · ☁ ${totalUploaded}` : ''}
+              </span>
+            )
+          })()}
         </div>
         <button
           style={styles.viewToggleButton}
@@ -7404,13 +7493,16 @@ const createThemedStyles = (theme: ThemeTokens): { [key: string]: React.CSSPrope
     color: theme.fgTertiary,
     padding: '12px 16px',
     fontSize: 14,
-    fontWeight: 500,
+    fontWeight: 400,
     cursor: 'pointer',
     transition: 'color 0.2s, border-color 0.2s',
+    opacity: 0.6,
   },
   tabButtonActive: {
     color: theme.fg,
-    borderBottomColor: theme.fg,
+    borderBottomColor: theme.accent,
+    fontWeight: 500,
+    opacity: 1,
   },
   recordButtonSmall: {
     background: '#fff',
