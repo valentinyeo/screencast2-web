@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect, forwardRef, useImperativeHandle } from 'react'
+import React, { useState, useRef, useCallback, useEffect, forwardRef, useImperativeHandle } from 'react'
 import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -1447,7 +1447,7 @@ interface CropArea {
   height: number
 }
 
-const ScreenshotEditor = React.forwardRef<{ getInstance: () => { toDataURL: () => string } }, ScreenshotEditorProps>(
+const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => string } }, ScreenshotEditorProps>(
   ({ imageSrc, onSave, onCancel }, ref) => {
     const canvasRef = useRef<HTMLCanvasElement>(null)
     const [tool, setTool] = useState<EditorTool>('arrow')
@@ -2716,8 +2716,8 @@ export default function App() {
           return updated
         })
 
-        // Open the editor IMMEDIATELY
-        setEditingScreenshot(screenshotInfo)
+        // Editor disabled for testing - just play sound
+        // setEditingScreenshot(screenshotInfo)
         playSound('stop')
 
         // Background: upload to Cloudflare + AI analysis (don't block editor)
@@ -6150,6 +6150,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
 
             {selectedScreenshot.path && (
               <>
+                {/* Edit button disabled - testing new custom editor
                 <button
                   style={styles.sidebarActionButton}
                   onClick={() => {
@@ -6160,6 +6161,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 >
                   Edit Screenshot <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(E)</span>
                 </button>
+                */}
                 <button
                   style={styles.sidebarActionButton}
                   onClick={async () => {
@@ -7827,6 +7829,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             Cloud
                           </button>
                         )}
+                        {/* Edit button disabled - testing new custom editor
                         {(screenshot.path || screenshot.cloudflareUrl) && (
                           <button
                             style={{...styles.actionIconButton, color: '#4a9eff'}}
@@ -7839,6 +7842,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             Edit
                           </button>
                         )}
+                        */}
                         {screenshot.path && (
                           <button
                             style={styles.actionIconButton}
@@ -7992,9 +7996,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             } catch (err) {
                               addLog(`Failed to copy file: ${err}`)
                             }
-                          } else if ((e.key === 'e' || e.key === 'E') && (screenshot.path || screenshot.cloudflareUrl)) {
-                            e.preventDefault()
-                            setEditingScreenshot(screenshot)
+                          // Edit shortcut disabled - testing new custom editor
+                          // } else if ((e.key === 'e' || e.key === 'E') && (screenshot.path || screenshot.cloudflareUrl)) {
+                          //   e.preventDefault()
+                          //   setEditingScreenshot(screenshot)
                           } else if (e.key === 'Delete') {
                             e.preventDefault()
                             const updated = screenshots.filter(s => s.id !== screenshot.id)
@@ -8109,6 +8114,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                 Cloud
                               </button>
                             )}
+                            {/* Edit button disabled - testing new custom editor
                             {(screenshot.path || screenshot.cloudflareUrl) && (
                               <button
                                 style={{...styles.actionIconButton, color: '#4a9eff'}}
@@ -8121,6 +8127,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                 Edit
                               </button>
                             )}
+                            */}
                             {screenshot.path && (
                               <button
                                 style={styles.actionIconButton}
