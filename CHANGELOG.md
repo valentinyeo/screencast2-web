@@ -2,6 +2,30 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.152] - 2026-01-30
+
+### Added
+- **Low CPU Recording** (SC2-55)
+  - Hardware encoder detection: Intel QSV and NVIDIA NVENC
+  - New "Video Encoder" setting in Settings > Recording
+  - Auto-detect best encoder (QSV > NVENC > CPU ultrafast)
+  - Background compression after recording stops
+  - Transcription runs in parallel with compression (no waiting)
+  - "Compressing..." badge shown in video list during compression
+- **Video Trimming** (SC2-54)
+  - New "Edit" tab in video detail sidebar
+  - Visual timeline with draggable start/end handles
+  - Click timeline to seek video to that position
+  - "Set Start" / "Set End" buttons to set trim points at current playhead
+  - Preview selection before trimming
+  - Lossless FFmpeg trim (no re-encoding, instant processing)
+  - Trimmed videos automatically added to video list
+
+### Improved
+- Recording now uses minimal CPU during capture
+- Files are compressed to small sizes in background after recording
+- AI transcription starts immediately on the temp file
+
 ## [0.1.150] - 2026-01-30
 
 ### Added

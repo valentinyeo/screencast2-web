@@ -316,7 +316,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
     .tile-thumb {
       width: 100%;
-      height: 160px;
+      height: 180px;
       background: #111;
       display: flex;
       align-items: center;
@@ -359,10 +359,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       text-transform: uppercase;
     }
     .tile-info {
-      padding: 12px;
+      padding: 16px;
     }
     .tile-name {
-      font-size: 14px;
+      font-size: 16px;
       font-weight: 500;
       color: #ededed;
       white-space: nowrap;
@@ -373,9 +373,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
     .tile-name:hover { color: #fff; }
     .tile-meta {
-      font-size: 12px;
+      font-size: 14px;
       color: #666;
-      margin-top: 4px;
+      margin-top: 6px;
     }
     .tile-actions {
       display: flex;

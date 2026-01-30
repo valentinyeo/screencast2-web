@@ -776,6 +776,123 @@ fn rename_file(old_path: String, new_path: String) -> Result<String, String> {
         .map_err(|e| format!("Failed to rename file: {}", e))
 }
 
+// Format timestamp as HH:MM:SS.mmm for FFmpeg
+fn format_ffmpeg_timestamp(secs: f64) -> String {
+    let hours = (secs / 3600.0) as u32;
+    let mins = ((secs % 3600.0) / 60.0) as u32;
+    let secs_remainder = secs % 60.0;
+    format!("{:02}:{:02}:{:06.3}", hours, mins, secs_remainder)
+}
+
+// Trim video using FFmpeg (lossless copy, no re-encoding)
+#[tauri::command]
+fn trim_video(input_path: String, start_secs: f64, end_secs: f64) -> Result<String, String> {
+    // Validate times
+    if start_secs < 0.0 || end_secs <= start_secs {
+        return Err("Invalid trim times: start must be >= 0 and end must be > start".to_string());
+    }
+
+    // Format timestamps
+    let start_ts = format_ffmpeg_timestamp(start_secs);
+    let end_ts = format_ffmpeg_timestamp(end_secs);
+
+    // Generate output path: insert _trimmed before extension
+    let path = std::path::Path::new(&input_path);
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("video");
+    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("mp4");
+    let parent = path.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| std::path::PathBuf::from("."));
+    let output_path = parent.join(format!("{}_trimmed.{}", stem, ext));
+    let output_str = output_path.to_string_lossy().to_string();
+
+    // Run FFmpeg to trim (lossless copy)
+    #[cfg(target_os = "windows")]
+    let output = Command::new("ffmpeg")
+        .args([
+            "-y",                       // Overwrite output
+            "-ss", &start_ts,           // Start time (before -i for fast seek)
+            "-to", &end_ts,             // End time (absolute, not duration)
+            "-i", &input_path,
+            "-c", "copy",               // Copy streams, no re-encode
+            "-avoid_negative_ts", "make_zero",
+            &output_str
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
+
+    #[cfg(not(target_os = "windows"))]
+    let output = Command::new("ffmpeg")
+        .args([
+            "-y",
+            "-ss", &start_ts,
+            "-to", &end_ts,
+            "-i", &input_path,
+            "-c", "copy",
+            "-avoid_negative_ts", "make_zero",
+            &output_str
+        ])
+        .output()
+        .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
+
+    if output.status.success() {
+        Ok(output_str)
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        Err(format!("FFmpeg trim failed: {}", stderr))
+    }
+}
+
+// Detect available hardware encoders
+#[tauri::command]
+fn detect_encoders() -> Vec<String> {
+    let mut available = vec!["cpu".to_string()];
+
+    #[cfg(target_os = "windows")]
+    {
+        // Run ffmpeg to check available encoders
+        if let Ok(output) = Command::new("ffmpeg")
+            .args(["-hide_banner", "-encoders"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+
+            // Check for Intel QSV
+            if stdout.contains("h264_qsv") {
+                available.push("qsv".to_string());
+            }
+
+            // Check for NVIDIA NVENC
+            if stdout.contains("h264_nvenc") {
+                available.push("nvenc".to_string());
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        // Run ffmpeg to check available encoders
+        if let Ok(output) = Command::new("ffmpeg")
+            .args(["-hide_banner", "-encoders"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+
+            // Check for Intel QSV
+            if stdout.contains("h264_qsv") {
+                available.push("qsv".to_string());
+            }
+
+            // Check for NVIDIA NVENC
+            if stdout.contains("h264_nvenc") {
+                available.push("nvenc".to_string());
+            }
+        }
+    }
+
+    available
+}
+
 // Check if FFmpeg is available
 #[tauri::command]
 fn check_ffmpeg() -> bool {
@@ -943,8 +1060,9 @@ fn get_default_audio_device() -> Option<String> {
 }
 
 // Start FFmpeg screen recording (full screen, no picker)
+// encoder: "auto", "qsv", "nvenc", or "cpu"
 #[tauri::command]
-fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String, audio_quality: String) -> Result<String, String> {
+fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String, audio_quality: String, encoder: String) -> Result<String, String> {
     // Initialize statics if needed
     let _ = FFMPEG_PROCESS.get_or_init(|| Mutex::new(None));
     let _ = FFMPEG_OUTPUT_PATH.get_or_init(|| Mutex::new(None));
@@ -999,23 +1117,68 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String, au
         false
     };
 
-    // Video encoding - AGGRESSIVE compression for smallest files
-    // Priority: file size > quality. Increase CRF only if users complain.
-    if codec == "mp4" {
-        args.extend([
-            "-c:v".to_string(), "libx264".to_string(),
-            "-preset".to_string(), "slow".to_string(),    // Slow = better compression
-            "-crf".to_string(), "35".to_string(),         // Very aggressive (28 is default, 35 is low quality but tiny)
-            "-pix_fmt".to_string(), "yuv420p".to_string(),
-        ]);
+    // Video encoding - LOW CPU during recording (will compress in background after)
+    // Priority: minimal CPU usage > quality. Background compression creates small files after.
+    //
+    // Encoder selection:
+    // - "auto": Try QSV first, then NVENC, fallback to CPU ultrafast
+    // - "qsv": Intel Quick Sync Video (GPU)
+    // - "nvenc": NVIDIA NVENC (GPU)
+    // - "cpu": CPU with ultrafast preset (lowest CPU but larger files)
+    let selected_encoder = if encoder == "auto" {
+        // Auto-detect best encoder
+        let available = detect_encoders();
+        if available.contains(&"qsv".to_string()) {
+            "qsv"
+        } else if available.contains(&"nvenc".to_string()) {
+            "nvenc"
+        } else {
+            "cpu"
+        }
     } else {
-        // WebM with VP9 - maximum compression
+        encoder.as_str()
+    };
+
+    // MP4/H.264 encoding with hardware acceleration or fast CPU preset
+    if codec == "mp4" {
+        match selected_encoder {
+            "qsv" => {
+                // Intel Quick Sync - very low CPU, good quality
+                args.extend([
+                    "-c:v".to_string(), "h264_qsv".to_string(),
+                    "-preset".to_string(), "veryfast".to_string(),
+                    "-global_quality".to_string(), "28".to_string(),  // Good quality for temp file
+                    "-pix_fmt".to_string(), "nv12".to_string(),
+                ]);
+            }
+            "nvenc" => {
+                // NVIDIA NVENC - very low CPU, good quality
+                args.extend([
+                    "-c:v".to_string(), "h264_nvenc".to_string(),
+                    "-preset".to_string(), "p1".to_string(),  // Fastest preset
+                    "-cq".to_string(), "28".to_string(),      // Good quality for temp file
+                    "-pix_fmt".to_string(), "yuv420p".to_string(),
+                ]);
+            }
+            _ => {
+                // CPU ultrafast - lowest CPU usage for software encoding
+                args.extend([
+                    "-c:v".to_string(), "libx264".to_string(),
+                    "-preset".to_string(), "ultrafast".to_string(),  // Minimal CPU
+                    "-crf".to_string(), "28".to_string(),            // Good quality (will compress later)
+                    "-pix_fmt".to_string(), "yuv420p".to_string(),
+                ]);
+            }
+        }
+    } else {
+        // WebM/VP9 - no hardware acceleration, use fastest CPU settings
+        // Will be compressed in background after recording
         args.extend([
             "-c:v".to_string(), "libvpx-vp9".to_string(),
-            "-crf".to_string(), "48".to_string(),         // Very aggressive (63 is max, 48 is low quality but tiny)
+            "-crf".to_string(), "35".to_string(),         // Reasonable quality (will compress later)
             "-b:v".to_string(), "0".to_string(),          // Required for CRF mode
-            "-deadline".to_string(), "good".to_string(),
-            "-cpu-used".to_string(), "2".to_string(),     // Balance speed/compression
+            "-deadline".to_string(), "realtime".to_string(),  // Fastest encoding
+            "-cpu-used".to_string(), "8".to_string(),     // Maximum speed (0-8, 8 is fastest)
             "-row-mt".to_string(), "1".to_string(),       // Enable row-based multithreading
         ]);
     }
@@ -1661,6 +1824,7 @@ pub fn run() {
             set_persistent_value,
             check_ffmpeg,
             install_ffmpeg,
+            detect_encoders,
             start_ffmpeg_recording,
             stop_ffmpeg_recording,
             pause_ffmpeg_recording,
@@ -1675,6 +1839,7 @@ pub fn run() {
             compress_video,
             copy_file,
             rename_file,
+            trim_video,
             kill_orphaned_ffmpeg
         ])
         .setup(|app| {

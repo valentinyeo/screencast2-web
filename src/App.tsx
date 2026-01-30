@@ -82,6 +82,7 @@ type View = 'main' | 'settings' | 'screenshots'
 type SettingsTab = 'general' | 'shortcuts' | 'whatsnew' | 'debug'
 type Codec = 'av1' | 'vp9' | 'mp4'
 type Bitrate = '500000' | '1000000' | '2000000' | '4000000' | '8000000'
+type Encoder = 'auto' | 'qsv' | 'nvenc' | 'cpu'
 
 interface Keyframe {
   timestamp: number  // seconds
@@ -123,6 +124,8 @@ interface VideoInfo {
   extractingKeyframes?: boolean
   topics?: TopicCluster[]
   extractingTopics?: boolean
+  compressing?: boolean  // Background compression in progress
+  tempPath?: string      // Original uncompressed file path (during compression)
 }
 
 interface ScreenshotInfo {
@@ -233,6 +236,17 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.152',
+    date: '2026-01-30',
+    changes: [
+      { type: 'added', text: 'Low CPU Recording with hardware encoder support (SC2-55)' },
+      { type: 'added', text: 'Video Encoder setting - Auto/Intel QSV/NVIDIA NVENC/CPU' },
+      { type: 'added', text: 'Background compression after recording stops' },
+      { type: 'added', text: 'Compressing indicator badge in video list' },
+      { type: 'improved', text: 'Transcription runs in parallel with compression' },
+    ]
+  },
   {
     version: '0.1.150',
     date: '2026-01-30',
@@ -1421,6 +1435,8 @@ export default function App() {
   const [screenshots, setScreenshots] = useState<ScreenshotInfo[]>([])
   const [codec, setCodec] = useState<Codec>('av1')
   const [bitrate, setBitrate] = useState<Bitrate>('1000000')
+  const [encoder, setEncoder] = useState<Encoder>('auto')
+  const [availableEncoders, setAvailableEncoders] = useState<string[]>(['cpu'])
   const [audioQuality, setAudioQuality] = useState<'basic' | 'enhanced' | 'studio'>('enhanced')
   const [saveLocation, setSaveLocation] = useState<string>('')
   const [apiKey, setApiKey] = useState('')
@@ -1439,7 +1455,10 @@ export default function App() {
   const [importing, setImporting] = useState(false)
   const [importProgress, setImportProgress] = useState('')
   const [debugLogs, setDebugLogs] = useState<string[]>([])
-  const [activeTab, setActiveTab] = useState<'summary' | 'transcript' | 'keyframes'>('summary')
+  const [activeTab, setActiveTab] = useState<'summary' | 'transcript' | 'keyframes' | 'edit'>('summary')
+  const [trimStart, setTrimStart] = useState<number>(0)
+  const [trimEnd, setTrimEnd] = useState<number | null>(null)
+  const [trimming, setTrimming] = useState(false)
   const plyrRef = useRef<any>(null)
   const [videoDetailKey, setVideoDetailKey] = useState(0)
   const [editingScreenshot, setEditingScreenshot] = useState<ScreenshotInfo | null>(null)
@@ -1632,6 +1651,22 @@ export default function App() {
     if (stored === 'basic' || stored === 'enhanced' || stored === 'studio') {
       setAudioQuality(stored)
     }
+  }, [])
+
+  // Load encoder preference and detect available encoders
+  useEffect(() => {
+    // Load saved preference
+    const stored = localStorage.getItem('sc2-encoder') as Encoder | null
+    if (stored === 'auto' || stored === 'qsv' || stored === 'nvenc' || stored === 'cpu') {
+      setEncoder(stored)
+    }
+    // Detect available encoders
+    invoke<string[]>('detect_encoders')
+      .then(encoders => {
+        setAvailableEncoders(encoders)
+        addLog(`Available encoders: ${encoders.join(', ')}`)
+      })
+      .catch(() => setAvailableEncoders(['cpu']))
   }, [])
 
   // Load save location
@@ -2021,7 +2056,8 @@ export default function App() {
           outputDir: dir,
           codec: ffmpegCodec,
           bitrate: bitrate,
-          audioQuality: audioQuality
+          audioQuality: audioQuality,
+          encoder: encoder
         })
 
         setFfmpegRecording(true)
@@ -2041,7 +2077,7 @@ export default function App() {
         start()
       }
     }, 300)
-  }, [ffmpegAvailable, saveLocation, codec, bitrate, start])
+  }, [ffmpegAvailable, saveLocation, codec, bitrate, encoder, start])
 
   const stopQuickRecord = useCallback(async () => {
     addLog('Stopping quick record...')
@@ -2089,6 +2125,7 @@ export default function App() {
       const currentBitrate = localStorage.getItem('sc2-bitrate') || '2000000'
 
       // Create video info with pre-generated ID (already copied to clipboard)
+      // Mark as compressing - background compression will replace the file
       const videoInfo: VideoInfo = {
         id: videoId,
         filename,
@@ -2097,7 +2134,9 @@ export default function App() {
         duration: actualDuration,
         size: fileSize,
         codec: currentCodec,
-        bitrate: currentBitrate
+        bitrate: currentBitrate,
+        compressing: true,      // Background compression in progress
+        tempPath: outputPath    // Store original path for compression
       }
 
       // Update videos list
@@ -2113,10 +2152,77 @@ export default function App() {
       setView('main')
       setSelectedVideo(videoInfo)
 
-      // Auto-transcribe after file is ready
+      // Auto-transcribe IMMEDIATELY - don't wait for compression
+      // AI transcription runs in parallel with compression
       setTimeout(() => {
         autoProcessVideo(videoInfo)
       }, 1000)
+
+      // Start background compression (runs in parallel with transcription)
+      // This creates a small file while keeping the original for transcription
+      const compressedPath = outputPath.replace(/\.(mp4|webm)$/, '_compressed.$1')
+      addLog(`Starting background compression: ${outputPath} -> ${compressedPath}`)
+
+      invoke<boolean>('compress_video', {
+        inputPath: outputPath,
+        outputPath: compressedPath,
+        codec: currentCodec === 'mp4' ? 'mp4' : 'webm'
+      }).then(async (success) => {
+        if (success) {
+          // Get compressed file size
+          let compressedSize = 0
+          try {
+            compressedSize = await invoke<number>('get_file_size', { path: compressedPath })
+            addLog(`Compression complete! ${(fileSize / 1024 / 1024).toFixed(2)} MB -> ${(compressedSize / 1024 / 1024).toFixed(2)} MB`)
+          } catch {}
+
+          // Delete original uncompressed file and rename compressed file
+          try {
+            await invoke('delete_file', { path: outputPath })
+            await invoke('rename_file', { oldPath: compressedPath, newPath: outputPath })
+            addLog(`Replaced original with compressed file`)
+          } catch (renameErr) {
+            addLog(`Warning: Could not replace original file: ${renameErr}`)
+          }
+
+          // Update video info - remove compressing flag, update size
+          setVideos(prev => {
+            const updated = prev.map(v =>
+              v.id === videoId
+                ? { ...v, compressing: false, tempPath: undefined, size: compressedSize || v.size }
+                : v
+            )
+            localStorage.setItem('sc2-videos', JSON.stringify(updated))
+            return updated
+          })
+          // Also update selectedVideo if it's the current one
+          setSelectedVideo(prev =>
+            prev?.id === videoId
+              ? { ...prev, compressing: false, tempPath: undefined, size: compressedSize || prev.size }
+              : prev
+          )
+        } else {
+          addLog('Background compression failed, keeping original file')
+          // Remove compressing flag even on failure
+          setVideos(prev => {
+            const updated = prev.map(v =>
+              v.id === videoId ? { ...v, compressing: false, tempPath: undefined } : v
+            )
+            localStorage.setItem('sc2-videos', JSON.stringify(updated))
+            return updated
+          })
+        }
+      }).catch(err => {
+        addLog(`Background compression error: ${err}`)
+        // Remove compressing flag on error
+        setVideos(prev => {
+          const updated = prev.map(v =>
+            v.id === videoId ? { ...v, compressing: false, tempPath: undefined } : v
+          )
+          localStorage.setItem('sc2-videos', JSON.stringify(updated))
+          return updated
+        })
+      })
 
     } catch (e) {
       addLog(`Failed to stop FFmpeg recording: ${e}`)
@@ -4861,6 +4967,18 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             >
               Keyframes
             </button>
+            <button
+              style={{...styles.sidebarTab, ...(activeTab === 'edit' ? styles.sidebarTabActive : {})}}
+              onClick={() => {
+                setActiveTab('edit')
+                // Reset trim points when switching to edit tab
+                setTrimStart(0)
+                setTrimEnd(selectedVideo?.duration ?? null)
+              }}
+              title="Edit/Trim Video"
+            >
+              Edit
+            </button>
           </div>
 
           {/* Tab content */}
@@ -5122,6 +5240,333 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   <div style={styles.emptyState}>
                     <div style={styles.emptyText}>No keyframes yet</div>
                     <div style={styles.emptyHint}>Extract keyframes first, then generate topics</div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'edit' && (
+              <div>
+                <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16}}>
+                  <h3 style={{fontSize: 14, fontWeight: 600, color: '#fff', margin: 0}}>Trim Video</h3>
+                </div>
+
+                {selectedVideo.path ? (
+                  <div>
+                    {/* Timeline bar */}
+                    <div style={{marginBottom: 20}}>
+                      <div
+                        style={{
+                          position: 'relative',
+                          height: 32,
+                          backgroundColor: '#1a1a1a',
+                          borderRadius: 6,
+                          cursor: 'pointer',
+                          border: '1px solid #333',
+                          overflow: 'hidden'
+                        }}
+                        onClick={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect()
+                          const x = e.clientX - rect.left
+                          const percent = x / rect.width
+                          const time = percent * (selectedVideo.duration || 0)
+                          if (plyrRef.current?.plyr) {
+                            plyrRef.current.plyr.currentTime = time
+                          }
+                        }}
+                      >
+                        {/* Full track */}
+                        <div style={{
+                          position: 'absolute',
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          backgroundColor: '#222'
+                        }} />
+
+                        {/* Selected region */}
+                        <div style={{
+                          position: 'absolute',
+                          top: 0,
+                          bottom: 0,
+                          left: `${(trimStart / (selectedVideo.duration || 1)) * 100}%`,
+                          width: `${(((trimEnd ?? selectedVideo.duration ?? 0) - trimStart) / (selectedVideo.duration || 1)) * 100}%`,
+                          backgroundColor: 'rgba(0, 112, 243, 0.4)',
+                          borderLeft: '3px solid #0070f3',
+                          borderRight: '3px solid #0070f3'
+                        }} />
+
+                        {/* Start handle */}
+                        <div
+                          style={{
+                            position: 'absolute',
+                            top: 0,
+                            bottom: 0,
+                            left: `${(trimStart / (selectedVideo.duration || 1)) * 100}%`,
+                            width: 12,
+                            marginLeft: -6,
+                            backgroundColor: '#0070f3',
+                            cursor: 'ew-resize',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            borderRadius: 3
+                          }}
+                          onMouseDown={(e) => {
+                            e.stopPropagation()
+                            const startX = e.clientX
+                            const startValue = trimStart
+                            const duration = selectedVideo.duration || 1
+                            const parent = e.currentTarget.parentElement!
+                            const parentWidth = parent.getBoundingClientRect().width
+
+                            const handleMove = (moveE: MouseEvent) => {
+                              const delta = moveE.clientX - startX
+                              const deltaTime = (delta / parentWidth) * duration
+                              const newStart = Math.max(0, Math.min(startValue + deltaTime, (trimEnd ?? duration) - 0.1))
+                              setTrimStart(newStart)
+                            }
+
+                            const handleUp = () => {
+                              document.removeEventListener('mousemove', handleMove)
+                              document.removeEventListener('mouseup', handleUp)
+                            }
+
+                            document.addEventListener('mousemove', handleMove)
+                            document.addEventListener('mouseup', handleUp)
+                          }}
+                        >
+                          <div style={{width: 2, height: 12, backgroundColor: 'rgba(255,255,255,0.5)', borderRadius: 1}} />
+                        </div>
+
+                        {/* End handle */}
+                        <div
+                          style={{
+                            position: 'absolute',
+                            top: 0,
+                            bottom: 0,
+                            left: `${((trimEnd ?? selectedVideo.duration ?? 0) / (selectedVideo.duration || 1)) * 100}%`,
+                            width: 12,
+                            marginLeft: -6,
+                            backgroundColor: '#0070f3',
+                            cursor: 'ew-resize',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            borderRadius: 3
+                          }}
+                          onMouseDown={(e) => {
+                            e.stopPropagation()
+                            const startX = e.clientX
+                            const startValue = trimEnd ?? selectedVideo.duration ?? 0
+                            const duration = selectedVideo.duration || 1
+                            const parent = e.currentTarget.parentElement!
+                            const parentWidth = parent.getBoundingClientRect().width
+
+                            const handleMove = (moveE: MouseEvent) => {
+                              const delta = moveE.clientX - startX
+                              const deltaTime = (delta / parentWidth) * duration
+                              const newEnd = Math.max(trimStart + 0.1, Math.min(startValue + deltaTime, duration))
+                              setTrimEnd(newEnd)
+                            }
+
+                            const handleUp = () => {
+                              document.removeEventListener('mousemove', handleMove)
+                              document.removeEventListener('mouseup', handleUp)
+                            }
+
+                            document.addEventListener('mousemove', handleMove)
+                            document.addEventListener('mouseup', handleUp)
+                          }}
+                        >
+                          <div style={{width: 2, height: 12, backgroundColor: 'rgba(255,255,255,0.5)', borderRadius: 1}} />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Time display */}
+                    <div style={{display: 'flex', justifyContent: 'space-between', marginBottom: 16, fontSize: 12}}>
+                      <div>
+                        <span style={{color: '#666'}}>Start: </span>
+                        <span style={{color: '#0070f3', fontFamily: 'monospace'}}>{formatTimestamp(trimStart)}</span>
+                      </div>
+                      <div>
+                        <span style={{color: '#666'}}>End: </span>
+                        <span style={{color: '#0070f3', fontFamily: 'monospace'}}>{formatTimestamp(trimEnd ?? selectedVideo.duration ?? 0)}</span>
+                      </div>
+                    </div>
+
+                    {/* Quick set buttons */}
+                    <div style={{display: 'flex', gap: 8, marginBottom: 16}}>
+                      <button
+                        style={{
+                          flex: 1,
+                          padding: '8px 12px',
+                          fontSize: 12,
+                          backgroundColor: '#1a1a1a',
+                          border: '1px solid #333',
+                          borderRadius: 6,
+                          color: '#fff',
+                          cursor: 'pointer'
+                        }}
+                        onClick={() => {
+                          if (plyrRef.current?.plyr) {
+                            setTrimStart(plyrRef.current.plyr.currentTime)
+                          }
+                        }}
+                      >
+                        Set Start
+                      </button>
+                      <button
+                        style={{
+                          flex: 1,
+                          padding: '8px 12px',
+                          fontSize: 12,
+                          backgroundColor: '#1a1a1a',
+                          border: '1px solid #333',
+                          borderRadius: 6,
+                          color: '#fff',
+                          cursor: 'pointer'
+                        }}
+                        onClick={() => {
+                          if (plyrRef.current?.plyr) {
+                            setTrimEnd(plyrRef.current.plyr.currentTime)
+                          }
+                        }}
+                      >
+                        Set End
+                      </button>
+                      <button
+                        style={{
+                          padding: '8px 12px',
+                          fontSize: 12,
+                          backgroundColor: '#1a1a1a',
+                          border: '1px solid #333',
+                          borderRadius: 6,
+                          color: '#666',
+                          cursor: 'pointer'
+                        }}
+                        onClick={() => {
+                          setTrimStart(0)
+                          setTrimEnd(selectedVideo.duration ?? null)
+                        }}
+                      >
+                        Reset
+                      </button>
+                    </div>
+
+                    {/* Duration info */}
+                    <div style={{
+                      padding: 12,
+                      backgroundColor: '#0a0a0a',
+                      borderRadius: 6,
+                      marginBottom: 16,
+                      border: '1px solid #222'
+                    }}>
+                      <div style={{fontSize: 12, color: '#666', marginBottom: 4}}>Output duration</div>
+                      <div style={{fontSize: 16, fontWeight: 600, color: '#fff'}}>
+                        {formatTimestamp((trimEnd ?? selectedVideo.duration ?? 0) - trimStart)}
+                        <span style={{color: '#666', fontSize: 12, fontWeight: 400, marginLeft: 8}}>
+                          (trimming {formatTimestamp(selectedVideo.duration ? selectedVideo.duration - ((trimEnd ?? selectedVideo.duration) - trimStart) : 0)})
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Preview button */}
+                    <button
+                      style={{
+                        width: '100%',
+                        padding: '10px 14px',
+                        fontSize: 13,
+                        backgroundColor: '#1a1a1a',
+                        border: '1px solid #333',
+                        borderRadius: 6,
+                        color: '#fff',
+                        cursor: 'pointer',
+                        marginBottom: 8
+                      }}
+                      onClick={() => {
+                        if (plyrRef.current?.plyr) {
+                          plyrRef.current.plyr.currentTime = trimStart
+                          plyrRef.current.plyr.play()
+                          // Stop at end time (approximate)
+                          const checkEnd = setInterval(() => {
+                            if (plyrRef.current?.plyr && plyrRef.current.plyr.currentTime >= (trimEnd ?? selectedVideo.duration ?? 0)) {
+                              plyrRef.current.plyr.pause()
+                              clearInterval(checkEnd)
+                            }
+                          }, 100)
+                          // Clear interval after max duration
+                          setTimeout(() => clearInterval(checkEnd), ((trimEnd ?? selectedVideo.duration ?? 0) - trimStart + 1) * 1000)
+                        }
+                      }}
+                    >
+                      Preview Selection
+                    </button>
+
+                    {/* Trim button */}
+                    <button
+                      style={{
+                        width: '100%',
+                        padding: '12px 14px',
+                        fontSize: 13,
+                        fontWeight: 600,
+                        backgroundColor: trimming ? '#333' : '#0070f3',
+                        border: 'none',
+                        borderRadius: 6,
+                        color: '#fff',
+                        cursor: trimming ? 'not-allowed' : 'pointer',
+                        opacity: trimming ? 0.7 : 1
+                      }}
+                      disabled={trimming}
+                      onClick={async () => {
+                        if (!selectedVideo.path) return
+                        setTrimming(true)
+                        try {
+                          const outputPath = await invoke<string>('trim_video', {
+                            inputPath: selectedVideo.path,
+                            startSecs: trimStart,
+                            endSecs: trimEnd ?? selectedVideo.duration ?? 0
+                          })
+
+                          // Get the file info for the new video
+                          const fileSize = await invoke<number>('get_file_size', { path: outputPath })
+                          const duration = await invoke<number>('get_video_duration', { path: outputPath })
+
+                          // Create new video entry
+                          const filename = outputPath.split(/[\\/]/).pop() || 'trimmed.mp4'
+                          const newVideo: VideoInfo = {
+                            id: generateShortId(),
+                            filename,
+                            path: outputPath,
+                            date: new Date().toISOString(),
+                            duration,
+                            size: fileSize
+                          }
+
+                          // Add to video list
+                          setVideos(prev => [newVideo, ...prev])
+                          addLog(`Trimmed video saved: ${filename}`)
+
+                          // Switch to the new video
+                          setSelectedVideo(newVideo)
+                          setActiveTab('summary')
+                        } catch (e) {
+                          addLog(`Trim failed: ${e}`)
+                          alert(`Failed to trim video: ${e}`)
+                        } finally {
+                          setTrimming(false)
+                        }
+                      }}
+                    >
+                      {trimming ? 'Trimming...' : 'Trim Video'}
+                    </button>
+                  </div>
+                ) : (
+                  <div style={styles.emptyState}>
+                    <div style={styles.emptyText}>Local file not available</div>
+                    <div style={styles.emptyHint}>Trimming requires the original video file</div>
                   </div>
                 )}
               </div>
@@ -6008,6 +6453,31 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 </div>
                 <div style={styles.settingCard}>
                   <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>Video Encoder</div>
+                    <div style={styles.settingDesc}>
+                      Hardware encoders use GPU for low CPU during recording.
+                      {availableEncoders.includes('qsv') && ' Intel QSV detected.'}
+                      {availableEncoders.includes('nvenc') && ' NVIDIA NVENC detected.'}
+                      {!availableEncoders.includes('qsv') && !availableEncoders.includes('nvenc') && ' No GPU encoder detected.'}
+                    </div>
+                  </div>
+                  <select
+                    style={styles.settingSelect}
+                    value={encoder}
+                    onChange={(e) => {
+                      const val = e.target.value as Encoder
+                      setEncoder(val)
+                      localStorage.setItem('sc2-encoder', val)
+                    }}
+                  >
+                    <option value="auto">Auto (Recommended)</option>
+                    {availableEncoders.includes('qsv') && <option value="qsv">Intel QSV (GPU)</option>}
+                    {availableEncoders.includes('nvenc') && <option value="nvenc">NVIDIA NVENC (GPU)</option>}
+                    <option value="cpu">CPU Only (ultrafast)</option>
+                  </select>
+                </div>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
                     <div style={styles.settingTitle}>Hotkey</div>
                     <div style={styles.settingDesc}>Toggle recording</div>
                   </div>
@@ -6667,6 +7137,11 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         </div>
                       </div>
                       <div style={styles.videoActionsMain}>
+                        {video.compressing && (
+                          <span style={{...styles.cloudflaredBadge, background: '#f59e0b', color: '#000'}} title="Compressing video for smaller file size...">
+                            Compressing...
+                          </span>
+                        )}
                         {video.cloudflareUrl && (
                           <span style={styles.cloudflaredBadge} title="Shared to Cloudflare">CF</span>
                         )}
