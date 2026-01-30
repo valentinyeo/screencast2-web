@@ -1816,13 +1816,22 @@ interface VideoOverlay {
   color: string     // for solid type (e.g., '#000000')
 }
 
+interface ChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  suggestedCuts?: CutSegment[]  // Cuts suggested by AI
+}
+
 interface VideoEditorProps {
   video: VideoInfo
   onSave: (cuts: CutSegment[], overlays: VideoOverlay[]) => void
   onCancel: () => void
+  openRouterKey?: string  // For AI chat commands
+  apiKey?: string         // Fallback API key (Groq)
 }
 
-const VideoEditor: React.FC<VideoEditorProps> = ({ video, onSave, onCancel }) => {
+const VideoEditor: React.FC<VideoEditorProps> = ({ video, onSave, onCancel, openRouterKey, apiKey }) => {
   const videoRef = useRef<HTMLVideoElement>(null)
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(video.duration || 0)
@@ -1843,6 +1852,13 @@ const VideoEditor: React.FC<VideoEditorProps> = ({ video, onSave, onCancel }) =>
   const [selectedOverlay, setSelectedOverlay] = useState<string | null>(null)
   const [overlayColor, setOverlayColor] = useState('#000000')
 
+  // Chat state for AI-powered editing
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
+  const [chatInput, setChatInput] = useState('')
+  const [chatProcessing, setChatProcessing] = useState(false)
+  const [chatExpanded, setChatExpanded] = useState(false)
+  const chatInputRef = useRef<HTMLInputElement>(null)
+
   // Use tempPath for playback while compressing (original file), otherwise use final path
   const videoSrc = (video.tempPath || video.path) ? convertFileSrc(video.tempPath || video.path) : video.cloudflareUrl || ''
 
@@ -1852,6 +1868,166 @@ const VideoEditor: React.FC<VideoEditorProps> = ({ video, onSave, onCancel }) =>
     const s = Math.floor(secs % 60)
     if (h > 0) return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
     return `${m}:${s.toString().padStart(2, '0')}`
+  }
+
+  // Handle AI chat commands for video editing
+  const handleChatSubmit = async () => {
+    const message = chatInput.trim()
+    if (!message || chatProcessing) return
+
+    const chatApiKey = openRouterKey || apiKey
+    if (!chatApiKey) {
+      setChatMessages(prev => [...prev, {
+        id: `msg-${Date.now()}`,
+        role: 'assistant',
+        content: 'Please configure your OpenRouter or Groq API key in Settings to use AI editing commands.'
+      }])
+      return
+    }
+
+    // Add user message
+    const userMessage: ChatMessage = {
+      id: `msg-${Date.now()}`,
+      role: 'user',
+      content: message
+    }
+    setChatMessages(prev => [...prev, userMessage])
+    setChatInput('')
+    setChatProcessing(true)
+
+    try {
+      // Build context for LLM
+      const transcriptText = video.transcriptSegments?.map(seg =>
+        `[${formatTime(seg.start)}-${formatTime(seg.end)}] ${seg.text}`
+      ).join('\n') || video.transcript || 'No transcript available'
+
+      const currentCutsText = cuts.length > 0
+        ? cuts.map(c => `- Cut from ${formatTime(c.start)} to ${formatTime(c.end)}`).join('\n')
+        : 'No cuts yet'
+
+      const systemPrompt = `You are a video editor assistant. The user wants to edit their video using natural language commands.
+
+VIDEO INFO:
+- Duration: ${formatTime(duration)} (${duration.toFixed(1)} seconds)
+- Has transcript: ${video.transcriptSegments ? 'Yes' : 'No'}
+
+CURRENT CUTS (segments to remove):
+${currentCutsText}
+
+TRANSCRIPT:
+${transcriptText.slice(0, 4000)}${transcriptText.length > 4000 ? '\n...(truncated)' : ''}
+
+INSTRUCTIONS:
+When the user asks to cut/remove/trim parts of the video, respond with a JSON object like this:
+{
+  "action": "add_cuts",
+  "cuts": [
+    {"start": 5.0, "end": 10.5, "reason": "Removing filler word"},
+    {"start": 30.0, "end": 32.0, "reason": "Silence"}
+  ],
+  "explanation": "Brief explanation of what you're doing"
+}
+
+If the user asks a question or you can't determine cuts, respond with:
+{
+  "action": "message",
+  "explanation": "Your response here"
+}
+
+Time can be specified as:
+- Seconds: "5.5" means 5.5 seconds
+- MM:SS format: "1:30" means 90 seconds
+
+Always provide specific timestamps. If you can't find what the user is asking for in the transcript, say so.`
+
+      const apiUrl = openRouterKey
+        ? 'https://openrouter.ai/api/v1/chat/completions'
+        : 'https://api.groq.com/openai/v1/chat/completions'
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json'
+      }
+      if (openRouterKey) {
+        headers['Authorization'] = `Bearer ${openRouterKey}`
+        headers['HTTP-Referer'] = 'https://screencast2.com'
+        headers['X-Title'] = 'Screencast2'
+      } else {
+        headers['Authorization'] = `Bearer ${apiKey}`
+      }
+
+      const response = await tauriFetch(apiUrl, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: openRouterKey ? 'google/gemini-3-flash-preview' : 'llama-3.1-8b-instant',
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: message }
+          ],
+          max_tokens: 1000,
+          temperature: 0.3
+        })
+      })
+
+      const data = await response.json()
+      const assistantContent = data.choices?.[0]?.message?.content || 'No response from AI'
+
+      // Try to parse as JSON
+      try {
+        // Extract JSON from response (may be wrapped in markdown code blocks)
+        const jsonMatch = assistantContent.match(/\{[\s\S]*\}/)
+        if (jsonMatch) {
+          const parsed = JSON.parse(jsonMatch[0])
+
+          if (parsed.action === 'add_cuts' && Array.isArray(parsed.cuts)) {
+            // Add suggested cuts
+            const newCuts: CutSegment[] = parsed.cuts.map((c: {start: number, end: number}, i: number) => ({
+              id: `cut-ai-${Date.now()}-${i}`,
+              start: Number(c.start),
+              end: Number(c.end)
+            })).filter((c: CutSegment) => c.start < c.end && c.start >= 0 && c.end <= duration)
+
+            if (newCuts.length > 0) {
+              setCuts(prev => [...prev, ...newCuts].sort((a, b) => a.start - b.start))
+            }
+
+            setChatMessages(prev => [...prev, {
+              id: `msg-${Date.now()}`,
+              role: 'assistant',
+              content: parsed.explanation || `Added ${newCuts.length} cut(s) to the timeline.`,
+              suggestedCuts: newCuts
+            }])
+          } else {
+            setChatMessages(prev => [...prev, {
+              id: `msg-${Date.now()}`,
+              role: 'assistant',
+              content: parsed.explanation || assistantContent
+            }])
+          }
+        } else {
+          setChatMessages(prev => [...prev, {
+            id: `msg-${Date.now()}`,
+            role: 'assistant',
+            content: assistantContent
+          }])
+        }
+      } catch {
+        // Not JSON, just show as text
+        setChatMessages(prev => [...prev, {
+          id: `msg-${Date.now()}`,
+          role: 'assistant',
+          content: assistantContent
+        }])
+      }
+    } catch (error) {
+      setChatMessages(prev => [...prev, {
+        id: `msg-${Date.now()}`,
+        role: 'assistant',
+        content: `Error: ${error instanceof Error ? error.message : 'Failed to process command'}`
+      }])
+    } finally {
+      setChatProcessing(false)
+    }
   }
 
   useEffect(() => {
@@ -2083,7 +2259,6 @@ const VideoEditor: React.FC<VideoEditorProps> = ({ video, onSave, onCancel }) =>
         style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#000', overflow: 'hidden', padding: 24, position: 'relative' }}
         onMouseDown={(e) => {
           if (!overlayMode || !videoContainerRef.current || !videoRef.current) return
-          const containerRect = videoContainerRef.current.getBoundingClientRect()
           const videoRect = videoRef.current.getBoundingClientRect()
           // Check if click is on the video
           if (e.clientX < videoRect.left || e.clientX > videoRect.right ||
@@ -2303,6 +2478,139 @@ const VideoEditor: React.FC<VideoEditorProps> = ({ video, onSave, onCancel }) =>
           <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>←/→</kbd> Seek 5s</span>
           <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>J/K/L</kbd> YouTube-style</span>
           <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>,/.</kbd> Frame step</span>
+        </div>
+
+        {/* AI Chat Panel */}
+        <div style={{ marginTop: 12 }}>
+          <button
+            onClick={() => setChatExpanded(!chatExpanded)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '8px 12px',
+              background: chatExpanded ? '#111' : 'transparent',
+              border: '1px solid #333',
+              borderRadius: 6,
+              color: '#888',
+              cursor: 'pointer',
+              fontSize: 13,
+              width: '100%',
+              justifyContent: 'space-between'
+            }}
+          >
+            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
+              AI Edit Commands
+              {!openRouterKey && !apiKey && <span style={{ color: '#f7b955', fontSize: 11 }}>(API key required)</span>}
+            </span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ transform: chatExpanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }}>
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+
+          {chatExpanded && (
+            <div style={{ marginTop: 8, background: '#0a0a0a', border: '1px solid #222', borderRadius: 6, overflow: 'hidden' }}>
+              {/* Chat messages */}
+              <div style={{ maxHeight: 200, overflowY: 'auto', padding: 12 }}>
+                {chatMessages.length === 0 ? (
+                  <div style={{ color: '#666', fontSize: 12, textAlign: 'center', padding: '16px 0' }}>
+                    {video.transcriptSegments ? (
+                      <>
+                        <p style={{ marginBottom: 8 }}>Try commands like:</p>
+                        <p style={{ color: '#888' }}>"Remove the first 10 seconds"</p>
+                        <p style={{ color: '#888' }}>"Cut out when I say um"</p>
+                        <p style={{ color: '#888' }}>"Trim after I say thank you"</p>
+                      </>
+                    ) : (
+                      <p>Transcribe the video first to enable smart editing commands</p>
+                    )}
+                  </div>
+                ) : (
+                  chatMessages.map(msg => (
+                    <div
+                      key={msg.id}
+                      style={{
+                        marginBottom: 8,
+                        padding: '8px 12px',
+                        borderRadius: 6,
+                        background: msg.role === 'user' ? '#1a1a1a' : '#111',
+                        color: msg.role === 'user' ? '#fff' : '#ccc',
+                        fontSize: 13
+                      }}
+                    >
+                      <div style={{ marginBottom: 4, fontSize: 10, color: '#666', fontWeight: 500 }}>
+                        {msg.role === 'user' ? 'You' : 'AI'}
+                      </div>
+                      <div style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</div>
+                      {msg.suggestedCuts && msg.suggestedCuts.length > 0 && (
+                        <div style={{ marginTop: 8, padding: '8px', background: 'rgba(255, 26, 26, 0.1)', borderRadius: 4, fontSize: 11 }}>
+                          <div style={{ color: '#ff6b6b', marginBottom: 4 }}>Added cuts:</div>
+                          {msg.suggestedCuts.map((cut, i) => (
+                            <div key={i} style={{ color: '#888' }}>
+                              • {formatTime(cut.start)} - {formatTime(cut.end)}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+                {chatProcessing && (
+                  <div style={{ padding: '8px 12px', color: '#888', fontSize: 12 }}>
+                    <span style={{ display: 'inline-block', animation: 'pulse 1s infinite' }}>Processing...</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Chat input */}
+              <div style={{ display: 'flex', gap: 8, padding: 12, borderTop: '1px solid #222' }}>
+                <input
+                  ref={chatInputRef}
+                  type="text"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault()
+                      handleChatSubmit()
+                    }
+                  }}
+                  placeholder={video.transcriptSegments ? "Type a command... (e.g., 'remove silences')" : "Transcribe video first for smart editing"}
+                  disabled={chatProcessing || (!openRouterKey && !apiKey)}
+                  style={{
+                    flex: 1,
+                    padding: '10px 14px',
+                    background: '#111',
+                    border: '1px solid #333',
+                    borderRadius: 6,
+                    color: '#fff',
+                    fontSize: 13,
+                    outline: 'none'
+                  }}
+                />
+                <button
+                  onClick={handleChatSubmit}
+                  disabled={chatProcessing || !chatInput.trim() || (!openRouterKey && !apiKey)}
+                  style={{
+                    padding: '10px 16px',
+                    background: chatInput.trim() && (openRouterKey || apiKey) ? '#0070f3' : '#333',
+                    border: 'none',
+                    borderRadius: 6,
+                    color: '#fff',
+                    cursor: chatInput.trim() && (openRouterKey || apiKey) ? 'pointer' : 'not-allowed',
+                    fontSize: 13,
+                    fontWeight: 500,
+                    opacity: chatProcessing ? 0.5 : 1
+                  }}
+                >
+                  {chatProcessing ? '...' : 'Send'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -7546,7 +7854,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                   id: Date.now().toString(),
                                   filename: outputPath.split(/[/\\]/).pop() || 'edited.mp4',
                                   path: outputPath,
-                                  createdAt: new Date().toISOString()
+                                  date: new Date().toISOString(),
+                                  duration: 0,
+                                  size: 0
                                 }
                                 setVideos(prev => [newVideo, ...prev])
                                 setSilenceSegments([])
@@ -7637,7 +7947,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                 try {
                                   const cutsJson = JSON.stringify(fillerSegments.map(s => ({ start: s.start, end: s.end })))
                                   const outputPath = await invoke<string>('multi_cut_video', { inputPath: selectedVideo.path, cutsJson })
-                                  const newVideo: VideoInfo = { id: Date.now().toString(), filename: outputPath.split(/[/\\]/).pop() || 'edited.mp4', path: outputPath, createdAt: new Date().toISOString() }
+                                  const newVideo: VideoInfo = { id: Date.now().toString(), filename: outputPath.split(/[/\\]/).pop() || 'edited.mp4', path: outputPath, date: new Date().toISOString(), duration: 0, size: 0 }
                                   setVideos(prev => [newVideo, ...prev])
                                   setFillerSegments([])
                                   alert(`Filler words removed!\n${outputPath}`)
@@ -7666,7 +7976,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                 }
                                 const cutsJson = JSON.stringify(merged)
                                 const outputPath = await invoke<string>('multi_cut_video', { inputPath: selectedVideo.path, cutsJson })
-                                const newVideo: VideoInfo = { id: Date.now().toString(), filename: outputPath.split(/[/\\]/).pop() || 'edited.mp4', path: outputPath, createdAt: new Date().toISOString() }
+                                const newVideo: VideoInfo = { id: Date.now().toString(), filename: outputPath.split(/[/\\]/).pop() || 'edited.mp4', path: outputPath, date: new Date().toISOString(), duration: 0, size: 0 }
                                 setVideos(prev => [newVideo, ...prev])
                                 setSilenceSegments([])
                                 setFillerSegments([])
@@ -10549,6 +10859,8 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             }
           }}
           onCancel={() => setEditingVideo(null)}
+          openRouterKey={openRouterKey}
+          apiKey={apiKey}
         />
       )}
     </div>
