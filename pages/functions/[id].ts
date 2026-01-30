@@ -703,7 +703,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const player = new Plyr('#player', {
       controls: ['play-large', 'play', 'progress', 'current-time', 'mute', 'volume', 'settings', 'fullscreen'],
       settings: ['speed'],
-      speed: { selected: 1, options: [0.5, 0.75, 1, 1.25, 1.5, 2] },
+      speed: { selected: 1.3, options: [0.5, 0.75, 1, 1.25, 1.3, 1.5, 2] },
       keyboard: { focused: true, global: false }
     });
 

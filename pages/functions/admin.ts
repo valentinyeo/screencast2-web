@@ -449,7 +449,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             ${v.hasTranscript ? '<span class="badge transcript">Transcript</span>' : ''}
             <span class="badge ext">${v.ext}</span>
             <button class="btn" onclick="copyUrl('${v.id}')">Copy URL</button>
-            <button class="btn delete" onclick="deleteVideo('${v.id}', '${v.ext}')">Delete</button>
+            <button class="btn delete" onclick="deleteVideo('${v.id}', '${v.ext}', event)">Delete</button>
           </div>
         </div>
         `).join('')}
@@ -468,7 +468,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             <div class="tile-meta">${formatDate(v.date)}${v.hasTranscript ? ' · Transcribed' : ''}</div>
             <div class="tile-actions">
               <button class="btn" onclick="event.stopPropagation(); copyUrl('${v.id}')">Copy URL</button>
-              <button class="btn delete" onclick="event.stopPropagation(); deleteVideo('${v.id}', '${v.ext}')">Delete</button>
+              <button class="btn delete" onclick="event.stopPropagation(); deleteVideo('${v.id}', '${v.ext}', event)">Delete</button>
             </div>
           </div>
         </div>
@@ -502,7 +502,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           </div>
           <div class="actions">
             <button class="btn" onclick="copyUrl('${s.id}')">Copy URL</button>
-            <button class="btn delete" onclick="deleteScreenshot('${s.id}')">Delete</button>
+            <button class="btn delete" onclick="deleteScreenshot('${s.id}', event)">Delete</button>
           </div>
         </div>
         `).join('')}
@@ -519,7 +519,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             <div class="tile-meta">${formatDate(s.date)} · ${formatSize(s.size)}</div>
             <div class="tile-actions">
               <button class="btn" onclick="event.stopPropagation(); copyUrl('${s.id}')">Copy URL</button>
-              <button class="btn delete" onclick="event.stopPropagation(); deleteScreenshot('${s.id}')">Delete</button>
+              <button class="btn delete" onclick="event.stopPropagation(); deleteScreenshot('${s.id}', event)">Delete</button>
             </div>
           </div>
         </div>
@@ -560,10 +560,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       });
     }
 
-    async function deleteVideo(id, ext) {
+    async function deleteVideo(id, ext, e) {
       if (!confirm('Delete this video? This cannot be undone.')) return;
 
-      const btn = event.target;
+      const btn = e ? e.target : document.activeElement;
       btn.disabled = true;
       btn.textContent = 'Deleting...';
 
@@ -588,10 +588,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       }
     }
 
-    async function deleteScreenshot(id) {
+    async function deleteScreenshot(id, e) {
       if (!confirm('Delete this screenshot? This cannot be undone.')) return;
 
-      const btn = event.target;
+      const btn = e ? e.target : document.activeElement;
       btn.disabled = true;
       btn.textContent = 'Deleting...';
 

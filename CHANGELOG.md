@@ -2,6 +2,27 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.154] - 2026-01-30
+
+### Added
+- **Delete screenshots from Cloudflare** (SC2-64)
+  - New "Delete from Cloudflare" button in screenshot detail view
+  - New API endpoint for authenticated screenshot deletion
+
+### Fixed
+- **Admin interface delete buttons** (SC2-63, SC2-65)
+  - Delete buttons now work correctly (fixed event handling)
+- **Arrow tool improvements** (SC2-67)
+  - Wider default arrows (5px instead of 3px)
+  - Pointy arrowhead instead of round
+  - Width range increased (2-12px)
+- **Active tab styling** (SC2-52)
+  - White underline instead of blue
+
+### Changed
+- **Default video playback speed** (SC2-62)
+  - Cloudflare video pages now default to 1.3x playback
+
 ## [0.1.153] - 2026-01-30
 
 ### Fixed

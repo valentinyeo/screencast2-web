@@ -235,6 +235,15 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.154',
+    date: '2026-01-30',
+    changes: [
+      { type: 'added', text: 'Delete screenshots from Cloudflare button (SC2-64)' },
+      { type: 'fixed', text: 'Arrow tool: wider default, pointy head (SC2-67)' },
+      { type: 'fixed', text: 'Active tab now uses white underline (SC2-52)' },
+    ]
+  },
+  {
     version: '0.1.153',
     date: '2026-01-30',
     changes: [
@@ -1459,7 +1468,7 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
     const canvasRef = useRef<HTMLCanvasElement>(null)
     const [tool, setTool] = useState<EditorTool>('arrow')
     const [color, setColor] = useState('#ff0000')
-    const [lineWidth, setLineWidth] = useState(3)
+    const [lineWidth, setLineWidth] = useState(5)
     const [actions, setActions] = useState<DrawAction[]>([])
     const [cropArea, setCropArea] = useState<CropArea | null>(null)
     const [isDrawing, setIsDrawing] = useState(false)
@@ -1492,21 +1501,27 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
 
     // Draw arrow helper
     const drawArrow = useCallback((ctx: CanvasRenderingContext2D, fromX: number, fromY: number, toX: number, toY: number, arrowColor: string, width: number) => {
-      const headLen = width * 4
+      const headLen = width * 5 // Longer arrowhead
+      const headAngle = Math.PI / 5 // Narrower angle = pointier head (was PI/6 = 30°, now PI/5 = 36°)
       const angle = Math.atan2(toY - fromY, toX - fromX)
       ctx.strokeStyle = arrowColor
       ctx.fillStyle = arrowColor
       ctx.lineWidth = width
-      ctx.lineCap = 'round'
-      ctx.lineJoin = 'round'
+      ctx.lineCap = 'butt' // Flat end for shaft
+      ctx.lineJoin = 'miter' // Sharp corners
+      // Draw shaft (stop before arrowhead)
+      const shaftEndX = toX - headLen * 0.5 * Math.cos(angle)
+      const shaftEndY = toY - headLen * 0.5 * Math.sin(angle)
       ctx.beginPath()
       ctx.moveTo(fromX, fromY)
-      ctx.lineTo(toX, toY)
+      ctx.lineTo(shaftEndX, shaftEndY)
       ctx.stroke()
+      // Draw pointy arrowhead
       ctx.beginPath()
-      ctx.moveTo(toX, toY)
-      ctx.lineTo(toX - headLen * Math.cos(angle - Math.PI / 6), toY - headLen * Math.sin(angle - Math.PI / 6))
-      ctx.lineTo(toX - headLen * Math.cos(angle + Math.PI / 6), toY - headLen * Math.sin(angle + Math.PI / 6))
+      ctx.moveTo(toX, toY) // Tip
+      ctx.lineTo(toX - headLen * Math.cos(angle - headAngle), toY - headLen * Math.sin(angle - headAngle))
+      ctx.lineTo(toX - headLen * 0.4 * Math.cos(angle), toY - headLen * 0.4 * Math.sin(angle)) // Indent at base
+      ctx.lineTo(toX - headLen * Math.cos(angle + headAngle), toY - headLen * Math.sin(angle + headAngle))
       ctx.closePath()
       ctx.fill()
     }, [])
@@ -1688,7 +1703,7 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
             <div style={{ height: '1px', background: '#333', margin: '4px 0' }} />
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
               <span style={{ fontSize: '10px', color: '#666' }}>Width</span>
-              <input type="range" min="1" max="8" value={lineWidth} onChange={e => setLineWidth(Number(e.target.value))} style={{ width: '36px' }} />
+              <input type="range" min="2" max="12" value={lineWidth} onChange={e => setLineWidth(Number(e.target.value))} style={{ width: '36px' }} />
             </div>
             <div style={{ height: '1px', background: '#333', margin: '4px 0' }} />
             <button style={{ ...toolBtnStyle(false), opacity: actions.length > 0 || cropArea ? 1 : 0.3 }} onClick={handleUndo} disabled={actions.length === 0 && !cropArea} title="Undo (Ctrl+Z)">
@@ -4021,6 +4036,60 @@ export default function App() {
       const errMsg = error instanceof Error ? error.message : 'Unknown error'
       addLog(`Delete failed: ${errMsg}`)
       alert(`Failed to delete from Cloudflare: ${errMsg}`)
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const deleteScreenshotFromCloudflare = async (screenshot: ScreenshotInfo) => {
+    if (!uploadSecret) {
+      addLog('ERROR: Missing upload secret')
+      alert('Please set your Upload Secret in Settings first')
+      setView('settings')
+      return
+    }
+
+    if (!screenshot.cloudflareUrl) {
+      alert('This screenshot is not shared on Cloudflare')
+      return
+    }
+
+    setUploading(true)
+    addLog(`Deleting screenshot from Cloudflare: ${screenshot.filename}`)
+
+    try {
+      const apiUrl = 'https://screencast2.com/api/delete-screenshots'
+      const deleteResponse = await tauriFetch(apiUrl, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${uploadSecret}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ ids: [screenshot.id] })
+      })
+
+      if (!deleteResponse.ok) {
+        const errorText = await deleteResponse.text()
+        throw new Error(`HTTP ${deleteResponse.status}: ${errorText}`)
+      }
+
+      addLog('Successfully deleted screenshot from Cloudflare')
+
+      // Remove cloudflareUrl from screenshot info
+      const updated = screenshots.map(s =>
+        s.id === screenshot.id ? { ...s, cloudflareUrl: undefined } : s
+      )
+      setScreenshots(updated)
+      localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+
+      if (selectedScreenshot?.id === screenshot.id) {
+        setSelectedScreenshot({ ...selectedScreenshot, cloudflareUrl: undefined })
+      }
+
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : 'Unknown error'
+      addLog(`Delete failed: ${errMsg}`)
+      alert(`Failed to delete screenshot from Cloudflare: ${errMsg}`)
     } finally {
       setUploading(false)
     }
@@ -6392,6 +6461,13 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 >
                   Copy URL <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(C)</span>
                 </button>
+                <button
+                  style={{...styles.sidebarActionButton, color: '#888', ...(uploading ? styles.actionButtonDisabled : {})}}
+                  onClick={() => deleteScreenshotFromCloudflare(selectedScreenshot)}
+                  disabled={uploading}
+                >
+                  Delete from Cloudflare
+                </button>
               </>
             )}
 
@@ -8537,7 +8613,7 @@ const createThemedStyles = (theme: ThemeTokens): { [key: string]: React.CSSPrope
   },
   tabButtonActive: {
     color: theme.fg,
-    borderBottomColor: theme.accent,
+    borderBottomColor: '#fff',
     fontWeight: 500,
     opacity: 1,
   },
