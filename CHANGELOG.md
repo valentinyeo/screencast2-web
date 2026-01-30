@@ -2,6 +2,25 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.145] - 2026-01-30
+
+### Added
+- **Screenshot list limit** (NCAS-31)
+  - Shows only 30 most recent screenshots by default
+  - "Show All" button to expand and see all screenshots
+- **Vim-style navigation** (NCAS-24)
+  - `gg` jumps to first item
+  - `G` (Shift+G) jumps to last item
+
+### Fixed
+- **Removed console noise** (NCAS-28)
+  - Cleaned up debug console.log statements from AI analysis and topic extraction
+- **Button sizing** (NCAS-26)
+  - Text buttons now properly expand to fit content instead of 26px fixed width
+- **Version visibility** (NCAS-34)
+  - Larger, bolder version number in bottom-right corner (16px, bold)
+  - Version now shows on video detail and screenshot detail views too
+
 ## [0.1.144] - 2026-01-29
 
 ### Fixed

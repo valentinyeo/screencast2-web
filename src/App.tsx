@@ -224,6 +224,15 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.145',
+    date: '2026-01-30',
+    changes: [
+      { type: 'added', text: 'Screenshot list limited to 30 items with "Show All" option (NCAS-31)' },
+      { type: 'added', text: 'Vim navigation: gg to top, G to bottom (NCAS-24)' },
+      { type: 'fixed', text: 'Cleaned up console noise, button sizing, version visibility (NCAS-26, NCAS-28, NCAS-34)' },
+    ]
+  },
+  {
     version: '0.1.144',
     date: '2026-01-29',
     changes: [
@@ -1350,6 +1359,7 @@ export default function App() {
     return (saved === 'tile' || saved === 'list') ? saved : 'tile'
   })
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
+  const [screenshotsExpanded, setScreenshotsExpanded] = useState(false)
   const [videos, setVideos] = useState<VideoInfo[]>([])
   const [screenshots, setScreenshots] = useState<ScreenshotInfo[]>([])
   const [codec, setCodec] = useState<Codec>('av1')
@@ -1378,6 +1388,7 @@ export default function App() {
   const [editingScreenshot, setEditingScreenshot] = useState<ScreenshotInfo | null>(null)
   const imageEditorRef = useRef<any>(null)
   const [focusedId, setFocusedId] = useState<string | null>(null) // null means no item focused
+  const focusedIdRef = useRef<string | null>(null) // Ref to avoid stale closures in event handlers
   const [selectedScreenshot, setSelectedScreenshot] = useState<ScreenshotInfo | null>(null)
   const [editingScreenshotFilename, setEditingScreenshotFilename] = useState(false)
   const [tempScreenshotFilename, setTempScreenshotFilename] = useState('')
@@ -2547,10 +2558,6 @@ export default function App() {
     }
 
     addLog(`[AI] Analyzing screenshot: ${screenshotInfo.filename}`)
-    console.log('[AI DEBUG] analyzeScreenshot called for:', screenshotInfo.id, screenshotInfo.filename)
-    console.log('[AI DEBUG] API key present:', !!storedOpenRouterKey)
-    console.log('[AI DEBUG] cloudflareUrl:', screenshotInfo.cloudflareUrl || '(none)')
-    console.log('[AI DEBUG] path:', screenshotInfo.path || '(none)')
 
     // Mark as analyzing (with localStorage sync to prevent state loss)
     setScreenshots(prev => {
@@ -2569,7 +2576,6 @@ export default function App() {
         // Use Cloudflare URL directly - more efficient, no base64 encoding needed
         imageUrl = screenshotInfo.cloudflareUrl
         addLog(`[AI] Using Cloudflare URL directly: ${imageUrl}`)
-        console.log('[AI DEBUG] Using Cloudflare URL:', imageUrl)
       } else if (screenshotInfo.path) {
         // Fallback: Read local file and convert to base64
         addLog(`[AI] Reading screenshot from: ${screenshotInfo.path}`)
@@ -2586,13 +2592,11 @@ export default function App() {
         const imageBase64 = btoa(binaryString)
         imageUrl = `data:image/png;base64,${imageBase64}`
         addLog(`[AI] Base64 length: ${imageBase64.length}`)
-        console.log('[AI DEBUG] Using base64, length:', imageBase64.length)
       } else {
         throw new Error('No image source available')
       }
 
       addLog('[AI] Sending screenshot to OpenRouter for analysis...')
-      console.log('[AI DEBUG] Making API call to OpenRouter...')
 
       const analysisResponse = await tauriFetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
@@ -2629,7 +2633,6 @@ export default function App() {
         const analysisData = await analysisResponse.json()
         addLog(`[AI] Response data: ${JSON.stringify(analysisData).slice(0, 200)}...`)
         const title = analysisData.choices?.[0]?.message?.content?.trim() || ''
-        console.log('[AI DEBUG] Title received from API:', title || '(empty)')
         if (!title) {
           addLog('[AI] Warning: Empty title received from AI')
         }
@@ -2672,20 +2675,16 @@ export default function App() {
         }
 
         // Update screenshot with title and new path
-        console.log('[AI DEBUG] About to update state with title:', title, 'for id:', screenshotInfo.id)
         setScreenshots(prev => {
-          console.log('[AI DEBUG] Current state before update:', prev.find(s => s.id === screenshotInfo.id)?.title)
           const updated = prev.map(s =>
             s.id === screenshotInfo.id ? { ...s, title, analyzing: false, path: newPath, filename: newFilename } : s
           )
-          console.log('[AI DEBUG] State update completed, saving to localStorage')
           localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
           return updated
         })
       } else {
         const errorText = await analysisResponse.text()
         addLog(`[AI] Analysis failed (${analysisResponse.status}): ${errorText}`)
-        console.error('[AI DEBUG] Analysis API failed:', analysisResponse.status, errorText)
         setScreenshots(prev => {
           const updated = prev.map(s =>
             s.id === screenshotInfo.id ? { ...s, analyzing: false } : s
@@ -2696,7 +2695,6 @@ export default function App() {
       }
     } catch (error) {
       addLog(`[AI] Analysis error: ${error}`)
-      console.error('[AI DEBUG] Screenshot analysis error:', error)
       setScreenshots(prev => {
         const updated = prev.map(s =>
           s.id === screenshotInfo.id ? { ...s, analyzing: false } : s
@@ -3723,16 +3721,10 @@ export default function App() {
 
   // Extract topics from transcript using AI
   const extractTopics = async (video: VideoInfo) => {
-    console.log('[extractTopics] Starting topic extraction for:', video.filename)
-
     if (!video.transcript || !video.transcriptSegments) {
-      console.log('[extractTopics] Missing transcript or segments')
       alert('Please transcribe the video first')
       return
     }
-
-    console.log('[extractTopics] Transcript length:', video.transcript.length)
-    console.log('[extractTopics] Segments count:', video.transcriptSegments.length)
 
     // Update video to show extracting state
     const updatedVideos = videos.map(v =>
@@ -3760,13 +3752,11 @@ export default function App() {
 
       const topicKey = storedOpenRouterKey || storedApiKey
       if (!topicKey) {
-        console.log('[extractTopics] No API key found')
         alert('Please set your OpenRouter or Groq API key in Settings first')
         setView('settings')
         return
       }
 
-      console.log('[extractTopics] Using API:', storedOpenRouterKey ? 'OpenRouter' : 'Groq')
       addLog('Extracting topics from transcript...')
 
       const apiUrl = storedOpenRouterKey
@@ -3786,7 +3776,6 @@ export default function App() {
         .map(seg => `[${formatTimestamp(seg.start)}] ${seg.text}`)
         .join('\n')
 
-      console.log('[extractTopics] Sending API request to:', apiUrl)
       const response = await tauriFetch(apiUrl, {
         method: 'POST',
         headers,
@@ -3824,32 +3813,23 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       })
 
       if (!response.ok) {
-        const errorText = await response.text()
-        console.error('[extractTopics] API error:', response.status, errorText)
         throw new Error(`Topic extraction API error: ${response.status}`)
       }
 
       const data = await response.json()
-      console.log('[extractTopics] API response:', data)
       const content = data.choices[0].message.content.trim()
-      console.log('[extractTopics] Raw content:', content)
 
       // Parse JSON response
       let topics: TopicCluster[] = []
       try {
         // Remove markdown code blocks if present
         const jsonContent = content.replace(/```json\n?/g, '').replace(/```\n?/g, '')
-        console.log('[extractTopics] Cleaned JSON:', jsonContent)
         topics = JSON.parse(jsonContent)
-        console.log('[extractTopics] Parsed topics:', topics)
       } catch (e) {
-        console.error('[extractTopics] JSON parse error:', e)
-        console.error('[extractTopics] Failed content:', content)
         throw new Error('Failed to parse topic extraction response')
       }
 
       // Cluster keyframes and transcript for each topic
-      console.log('[extractTopics] Clustering keyframes and transcript...')
       topics = topics.map(topic => {
         // Find keyframes in this topic's time range (if keyframes exist)
         const topicKeyframes = video.keyframes?.filter(
@@ -3868,7 +3848,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           transcriptText: topicTranscript
         }
       })
-      console.log('[extractTopics] Final topics with clusters:', topics)
 
       // Update video with topics (in memory only)
       const finalVideos = videos.map(v =>
@@ -3894,11 +3873,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       // Switch to keyframes tab to show topics
       setActiveTab('keyframes')
 
-      console.log('[extractTopics] Success! Extracted', topics.length, 'topics')
       addLog(`Extracted ${topics.length} topics from ${video.filename}`)
 
     } catch (error) {
-      console.error('Topic extraction failed:', error)
       addLog(`Topic extraction error: ${error}`)
 
       // Reset extracting state
@@ -4336,14 +4313,20 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [view])
 
-  // Main view j/k/Enter keyboard navigation for items
+  // Main view j/k/Enter/gg/G keyboard navigation for items
   useEffect(() => {
     if (view !== 'main') return
     if (selectedVideo || editingScreenshot) return // Don't navigate when detail view is open
 
     // Get flat array of items based on current tab
-    const items = mainTab === 'videos' ? videos : screenshots
+    // For screenshots, respect the 30-item limit unless expanded
+    const SCREENSHOT_LIMIT = 30
+    const items = mainTab === 'videos'
+      ? videos
+      : (screenshotsExpanded ? screenshots : screenshots.slice(0, SCREENSHOT_LIMIT))
     const totalItems = items.length
+
+    let pendingG = false // Track if 'g' was pressed for 'gg' combo
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement
@@ -4353,44 +4336,80 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       // j: Move to next item
       if (e.key === 'j' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
         e.preventDefault()
+        pendingG = false
         if (totalItems === 0) return
-        const currentIndex = focusedId ? items.findIndex(item => item.id === focusedId) : -1
+        const currentFocusedId = focusedIdRef.current
+        const currentIndex = currentFocusedId ? items.findIndex(item => item.id === currentFocusedId) : -1
         const nextIndex = currentIndex < 0 || currentIndex >= totalItems - 1 ? 0 : currentIndex + 1
         setFocusedId(items[nextIndex].id)
+        return
       }
 
       // k: Move to previous item
       if (e.key === 'k' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
         e.preventDefault()
+        pendingG = false
         if (totalItems === 0) return
-        const currentIndex = focusedId ? items.findIndex(item => item.id === focusedId) : -1
+        const currentFocusedId = focusedIdRef.current
+        const currentIndex = currentFocusedId ? items.findIndex(item => item.id === currentFocusedId) : -1
         const prevIndex = currentIndex <= 0 ? totalItems - 1 : currentIndex - 1
         setFocusedId(items[prevIndex].id)
+        return
       }
 
-      // Enter: Open focused item
+      // G (Shift+g): Jump to last item
+      if (e.key === 'G' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        pendingG = false
+        if (totalItems === 0) return
+        setFocusedId(items[totalItems - 1].id)
+        return
+      }
+
+      // gg: Jump to first item (two 'g' presses)
+      if (e.key === 'g' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        if (pendingG) {
+          // Second 'g' - jump to top
+          pendingG = false
+          if (totalItems === 0) return
+          setFocusedId(items[0].id)
+        } else {
+          // First 'g' - wait for second
+          pendingG = true
+          // Reset pendingG after 500ms if no second 'g'
+          setTimeout(() => { pendingG = false }, 500)
+        }
+        return
+      }
+
+      // Any other key resets pendingG
+      pendingG = false
+
+      // Enter: Open focused item (detail view)
       if (e.key === 'Enter' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
-        if (!focusedId) return
-        const focusedItem = items.find(item => item.id === focusedId)
+        const currentFocusedId = focusedIdRef.current
+        if (!currentFocusedId) return
+        const focusedItem = items.find(item => item.id === currentFocusedId)
         if (!focusedItem) return
         e.preventDefault()
         if (mainTab === 'videos') {
           setSelectedVideo(focusedItem as VideoInfo)
         } else {
-          // For screenshots, open the file
-          const screenshot = focusedItem as ScreenshotInfo
-          if (screenshot.path) {
-            invoke('open_file', { path: screenshot.path }).catch((err) => {
-              addLog(`Failed to open screenshot: ${err}`)
-            })
-          }
+          // For screenshots, open detail view (consistent with video behavior)
+          setSelectedScreenshot(focusedItem as ScreenshotInfo)
         }
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [view, mainTab, videos, screenshots, focusedId, selectedVideo, editingScreenshot])
+  }, [view, mainTab, videos, screenshots, screenshotsExpanded, selectedVideo, editingScreenshot])
+
+  // Keep focusedIdRef in sync with focusedId state
+  useEffect(() => {
+    focusedIdRef.current = focusedId
+  }, [focusedId])
 
   // Reset focusedId when switching tabs
   useEffect(() => {
@@ -4937,6 +4956,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         </div>
       </div>
 
+      {/* Version footer */}
+      <div style={styles.versionFooter}>v{version}</div>
+
       {/* Import Status Bar */}
       {importing && (
         <div style={{
@@ -5164,6 +5186,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             </button>
           </div>
         </div>
+
+        {/* Version footer */}
+        <div style={styles.versionFooter}>v{version}</div>
       </div>
     )
   }
@@ -5187,13 +5212,47 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               <div style={styles.emptyHint}>Press Ctrl+Alt+S to capture screenshot</div>
             </div>
           ) : (
+            <>
+            {screenshots.length > 30 && (
+              <div style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginTop: 16,
+                padding: '12px 16px',
+                background: '#0a0a0a',
+                border: '1px solid #222',
+                borderRadius: 8
+              }}>
+                <span style={{ color: '#888', fontSize: 13 }}>
+                  Showing 30 of {screenshots.length} screenshots
+                </span>
+                <button
+                  style={{
+                    background: '#1a1a1a',
+                    border: '1px solid #333',
+                    color: '#4a9eff',
+                    padding: '6px 12px',
+                    borderRadius: 4,
+                    cursor: 'pointer',
+                    fontSize: 12,
+                    transition: 'background 0.2s'
+                  }}
+                  onClick={() => openUrl('https://screencast2.com/admin')}
+                  onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
+                  onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
+                >
+                  View all in Admin
+                </button>
+              </div>
+            )}
             <div style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
               gap: 16,
               marginTop: 24
             }}>
-              {screenshots.map(screenshot => (
+              {screenshots.slice(0, 30).map(screenshot => (
                 <div
                   key={screenshot.id}
                   tabIndex={0}
@@ -5494,6 +5553,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 </div>
               ))}
             </div>
+            </>
           )}
         </main>
       </div>
@@ -6146,6 +6206,39 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         </div>
       </div>
 
+      {/* Stats bar - matching web admin style */}
+      {(() => {
+        const totalVideoSize = videos.reduce((sum, v) => sum + (v.size || 0), 0)
+        const totalScreenshotSize = screenshots.reduce((sum, s) => sum + (s.size || 0), 0)
+        const totalSize = totalVideoSize + totalScreenshotSize
+        const formatBytes = (bytes: number) => {
+          if (bytes < 1024) return bytes + ' B'
+          if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
+          if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
+          return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB'
+        }
+        return (
+          <div style={styles.statsBar}>
+            <div style={styles.statItem}>
+              <div style={styles.statValue}>{videos.length}</div>
+              <div style={styles.statLabel}>Videos</div>
+            </div>
+            <div style={styles.statItem}>
+              <div style={styles.statValue}>{screenshots.length}</div>
+              <div style={styles.statLabel}>Screenshots</div>
+            </div>
+            <div style={styles.statItem}>
+              <div style={styles.statValue}>{formatBytes(totalSize)}</div>
+              <div style={styles.statLabel}>Local Storage</div>
+            </div>
+            <div style={styles.statItem}>
+              <div style={styles.statValue}>{videos.filter(v => v.cloudflareUrl).length}</div>
+              <div style={styles.statLabel}>Uploaded</div>
+            </div>
+          </div>
+        )
+      })()}
+
       {/* Tab bar for Videos/Screenshots */}
       <div style={styles.tabBar}>
         <div style={styles.tabButtons}>
@@ -6154,7 +6247,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               ...styles.tabButton,
               ...(mainTab === 'videos' ? styles.tabButtonActive : {})
             }}
-            onClick={() => setMainTab('videos')}
+            onClick={() => { setMainTab('videos'); setScreenshotsExpanded(false) }}
           >
             Videos ({videos.length})
           </button>
@@ -6175,6 +6268,33 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         >
           {viewMode === 'tile' ? 'List' : 'Grid'}
         </button>
+      </div>
+
+      {/* Stats bar */}
+      <div style={{
+        display: 'flex',
+        gap: 1,
+        marginBottom: 16,
+        background: '#333',
+        borderRadius: 8,
+        overflow: 'hidden'
+      }}>
+        <div style={{ flex: 1, textAlign: 'center', padding: '12px 8px', background: '#0a0a0a' }}>
+          <div style={{ fontSize: 16, fontWeight: 500, color: '#fff' }}>{videos.length}</div>
+          <div style={{ fontSize: 10, color: '#666', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 2 }}>Videos</div>
+        </div>
+        <div style={{ flex: 1, textAlign: 'center', padding: '12px 8px', background: '#0a0a0a' }}>
+          <div style={{ fontSize: 16, fontWeight: 500, color: '#fff' }}>{screenshots.length}</div>
+          <div style={{ fontSize: 10, color: '#666', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 2 }}>Screenshots</div>
+        </div>
+        <div style={{ flex: 1, textAlign: 'center', padding: '12px 8px', background: '#0a0a0a' }}>
+          <div style={{ fontSize: 16, fontWeight: 500, color: '#fff' }}>{formatSize(videos.reduce((acc, v) => acc + (v.size || 0), 0) + screenshots.reduce((acc, s) => acc + (s.size || 0), 0))}</div>
+          <div style={{ fontSize: 10, color: '#666', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 2 }}>Local Storage</div>
+        </div>
+        <div style={{ flex: 1, textAlign: 'center', padding: '12px 8px', background: '#0a0a0a' }}>
+          <div style={{ fontSize: 16, fontWeight: 500, color: '#fff' }}>{videos.filter(v => v.cloudflareUrl).length + screenshots.filter(s => s.cloudflareUrl).length}</div>
+          <div style={{ fontSize: 10, color: '#666', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 2 }}>Uploaded</div>
+        </div>
       </div>
 
       {/* Content area - Videos or Screenshots based on tab */}
@@ -6500,7 +6620,13 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           )
         ) : (
           // Screenshots tab content
-          screenshots.length === 0 ? (
+          (() => {
+            const SCREENSHOT_LIMIT = 30
+            const displayedScreenshots = screenshotsExpanded ? screenshots : screenshots.slice(0, SCREENSHOT_LIMIT)
+            const hiddenCount = screenshots.length - SCREENSHOT_LIMIT
+            const showExpander = !screenshotsExpanded && hiddenCount > 0
+
+            return screenshots.length === 0 ? (
             <div style={styles.emptyStateMain}>
               <div style={styles.emptyText}>No screenshots yet</div>
               <div style={styles.emptyHint}>Press Ctrl+Alt+S to capture screenshot</div>
@@ -6508,7 +6634,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           ) : viewMode === 'list' ? (
             // List view for screenshots
             <div style={styles.videoListMain}>
-              {groupByDate(screenshots).map(({ group, items }) => (
+              {groupByDate(displayedScreenshots).map(({ group, items }) => (
                 <div key={group}>
                   <div style={styles.dateGroupHeader}>{group}</div>
                   {items.map(screenshot => {
@@ -6521,16 +6647,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         ...styles.videoCardMain,
                         ...(isFocused ? { outline: '2px solid #4a9eff', outlineOffset: -2 } : {})
                       }}
-                      onClick={async () => {
-                        if (screenshot.path) {
-                          try {
-                            await invoke('open_file', { path: screenshot.path })
-                            addLog('Screenshot opened')
-                          } catch (err) {
-                            addLog(`Failed to open screenshot: ${err}`)
-                          }
-                        }
-                      }}
+                      onClick={() => setSelectedScreenshot(screenshot)}
                     >
                       <div style={{
                         width: 72,
@@ -6661,11 +6778,53 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   })}
                 </div>
               ))}
+              {/* Show more / Admin link section */}
+              {showExpander && (
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 16,
+                  padding: '24px 0',
+                  borderTop: '1px solid #222',
+                  marginTop: 16
+                }}>
+                  <button
+                    style={{
+                      background: '#1a1a1a',
+                      border: '1px solid #333',
+                      borderRadius: 6,
+                      padding: '10px 20px',
+                      color: '#fff',
+                      fontSize: 13,
+                      cursor: 'pointer'
+                    }}
+                    onClick={() => setScreenshotsExpanded(true)}
+                  >
+                    Show {hiddenCount} more screenshots
+                  </button>
+                  <span style={{ color: '#666' }}>or</span>
+                  <button
+                    style={{
+                      background: 'transparent',
+                      border: '1px solid #333',
+                      borderRadius: 6,
+                      padding: '10px 20px',
+                      color: '#4a9eff',
+                      fontSize: 13,
+                      cursor: 'pointer'
+                    }}
+                    onClick={() => openUrl('https://screencast2.com/admin')}
+                  >
+                    View all in Admin
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             // Tile view for screenshots
             <div>
-              {groupByDate(screenshots).map(({ group, items }) => (
+              {groupByDate(displayedScreenshots).map(({ group, items }) => (
                 <div key={group} style={{ marginBottom: 24 }}>
                   <div style={styles.dateGroupHeader}>{group}</div>
                   <div style={{
@@ -6704,24 +6863,11 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           if (!isFocused) e.currentTarget.style.borderColor = '#222'
                           e.currentTarget.style.transform = 'translateY(0)'
                         }}
-                        onClick={async () => {
-                          if (screenshot.path) {
-                            try {
-                              await invoke('open_file', { path: screenshot.path })
-                              addLog('Screenshot opened')
-                            } catch (err) {
-                              addLog(`Failed to open screenshot: ${err}`)
-                            }
-                          }
-                        }}
+                        onClick={() => setSelectedScreenshot(screenshot)}
                         onKeyDown={async (e) => {
-                          if (e.key === 'Enter' && screenshot.path) {
-                            try {
-                              await invoke('open_file', { path: screenshot.path })
-                              addLog('Screenshot opened')
-                            } catch (err) {
-                              addLog(`Failed to open screenshot: ${err}`)
-                            }
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            setSelectedScreenshot(screenshot)
                           } else if ((e.key === 'c' || e.key === 'C') && screenshot.cloudflareUrl) {
                             e.preventDefault()
                             try {
@@ -6919,8 +7065,51 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   </div>
                 </div>
               ))}
+              {/* Show more / Admin link section */}
+              {showExpander && (
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 16,
+                  padding: '24px 0',
+                  borderTop: '1px solid #222',
+                  marginTop: 16
+                }}>
+                  <button
+                    style={{
+                      background: '#1a1a1a',
+                      border: '1px solid #333',
+                      borderRadius: 6,
+                      padding: '10px 20px',
+                      color: '#fff',
+                      fontSize: 13,
+                      cursor: 'pointer'
+                    }}
+                    onClick={() => setScreenshotsExpanded(true)}
+                  >
+                    Show {hiddenCount} more screenshots
+                  </button>
+                  <span style={{ color: '#666' }}>or</span>
+                  <button
+                    style={{
+                      background: 'transparent',
+                      border: '1px solid #333',
+                      borderRadius: 6,
+                      padding: '10px 20px',
+                      color: '#4a9eff',
+                      fontSize: 13,
+                      cursor: 'pointer'
+                    }}
+                    onClick={() => openUrl('https://screencast2.com/admin')}
+                  >
+                    View all in Admin
+                  </button>
+                </div>
+              )}
             </div>
           )
+          })()
         )}
       </div>
 
@@ -7127,6 +7316,33 @@ const createThemedStyles = (theme: ThemeTokens): { [key: string]: React.CSSPrope
   controlsRight: {
     display: 'flex',
     gap: 8,
+  },
+  statsBar: {
+    display: 'flex',
+    gap: 1,
+    margin: '12px 16px',
+    background: theme.border,
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  statItem: {
+    flex: 1,
+    textAlign: 'center' as const,
+    padding: '12px 8px',
+    background: theme.bgSecondary,
+  },
+  statValue: {
+    fontSize: 16,
+    fontWeight: 500,
+    color: theme.fg,
+    fontVariantNumeric: 'tabular-nums',
+  },
+  statLabel: {
+    fontSize: 10,
+    color: theme.fgTertiary,
+    textTransform: 'uppercase' as const,
+    letterSpacing: '0.5px',
+    marginTop: 2,
   },
   tabBar: {
     display: 'flex',
@@ -7421,11 +7637,15 @@ const createThemedStyles = (theme: ThemeTokens): { [key: string]: React.CSSPrope
     fontWeight: 600
   },
   versionFooter: {
-    position: 'absolute',
-    bottom: 12,
-    right: 16,
-    fontSize: 11,
-    color: '#333'
+    position: 'fixed',
+    bottom: 16,
+    right: 20,
+    fontSize: 16,
+    fontWeight: 600,
+    color: '#666',
+    fontFamily: 'monospace',
+    zIndex: 100,
+    pointerEvents: 'none'
   },
 
   // Settings view

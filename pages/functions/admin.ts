@@ -103,6 +103,21 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
   };
 
+  const formatDate = (dateStr: string) => {
+    const date = new Date(dateStr);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMs / 3600000);
+    const diffDays = Math.floor(diffMs / 86400000);
+
+    if (diffMins < 1) return 'Just now';
+    if (diffMins < 60) return diffMins + 'm ago';
+    if (diffHours < 24) return diffHours + 'h ago';
+    if (diffDays < 7) return diffDays + 'd ago';
+    return date.toLocaleDateString();
+  };
+
   const html = `<!DOCTYPE html>
 <html lang="en" style="color-scheme: dark;">
 <head>
@@ -116,96 +131,174 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       background: #000;
       color: #ededed;
-      padding: 24px;
       line-height: 1.5;
     }
-    .container { max-width: 1000px; margin: 0 auto; }
-    h1 { font-size: 1.25rem; font-weight: 500; margin-bottom: 4px; }
-    .subtitle { color: #666; font-size: 0.875rem; margin-bottom: 24px; }
+    .container { max-width: 900px; margin: 0 auto; padding: 20px; }
+
+    /* Header */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 0;
+      margin-bottom: 16px;
+    }
+    .header h1 { font-size: 15px; font-weight: 500; }
+
+    /* Stats bar - matching app style */
     .stats {
       display: flex;
       gap: 1px;
-      margin-bottom: 24px;
+      margin-bottom: 20px;
       background: #333;
-      border-radius: 6px;
+      border-radius: 8px;
       overflow: hidden;
     }
     .stat {
       flex: 1;
       text-align: center;
-      padding: 16px;
+      padding: 14px 8px;
       background: #0a0a0a;
     }
-    .stat-value { font-size: 1.25rem; font-weight: 500; color: #fff; font-variant-numeric: tabular-nums; }
-    .stat-label { font-size: 0.6875rem; color: #666; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid #222; }
-    th { font-size: 0.6875rem; color: #666; text-transform: uppercase; font-weight: 500; letter-spacing: 0.5px; }
-    tbody tr { transition: background 0.1s; }
-    tbody tr:hover { background: #111; }
-    .video-link { color: #fff; text-decoration: none; }
-    .video-link:hover { text-decoration: underline; }
-    .badge {
-      display: inline-block;
-      padding: 2px 6px;
-      font-size: 0.625rem;
-      border-radius: 4px;
-      background: #222;
-      color: #888;
-      margin-left: 8px;
+    .stat-value { font-size: 18px; font-weight: 500; color: #fff; font-variant-numeric: tabular-nums; }
+    .stat-label { font-size: 10px; color: #666; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px; }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 16px;
+      background: #111;
+      padding: 4px;
+      border-radius: 8px;
+      width: fit-content;
     }
-    .badge.transcript { background: #0f2a1d; color: #22c55e; }
-    .delete-btn {
-      padding: 6px 12px;
-      font-size: 0.75rem;
-      color: #888;
+    .tab {
+      padding: 8px 16px;
       background: transparent;
+      border: none;
+      color: #888;
+      font-size: 13px;
+      cursor: pointer;
+      border-radius: 6px;
+      transition: all 0.15s;
+    }
+    .tab:hover { color: #fff; }
+    .tab.active { background: #222; color: #fff; }
+
+    /* List view - matching app style */
+    .list { display: flex; flex-direction: column; gap: 2px; }
+    .item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      transition: background 0.1s;
+      text-decoration: none;
+      color: inherit;
+    }
+    .item:hover { background: #111; }
+
+    /* Thumbnail */
+    .thumb {
+      width: 72px;
+      height: 40px;
+      background: #111;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      overflow: hidden;
+      position: relative;
+    }
+    .thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .thumb-icon { color: #444; font-size: 14px; }
+
+    /* Info */
+    .info { flex: 1; min-width: 0; }
+    .name {
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #fff;
+    }
+    .meta {
+      font-size: 11px;
+      color: #666;
+      margin-top: 2px;
+    }
+
+    /* Actions */
+    .actions { display: flex; gap: 6px; align-items: center; }
+    .badge {
+      padding: 3px 8px;
+      font-size: 10px;
+      border-radius: 4px;
+      background: #1a1a1a;
+      color: #888;
       border: 1px solid #333;
+    }
+    .badge.transcript { background: #0f2a1d; color: #22c55e; border-color: #166534; }
+    .badge.ext { text-transform: uppercase; }
+
+    .btn {
+      padding: 6px 10px;
+      font-size: 11px;
+      background: #1a1a1a;
+      border: 1px solid #333;
+      color: #888;
       border-radius: 4px;
       cursor: pointer;
       transition: all 0.15s;
     }
-    .delete-btn:hover { background: #ff4444; border-color: #ff4444; color: #fff; }
-    .delete-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .empty { text-align: center; padding: 48px; color: #444; }
-    .size { font-variant-numeric: tabular-nums; color: #888; }
-    .date { color: #888; }
-    .section-title {
-      font-size: 1rem;
-      font-weight: 500;
-      margin-top: 32px;
-      margin-bottom: 16px;
+    .btn:hover { background: #222; color: #fff; border-color: #444; }
+    .btn.delete:hover { background: #441111; color: #ff4444; border-color: #661111; }
+
+    /* Batch controls */
+    .batch-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      padding: 12px;
+      background: #0a0a0a;
+      border: 1px solid #222;
+      border-radius: 8px;
+      margin-bottom: 12px;
     }
-    .batch-controls {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-    }
-    .batch-btn {
-      padding: 6px 12px;
-      font-size: 0.75rem;
+    .batch-bar span { font-size: 12px; color: #888; }
+    .batch-actions { display: flex; gap: 8px; }
+
+    .checkbox { width: 16px; height: 16px; cursor: pointer; flex-shrink: 0; }
+
+    .empty { text-align: center; padding: 48px; color: #444; font-size: 14px; }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 500;
       color: #888;
-      background: transparent;
-      border: 1px solid #333;
-      border-radius: 4px;
-      cursor: pointer;
-      transition: all 0.15s;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin: 24px 0 12px 0;
     }
-    .batch-btn:hover { background: #222; border-color: #444; color: #fff; }
-    .batch-btn.delete:hover { background: #ff4444; border-color: #ff4444; color: #fff; }
-    .batch-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .checkbox-cell { width: 40px; text-align: center; }
-    .screenshot-checkbox { cursor: pointer; width: 16px; height: 16px; }
-    .screenshot-preview { width: 80px; height: auto; border-radius: 4px; }
+
+    /* Hide sections based on active tab */
+    .section { display: none; }
+    .section.active { display: block; }
   </style>
 </head>
 <body>
   <div class="container">
-    <h1>Screencast 2</h1>
-    <p class="subtitle">Video Management</p>
+    <div class="header">
+      <h1>Screencast 2</h1>
+    </div>
 
     <div class="stats">
       <div class="stat">
@@ -218,7 +311,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       </div>
       <div class="stat">
         <div class="stat-value">${formatSize(totalSize)}</div>
-        <div class="stat-label">Total Storage</div>
+        <div class="stat-label">Storage Used</div>
       </div>
       <div class="stat">
         <div class="stat-value">10 GB</div>
@@ -230,86 +323,86 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       </div>
     </div>
 
-    ${videos.length === 0 ? '<div class="empty">No videos uploaded yet.</div>' : `
-    <h2 class="section-title">Videos</h2>
-    <table>
-      <thead>
-        <tr>
-          <th>Video</th>
-          <th>Date</th>
-          <th>Size</th>
-          <th>Type</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('videos')">Screencasts (${videos.length})</button>
+      <button class="tab" onclick="switchTab('screenshots')">Screenshots (${screenshots.length})</button>
+    </div>
+
+    <!-- Videos Section -->
+    <div id="videos-section" class="section active">
+      ${videos.length === 0 ? '<div class="empty">No videos uploaded yet</div>' : `
+      <div class="list">
         ${videos.map(v => `
-        <tr data-id="${v.id}">
-          <td>
-            <a href="/${v.id}" target="_blank" class="video-link">${v.filename}</a>${v.hasTranscript ? '<span class="badge transcript">Transcript</span>' : ''}
-          </td>
-          <td class="date">${new Date(v.date).toLocaleDateString()}</td>
-          <td class="size">${formatSize(v.size)}</td>
-          <td><span class="badge">${v.ext.toUpperCase()}</span></td>
-          <td style="text-align: right;">
-            <button class="delete-btn" onclick="deleteVideo('${v.id}', '${v.ext}')">Delete</button>
-          </td>
-        </tr>
+        <div class="item" data-id="${v.id}">
+          <div class="thumb">
+            <span class="thumb-icon">▶</span>
+          </div>
+          <div class="info">
+            <a href="/${v.id}" target="_blank" class="name">${v.filename}</a>
+            <div class="meta">${formatDate(v.date)} · ${formatSize(v.size)}</div>
+          </div>
+          <div class="actions">
+            ${v.hasTranscript ? '<span class="badge transcript">Transcript</span>' : ''}
+            <span class="badge ext">${v.ext}</span>
+            <button class="btn" onclick="copyUrl('${v.id}')">Copy URL</button>
+            <button class="btn delete" onclick="deleteVideo('${v.id}', '${v.ext}')">Delete</button>
+          </div>
+        </div>
         `).join('')}
-      </tbody>
-    </table>
-    `}
-
-    <h2 class="section-title">
-      Screenshots
-      <div class="batch-controls">
-        <button class="batch-btn" onclick="selectAllScreenshots()">Select All</button>
-        <button class="batch-btn" onclick="deselectAllScreenshots()">Deselect All</button>
-        <button class="batch-btn delete" onclick="deleteSelectedScreenshots()" id="delete-selected-btn" disabled>Delete Selected</button>
       </div>
-    </h2>
+      `}
+    </div>
 
-    ${screenshots.length === 0 ? '<div class="empty">No screenshots uploaded yet.</div>' : `
-    <table id="screenshots-table">
-      <thead>
-        <tr>
-          <th class="checkbox-cell">
-            <input type="checkbox" id="select-all-checkbox" onchange="toggleAllScreenshots(this.checked)">
-          </th>
-          <th>Preview</th>
-          <th>Filename</th>
-          <th>Date</th>
-          <th>Size</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
+    <!-- Screenshots Section -->
+    <div id="screenshots-section" class="section">
+      ${screenshots.length === 0 ? '<div class="empty">No screenshots uploaded yet</div>' : `
+      <div class="batch-bar">
+        <span id="selection-count">0 selected</span>
+        <div class="batch-actions">
+          <button class="btn" onclick="selectAllScreenshots()">Select All</button>
+          <button class="btn" onclick="deselectAllScreenshots()">Deselect All</button>
+          <button class="btn delete" id="delete-selected-btn" onclick="deleteSelectedScreenshots()" disabled>Delete Selected</button>
+        </div>
+      </div>
+      <div class="list">
         ${screenshots.map(s => `
-        <tr data-screenshot-id="${s.id}">
-          <td class="checkbox-cell">
-            <input type="checkbox" class="screenshot-checkbox" value="${s.id}" onchange="updateDeleteButton()">
-          </td>
-          <td>
-            <a href="/${s.id}" target="_blank">
-              <img src="/${s.id}" alt="${s.filename}" class="screenshot-preview">
-            </a>
-          </td>
-          <td>
-            <a href="/${s.id}" target="_blank" class="video-link">${s.filename}</a>
-          </td>
-          <td class="date">${new Date(s.date).toLocaleDateString()}</td>
-          <td class="size">${formatSize(s.size)}</td>
-          <td style="text-align: right;">
-            <button class="delete-btn" onclick="deleteScreenshot('${s.id}')">Delete</button>
-          </td>
-        </tr>
+        <div class="item" data-screenshot-id="${s.id}">
+          <input type="checkbox" class="checkbox screenshot-checkbox" value="${s.id}" onchange="updateSelection()">
+          <div class="thumb">
+            <img src="/${s.id}" alt="${s.filename}" loading="lazy">
+          </div>
+          <div class="info">
+            <a href="/${s.id}" target="_blank" class="name">${s.filename}</a>
+            <div class="meta">${formatDate(s.date)} · ${formatSize(s.size)}</div>
+          </div>
+          <div class="actions">
+            <button class="btn" onclick="copyUrl('${s.id}')">Copy URL</button>
+            <button class="btn delete" onclick="deleteScreenshot('${s.id}')">Delete</button>
+          </div>
+        </div>
         `).join('')}
-      </tbody>
-    </table>
-    `}
+      </div>
+      `}
+    </div>
   </div>
 
   <script>
+    function switchTab(tab) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      event.target.classList.add('active');
+      document.getElementById(tab + '-section').classList.add('active');
+    }
+
+    function copyUrl(id) {
+      const url = window.location.origin + '/' + id;
+      navigator.clipboard.writeText(url).then(() => {
+        const btn = event.target;
+        btn.textContent = 'Copied!';
+        setTimeout(() => btn.textContent = 'Copy URL', 1500);
+      });
+    }
+
     async function deleteVideo(id, ext) {
       if (!confirm('Delete this video? This cannot be undone.')) return;
 
@@ -325,7 +418,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         });
 
         if (res.ok) {
-          document.querySelector(\`tr[data-id="\${id}"]\`).remove();
+          document.querySelector(\`[data-id="\${id}"]\`).remove();
         } else {
           alert('Failed to delete');
           btn.disabled = false;
@@ -353,8 +446,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         });
 
         if (res.ok) {
-          document.querySelector(\`tr[data-screenshot-id="\${id}"]\`).remove();
-          updateDeleteButton();
+          document.querySelector(\`[data-screenshot-id="\${id}"]\`).remove();
+          updateSelection();
         } else {
           alert('Failed to delete');
           btn.disabled = false;
@@ -371,8 +464,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return Array.from(document.querySelectorAll('.screenshot-checkbox:checked')).map(cb => cb.value);
     }
 
-    function updateDeleteButton() {
+    function updateSelection() {
       const selected = getSelectedScreenshots();
+      document.getElementById('selection-count').textContent = selected.length + ' selected';
       const btn = document.getElementById('delete-selected-btn');
       if (btn) {
         btn.disabled = selected.length === 0;
@@ -380,19 +474,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       }
     }
 
-    function toggleAllScreenshots(checked) {
-      document.querySelectorAll('.screenshot-checkbox').forEach(cb => cb.checked = checked);
-      updateDeleteButton();
-    }
-
     function selectAllScreenshots() {
-      document.getElementById('select-all-checkbox').checked = true;
-      toggleAllScreenshots(true);
+      document.querySelectorAll('.screenshot-checkbox').forEach(cb => cb.checked = true);
+      updateSelection();
     }
 
     function deselectAllScreenshots() {
-      document.getElementById('select-all-checkbox').checked = false;
-      toggleAllScreenshots(false);
+      document.querySelectorAll('.screenshot-checkbox').forEach(cb => cb.checked = false);
+      updateSelection();
     }
 
     async function deleteSelectedScreenshots() {
@@ -414,20 +503,19 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
         if (res.ok) {
           selected.forEach(id => {
-            const row = document.querySelector(\`tr[data-screenshot-id="\${id}"]\`);
+            const row = document.querySelector(\`[data-screenshot-id="\${id}"]\`);
             if (row) row.remove();
           });
-          updateDeleteButton();
-          deselectAllScreenshots();
+          updateSelection();
         } else {
           alert('Failed to delete screenshots');
           btn.disabled = false;
-          updateDeleteButton();
+          updateSelection();
         }
       } catch (e) {
         alert('Error: ' + e.message);
         btn.disabled = false;
-        updateDeleteButton();
+        updateSelection();
       }
     }
   </script>
