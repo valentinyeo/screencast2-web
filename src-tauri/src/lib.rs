@@ -2077,19 +2077,46 @@ pub fn run() {
                 }
             })?;
 
-            // Register global hotkey (Ctrl+Alt+W) - capture active window screenshot
+            // Register global hotkey (Ctrl+Alt+W) - capture active window screenshot and open editor
+            // IMPORTANT: Must capture BEFORE bringing window to foreground, otherwise we capture Screencast2 itself!
             let active_window_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyW);
             let handle_for_active_window = app.handle().clone();
 
             app.global_shortcut().on_shortcut(active_window_shortcut, move |_app, _shortcut, event| {
                 // Only fire on key press, not release
                 if event.state == ShortcutState::Pressed {
-                    // Bring window to foreground and maximize it (same as Ctrl+Alt+D)
-                    if let Some(w) = handle_for_active_window.get_webview_window("main") {
-                        force_window_foreground(&w);
-                        let _ = w.maximize();
-                    }
-                    let _ = handle_for_active_window.emit("active-window-screenshot", ());
+                    let handle = handle_for_active_window.clone();
+
+                    std::thread::spawn(move || {
+                        // Get save location from settings (or use default)
+                        let output_dir = get_save_location_from_settings();
+
+                        // FIRST: Capture active window screenshot BEFORE bringing window to foreground
+                        // This ensures we capture the user's target window, not Screencast2
+                        match capture_active_window(output_dir) {
+                            Ok(screenshot_path) => {
+                                // Copy file to clipboard immediately
+                                if let Err(e) = copy_file_to_clipboard(screenshot_path.clone()) {
+                                    eprintln!("Failed to copy to clipboard: {}", e);
+                                }
+
+                                // Show tray success icon
+                                show_tray_success(handle.clone());
+
+                                // NOW bring window to foreground and maximize (after capture is done)
+                                if let Some(w) = handle.get_webview_window("main") {
+                                    force_window_foreground(&w);
+                                    let _ = w.maximize();
+                                }
+
+                                // Emit event with screenshot path so JS can open editor
+                                let _ = handle.emit("active-window-screenshot-captured", screenshot_path);
+                            }
+                            Err(e) => {
+                                eprintln!("Active window screenshot failed: {}", e);
+                            }
+                        }
+                    });
                 }
             })?;
 
@@ -2101,6 +2128,43 @@ pub fn run() {
                 // Only fire on key press, not release
                 if event.state == ShortcutState::Pressed {
                     let _ = handle_for_active_window_copy.emit("active-window-copy", ());
+                }
+            })?;
+
+            // Register global hotkey (Ctrl+Alt+Q) - capture active window, upload to Cloudflare, copy URL
+            // IMPORTANT: Must capture BEFORE bringing window to foreground, otherwise we capture Screencast2 itself!
+            let active_window_upload_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyQ);
+            let handle_for_active_window_upload = app.handle().clone();
+
+            app.global_shortcut().on_shortcut(active_window_upload_shortcut, move |_app, _shortcut, event| {
+                // Only fire on key press, not release
+                if event.state == ShortcutState::Pressed {
+                    let handle = handle_for_active_window_upload.clone();
+
+                    std::thread::spawn(move || {
+                        // Get save location from settings (or use default)
+                        let output_dir = get_save_location_from_settings();
+
+                        // FIRST: Capture active window screenshot BEFORE bringing window to foreground
+                        // This ensures we capture the user's target window, not Screencast2
+                        match capture_active_window(output_dir) {
+                            Ok(screenshot_path) => {
+                                // Copy file to clipboard immediately (will be overwritten by URL after upload)
+                                if let Err(e) = copy_file_to_clipboard(screenshot_path.clone()) {
+                                    eprintln!("Failed to copy to clipboard: {}", e);
+                                }
+
+                                // Show tray success icon
+                                show_tray_success(handle.clone());
+
+                                // Emit event with screenshot path so JS can upload to Cloudflare and copy URL
+                                let _ = handle.emit("active-window-upload", screenshot_path);
+                            }
+                            Err(e) => {
+                                eprintln!("Active window screenshot failed: {}", e);
+                            }
+                        }
+                    });
                 }
             })?;
 

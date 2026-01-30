@@ -128,12 +128,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #0a0a0a;
-      color: #ededed;
+      font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #000000;
+      color: #ffffff;
       line-height: 1.5;
     }
-    .container { max-width: 1100px; margin: 0 auto; padding: 32px; }
+    .container { max-width: 1100px; margin: 0 auto; padding: 24px; }
 
     /* Header */
     .header {
@@ -141,72 +141,69 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       align-items: center;
       justify-content: space-between;
       padding: 12px 0;
-      margin-bottom: 16px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid #222;
     }
-    .header h1 { font-size: 22px; font-weight: 600; color: #ededed; }
+    .header h1 { font-size: 18px; font-weight: 600; color: #ffffff; }
 
-    /* Stats bar */
+    /* Stats bar - compact inline style */
     .stats {
       display: flex;
-      gap: 1px;
-      margin: 8px 0 20px;
-      background: #333;
-      border-radius: 6px;
-      overflow: hidden;
+      gap: 24px;
+      margin-bottom: 24px;
+      padding: 16px;
+      background: #0a0a0a;
+      border: 1px solid #222;
+      border-radius: 8px;
     }
     .stat {
-      flex: 1;
-      text-align: center;
-      padding: 16px 12px;
-      background: #111;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
     }
-    .stat-value { font-size: 24px; font-weight: 600; color: #ededed; font-variant-numeric: tabular-nums; }
-    .stat-label { font-size: 13px; color: #666; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 6px; }
+    .stat-value { font-size: 14px; font-weight: 600; color: #ffffff; font-variant-numeric: tabular-nums; }
+    .stat-label { font-size: 12px; color: #666; }
 
-    /* Tabs */
+    /* Tabs - underline style like the app */
     .tabs {
       display: flex;
-      gap: 4px;
-      margin-bottom: 20px;
-      background: #111;
-      padding: 4px;
-      border-radius: 8px;
-      width: fit-content;
+      gap: 0;
+      border-bottom: 1px solid #222;
     }
     .tab {
-      padding: 12px 24px;
+      padding: 12px 16px;
       background: transparent;
       border: none;
-      color: #888;
-      font-size: 16px;
-      font-weight: 500;
+      border-bottom: 2px solid transparent;
+      color: #666;
+      font-size: 14px;
+      font-weight: 400;
       cursor: pointer;
-      border-radius: 6px;
-      transition: color 0.15s, background 0.15s;
+      transition: color 0.2s, border-color 0.2s;
+      margin-bottom: -1px;
     }
     .tab:hover { color: #fff; }
-    .tab.active { background: #1a1a1a; color: #fff; }
+    .tab.active { color: #fff; border-bottom-color: #fff; font-weight: 500; }
 
     /* List view */
-    .list { display: flex; flex-direction: column; gap: 4px; }
+    .list { display: flex; flex-direction: column; gap: 1px; background: #222; border-radius: 8px; overflow: hidden; }
     .item {
       display: flex;
       align-items: center;
-      gap: 20px;
-      padding: 16px 20px;
-      border-radius: 8px;
-      transition: background 0.1s;
+      gap: 16px;
+      padding: 12px 16px;
+      transition: background 0.2s;
       text-decoration: none;
       color: inherit;
-      background: #0f0f0f;
+      background: #0a0a0a;
     }
-    .item:hover { background: #151515; }
+    .item:hover { background: #111; }
 
     /* Thumbnail */
     .thumb {
-      width: 100px;
-      height: 56px;
-      background: #1a1a1a;
+      width: 80px;
+      height: 45px;
+      background: #111;
       border-radius: 6px;
       display: flex;
       align-items: center;
@@ -220,72 +217,72 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       height: 100%;
       object-fit: cover;
     }
-    .thumb-icon { color: #555; font-size: 20px; }
+    .thumb-icon { color: #444; font-size: 16px; }
 
     /* Info */
     .info { flex: 1; min-width: 0; }
     .name {
-      font-size: 17px;
+      font-size: 14px;
       font-weight: 500;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      color: #ededed;
+      color: #fff;
       text-decoration: none;
     }
-    .name:hover { color: #fff; }
+    .name:hover { color: #0070f3; }
     .meta {
-      font-size: 14px;
+      font-size: 12px;
       color: #666;
-      margin-top: 6px;
+      margin-top: 4px;
     }
 
     /* Actions */
-    .actions { display: flex; gap: 10px; align-items: center; }
+    .actions { display: flex; gap: 8px; align-items: center; }
     .badge {
-      padding: 6px 12px;
-      font-size: 13px;
+      padding: 4px 8px;
+      font-size: 11px;
       border-radius: 4px;
-      background: #1a1a1a;
+      background: #111;
       color: #888;
-      border: 1px solid #2a2a2a;
+      border: 1px solid #333;
     }
     .badge.transcript { background: #0f2a1d; color: #22c55e; border-color: #166534; }
-    .badge.ext { text-transform: uppercase; }
+    .badge.ext { text-transform: uppercase; color: #666; }
 
     .btn {
-      padding: 10px 18px;
-      font-size: 14px;
-      background: #1a1a1a;
-      border: 1px solid #2a2a2a;
+      padding: 8px 16px;
+      font-size: 13px;
+      background: transparent;
+      border: 1px solid #333;
       color: #888;
       border-radius: 6px;
       cursor: pointer;
-      transition: color 0.15s, background 0.15s, border-color 0.15s;
+      transition: color 0.2s, background 0.2s, border-color 0.2s;
     }
-    .btn:hover { background: #222; color: #fff; border-color: #444; }
-    .btn.delete:hover { background: #331111; color: #ff4444; border-color: #551111; }
+    .btn:hover { background: #111; color: #fff; border-color: #444; }
+    .btn.delete:hover { background: #1a0505; color: #ff4444; border-color: #550000; }
 
     /* Batch controls */
     .batch-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 16px 20px;
-      background: #0f0f0f;
-      border: 1px solid #1a1a1a;
+      padding: 12px 16px;
+      background: #0a0a0a;
+      border: 1px solid #222;
       border-radius: 8px;
       margin-bottom: 16px;
     }
-    .batch-bar span { font-size: 14px; color: #888; }
-    .batch-actions { display: flex; gap: 10px; }
+    .batch-bar span { font-size: 13px; color: #888; }
+    .batch-actions { display: flex; gap: 8px; }
 
-    .checkbox { width: 20px; height: 20px; cursor: pointer; flex-shrink: 0; }
+    .checkbox { width: 18px; height: 18px; cursor: pointer; flex-shrink: 0; accent-color: #0070f3; }
 
-    .empty { text-align: center; padding: 80px; color: #555; font-size: 16px; }
+    .empty { text-align: center; padding: 60px; color: #666; font-size: 14px; }
 
     /* Hide sections based on active tab */
-    .section { display: none; }
+    .section { display: none; padding-top: 24px; }
     .section.active { display: block; }
 
     /* Tab bar with view toggle */
@@ -293,7 +290,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 20px;
+      margin-bottom: 0;
     }
 
     /* Tile view grid */
@@ -304,19 +301,18 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
     .tile {
       background: #0a0a0a;
-      border: 2px solid #222;
+      border: 1px solid #222;
       border-radius: 8px;
       overflow: hidden;
       cursor: pointer;
-      transition: border-color 0.2s, transform 0.2s;
+      transition: border-color 0.2s;
     }
     .tile:hover {
       border-color: #444;
-      transform: translateY(-2px);
     }
     .tile-thumb {
       width: 100%;
-      height: 180px;
+      aspect-ratio: 16/9;
       background: #111;
       display: flex;
       align-items: center;
@@ -343,7 +339,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       padding: 4px 8px;
       border-radius: 4px;
       color: #fff;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 500;
     }
     .tile-ext-badge {
@@ -353,38 +349,40 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       background: rgba(0,0,0,0.8);
       padding: 4px 8px;
       border-radius: 4px;
-      color: #4a9eff;
+      color: #666;
       font-size: 11px;
       font-weight: 500;
       text-transform: uppercase;
     }
     .tile-info {
-      padding: 16px;
+      padding: 12px 16px 16px;
     }
     .tile-name {
-      font-size: 16px;
+      font-size: 14px;
       font-weight: 500;
-      color: #ededed;
+      color: #fff;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       text-decoration: none;
       display: block;
     }
-    .tile-name:hover { color: #fff; }
+    .tile-name:hover { color: #0070f3; }
     .tile-meta {
-      font-size: 14px;
+      font-size: 12px;
       color: #666;
-      margin-top: 6px;
+      margin-top: 4px;
     }
     .tile-actions {
       display: flex;
       gap: 8px;
-      margin-top: 8px;
+      margin-top: 12px;
     }
     .tile-actions .btn {
       flex: 1;
       text-align: center;
+      padding: 6px 12px;
+      font-size: 12px;
     }
 
     /* View mode toggle */
@@ -392,6 +390,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .view-tile { display: none; }
     body.tile-mode .view-list { display: none; }
     body.tile-mode .view-tile { display: block; }
+
+    /* Focus states for accessibility */
+    .btn:focus-visible, .tab:focus-visible, .tile:focus-visible {
+      outline: 2px solid #0070f3;
+      outline-offset: 2px;
+    }
   </style>
 </head>
 <body>

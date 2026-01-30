@@ -2,6 +2,26 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.156] - 2026-01-30
+
+### Added
+- **Ctrl+Alt+Q hotkey** (SC2-74)
+  - Active window screenshot → Upload to Cloudflare → Copy URL to clipboard
+  - Quick way to share active window without opening editor
+
+- **Shift+/ (?) shortcut** (SC2-75)
+  - Opens Settings → Keyboard Shortcuts from anywhere
+  - Shows all available hotkeys in one place
+
+### Fixed
+- **Ctrl+Alt+W now opens editor** (SC2-70)
+  - Fixed race condition: screenshot now captured BEFORE window focus change
+  - Previously was capturing Screencast2 itself instead of target window
+
+- **Updated shortcuts documentation** (SC2-75)
+  - Added Ctrl+Alt+E, Ctrl+Alt+Q to Settings → Shortcuts
+  - Fixed Ctrl+Alt+W description
+
 ## [0.1.155] - 2026-01-30
 
 ### Added

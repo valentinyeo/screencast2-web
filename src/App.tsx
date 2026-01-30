@@ -236,6 +236,16 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.156',
+    date: '2026-01-30',
+    changes: [
+      { type: 'added', text: 'Ctrl+Alt+Q: Active window → Upload → Copy URL (SC2-74)' },
+      { type: 'added', text: 'Shift+/ (?) opens keyboard shortcuts help (SC2-75)' },
+      { type: 'fixed', text: 'Ctrl+Alt+W now opens editor correctly (SC2-70)' },
+      { type: 'fixed', text: 'Updated shortcuts list with all hotkeys (SC2-75)' },
+    ]
+  },
+  {
     version: '0.1.155',
     date: '2026-01-30',
     changes: [
@@ -3038,59 +3048,24 @@ export default function App() {
     return () => { unlisten.then(fn => fn()) }
   }, [])
 
-  // Listen for active-window-screenshot event (Ctrl+Alt+W hotkey) - capture active window and open editor
+  // Listen for active-window-screenshot-captured event (Ctrl+Alt+W hotkey)
+  // Rust captures the screenshot FIRST (before bringing window to foreground) to avoid capturing Screencast2 itself
+  // Then emits this event with the screenshot path
   useEffect(() => {
-    const unlisten = listen('active-window-screenshot', async () => {
+    const unlisten = listen<string>('active-window-screenshot-captured', async (event) => {
+      const screenshotPath = event.payload
+
       // Prevent concurrent executions
       if (screenshotInProgressRef.current) {
-        addLog('Active Window Screenshot: Already in progress, ignoring duplicate hotkey')
+        addLog('Active Window Screenshot: Already in progress, ignoring duplicate')
         return
       }
       screenshotInProgressRef.current = true
 
       try {
-        // Play sound IMMEDIATELY for instant feedback (before capture)
+        // Play sound for feedback (Rust already captured and copied to clipboard)
         playSound('start')
-        addLog('Active Window Screenshot hotkey triggered')
-
-        // Get save location from ref (initialized from localStorage at startup)
-        let outputDir = saveLocationRef.current
-        if (!outputDir) {
-          try {
-            outputDir = await invoke<string>('get_default_save_dir')
-            saveLocationRef.current = outputDir // Cache for next time
-          } catch {
-            outputDir = await downloadDir()
-            saveLocationRef.current = outputDir // Cache for next time
-          }
-        }
-
-        // Capture active window screenshot using native Windows API
-        const screenshotPath = await invoke<string>('capture_active_window', { outputDir })
-
-        addLog(`Active window screenshot captured: ${screenshotPath}`)
-
-        // Copy file to clipboard with retry logic
-        let clipboardSuccess = false
-        for (let attempt = 1; attempt <= 3; attempt++) {
-          try {
-            await invoke('copy_file_to_clipboard', { path: screenshotPath })
-            clipboardSuccess = true
-            addLog('Active window screenshot copied to clipboard!')
-            break
-          } catch (clipErr) {
-            addLog(`Clipboard attempt ${attempt} failed: ${clipErr}`)
-            if (attempt < 3) {
-              await new Promise(resolve => setTimeout(resolve, 50))
-            }
-          }
-        }
-        if (!clipboardSuccess) {
-          addLog('Failed to copy to clipboard after 3 attempts')
-        }
-
-        // Show tray confirmation
-        invoke('show_tray_success').catch(() => {})
+        addLog(`Active window screenshot received: ${screenshotPath}`)
 
         // Get current upload secret from ref
         const currentUploadSecret = uploadSecretRef.current
@@ -3265,6 +3240,106 @@ export default function App() {
 
       } catch (e) {
         addLog(`Active Window Copy failed: ${e}`)
+      } finally {
+        screenshotInProgressRef.current = false
+      }
+    })
+    return () => { unlisten.then(fn => fn()) }
+  }, []) // Register once, use refs to access current values
+
+  // Listen for active-window-upload event (Ctrl+Alt+Q hotkey)
+  // Rust captures the active window FIRST, then emits this event with the path
+  // We upload to Cloudflare and copy the URL to clipboard
+  useEffect(() => {
+    const unlisten = listen<string>('active-window-upload', async (event) => {
+      const screenshotPath = event.payload
+
+      // Prevent concurrent executions
+      if (screenshotInProgressRef.current) {
+        addLog('Active Window Upload: Already in progress, ignoring duplicate')
+        return
+      }
+      screenshotInProgressRef.current = true
+
+      try {
+        // Play sound for feedback (Rust already captured and copied file to clipboard)
+        playSound('start')
+        addLog(`Active window screenshot received for upload: ${screenshotPath}`)
+
+        // Get current upload secret from ref
+        const currentUploadSecret = uploadSecretRef.current
+
+        if (!currentUploadSecret) {
+          addLog('WARNING: No upload secret - cannot upload to Cloudflare')
+          playSound('stop')
+          return
+        }
+
+        // Generate ID and create screenshot info
+        const screenshotId = generateShortId()
+        const filename = screenshotPath.split(/[\\/]/).pop() || 'screenshot.png'
+        const screenshotInfo: ScreenshotInfo = {
+          id: screenshotId,
+          filename,
+          path: screenshotPath,
+          date: new Date().toISOString(),
+          size: 0,
+          cloudflareUrl: ''
+        }
+
+        // Add to list immediately
+        setScreenshots(prev => {
+          const updated = [screenshotInfo, ...prev]
+          localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+          return updated
+        })
+
+        // Read file and upload to Cloudflare
+        const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
+        const screenshotBlob = new Blob([new Uint8Array(screenshotBytes)], { type: 'image/png' })
+
+        const formData = new FormData()
+        formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
+        formData.append('id', screenshotId)
+
+        const uploadResponse = await tauriFetch('https://screencast2.com/api/upload-screenshot', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${currentUploadSecret}` },
+          body: formData
+        })
+
+        if (uploadResponse.ok) {
+          const cloudflareUrl = `https://screencast2.com/${screenshotId}.png`
+          addLog(`Active window uploaded: ${cloudflareUrl}`)
+
+          // Copy URL to clipboard (overwrites the file that Rust copied)
+          try {
+            await invoke('copy_text_to_clipboard', { text: cloudflareUrl })
+            addLog('Cloudflare URL copied to clipboard!')
+          } catch (clipErr) {
+            addLog(`URL clipboard failed: ${clipErr}`)
+          }
+
+          // Update screenshot info with URL
+          setScreenshots(prev => {
+            const updated = prev.map(s =>
+              s.id === screenshotId ? { ...s, size: screenshotBlob.size, cloudflareUrl } : s
+            )
+            localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+            return updated
+          })
+
+          playSound('stop')
+
+          // Run AI analysis in background
+          analyzeScreenshot({ ...screenshotInfo, size: screenshotBlob.size, cloudflareUrl })
+        } else {
+          const errorText = await uploadResponse.text()
+          addLog(`Active window upload failed: ${errorText}`)
+          playSound('stop')
+        }
+      } catch (e) {
+        addLog(`Active Window Upload failed: ${e}`)
       } finally {
         screenshotInProgressRef.current = false
       }
@@ -5461,6 +5536,24 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [view])
 
+  // Shift+/ (?) to open keyboard shortcuts help - works from anywhere except text inputs
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Ignore if focus is in an input or textarea
+      const target = e.target as HTMLElement
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return
+
+      // Shift+/ is the ? key
+      if (e.shiftKey && e.key === '?' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        setView('settings')
+        setSettingsTab('shortcuts')
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
+
   // Main view j/k/Enter/gg/G keyboard navigation for items
   useEffect(() => {
     if (view !== 'main') return
@@ -7489,9 +7582,23 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={styles.settingTitle}>Ctrl + Alt + W</div>
-                      <div style={styles.settingDesc}>Capture active window only (excludes taskbar) → Upload → Copy URL</div>
+                      <div style={styles.settingDesc}>Capture active window → Open in editor</div>
                     </div>
-                    <span style={{ color: '#4a9eff', fontSize: 13, fontFamily: 'monospace' }}>WIN</span>
+                    <span style={{ color: '#4a9eff', fontSize: 13, fontFamily: 'monospace' }}>WIN+EDIT</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Ctrl + Alt + E</div>
+                      <div style={styles.settingDesc}>Capture active window → Copy image file to clipboard</div>
+                    </div>
+                    <span style={{ color: '#4a9eff', fontSize: 13, fontFamily: 'monospace' }}>WIN+FILE</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Ctrl + Alt + Q</div>
+                      <div style={styles.settingDesc}>Capture active window → Upload → Copy URL to clipboard</div>
+                    </div>
+                    <span style={{ color: '#4a9eff', fontSize: 13, fontFamily: 'monospace' }}>WIN+URL</span>
                   </div>
                 </div>
               </div>
@@ -7502,6 +7609,13 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   Keyboard shortcuts for navigating the main screen.
                 </p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>? (Shift + /)</div>
+                      <div style={styles.settingDesc}>Show this keyboard shortcuts help</div>
+                    </div>
+                    <span style={{ color: '#4a9eff', fontFamily: 'monospace' }}>HELP</span>
+                  </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={styles.settingTitle}>Alt + 1</div>
