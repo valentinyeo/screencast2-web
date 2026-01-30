@@ -240,6 +240,7 @@ const CHANGELOG = [
     version: '0.1.152',
     date: '2026-01-30',
     changes: [
+      { type: 'added', text: 'Video Trimming - Edit tab in video detail with visual timeline (SC2-54)' },
       { type: 'added', text: 'Low CPU Recording with hardware encoder support (SC2-55)' },
       { type: 'added', text: 'Video Encoder setting - Auto/Intel QSV/NVIDIA NVENC/CPU' },
       { type: 'added', text: 'Background compression after recording stops' },
@@ -7309,6 +7310,21 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                               fontWeight: 500
                             }}>
                               {video.path ? 'Uploaded' : 'Cloud only'}
+                            </div>
+                          )}
+                          {video.compressing && (
+                            <div style={{
+                              position: 'absolute',
+                              top: 8,
+                              left: 8,
+                              background: '#f59e0b',
+                              padding: '4px 8px',
+                              borderRadius: 4,
+                              color: '#000',
+                              fontSize: 11,
+                              fontWeight: 500
+                            }}>
+                              Compressing...
                             </div>
                           )}
                         </div>
