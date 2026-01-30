@@ -486,6 +486,39 @@ fn write_settings(settings: String) -> Result<bool, String> {
     Ok(true)
 }
 
+// Helper to get save location from settings, falling back to default
+fn get_save_location_from_settings() -> String {
+    // Try to read settings file
+    let path = get_settings_path();
+    if path.exists() {
+        if let Ok(contents) = std::fs::read_to_string(&path) {
+            // Parse JSON to extract saveLocation
+            if let Ok(json) = serde_json::from_str::<serde_json::Value>(&contents) {
+                if let Some(save_loc) = json.get("saveLocation").and_then(|v| v.as_str()) {
+                    if !save_loc.is_empty() {
+                        return save_loc.to_string();
+                    }
+                }
+            }
+        }
+    }
+
+    // Fall back to default save dir
+    get_default_save_dir().unwrap_or_else(|_| {
+        // Ultimate fallback to user's Videos folder
+        #[cfg(target_os = "windows")]
+        {
+            let user_profile = std::env::var("USERPROFILE").unwrap_or_else(|_| ".".to_string());
+            PathBuf::from(user_profile).join("Videos").to_string_lossy().to_string()
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+            PathBuf::from(home).join("Videos").to_string_lossy().to_string()
+        }
+    })
+}
+
 // Copy file to clipboard (Windows only - for pasting into apps)
 #[tauri::command]
 fn copy_file_to_clipboard(path: String) -> Result<bool, String> {
@@ -1966,13 +1999,39 @@ pub fn run() {
             })?;
 
             // Register global hotkey (Ctrl+Alt+F) - take screenshot and copy file to clipboard
+            // This is handled DIRECTLY in Rust to be instant - doesn't wait for JS event loop
             let screenshot_copy_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyF);
             let handle_for_screenshot_copy = app.handle().clone();
 
             app.global_shortcut().on_shortcut(screenshot_copy_shortcut, move |_app, _shortcut, event| {
                 // Only fire on key press, not release
                 if event.state == ShortcutState::Pressed {
-                    let _ = handle_for_screenshot_copy.emit("screenshot-and-copy-file", ());
+                    let handle = handle_for_screenshot_copy.clone();
+
+                    // Do the critical work directly in Rust - instant, no JS delay
+                    std::thread::spawn(move || {
+                        // Get save location from settings (or use default)
+                        let output_dir = get_save_location_from_settings();
+
+                        // Capture screenshot
+                        match capture_screenshot(output_dir) {
+                            Ok(screenshot_path) => {
+                                // Copy file to clipboard immediately
+                                if let Err(e) = copy_file_to_clipboard(screenshot_path.clone()) {
+                                    eprintln!("Failed to copy to clipboard: {}", e);
+                                }
+
+                                // Show tray success icon
+                                show_tray_success(handle.clone());
+
+                                // Emit event for UI update (non-blocking, JS can be slow)
+                                let _ = handle.emit("screenshot-captured", screenshot_path);
+                            }
+                            Err(e) => {
+                                eprintln!("Screenshot capture failed: {}", e);
+                            }
+                        }
+                    });
                 }
             })?;
 

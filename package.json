@@ -1,6 +1,6 @@
 {
   "name": "screencast2-tauri",
-  "version": "0.1.152",
+  "version": "0.1.153",
   "description": "Lightweight screen recorder",
   "type": "module",
   "scripts": {
@@ -21,11 +21,9 @@
     "@tauri-apps/plugin-dialog": "^2",
     "@tauri-apps/plugin-http": "^2.5.6",
     "@tauri-apps/plugin-shell": "^2",
-    "@toast-ui/react-image-editor": "^3.15.2",
     "plyr": "^3.8.4",
     "plyr-react": "^6.0.0",
     "react": "^19.2.3",
-    "react-dom": "^19.2.3",
-    "tui-image-editor": "^3.15.3"
+    "react-dom": "^19.2.3"
   }
 }

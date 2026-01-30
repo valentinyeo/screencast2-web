@@ -235,6 +235,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.153',
+    date: '2026-01-30',
+    changes: [
+      { type: 'fixed', text: 'Ctrl+Alt+F screenshot now instant - runs in Rust, bypasses JS throttling (SC2-42)' },
+    ]
+  },
+  {
     version: '0.1.152',
     date: '2026-01-30',
     changes: [
@@ -1751,8 +1758,9 @@ export default function App() {
   const imageEditorRef = useRef<any>(null)
   const [focusedId, setFocusedId] = useState<string | null>(null) // null means no item focused
   const focusedIdRef = useRef<string | null>(null) // Ref to avoid stale closures in event handlers
-  const saveLocationRef = useRef<string>('') // Ref to avoid stale closures in hotkey handlers
-  const uploadSecretRef = useRef<string>('') // Ref to avoid stale closures in hotkey handlers
+  const saveLocationRef = useRef<string>(localStorage.getItem('sc2-savelocation') || '') // Initialize from localStorage for instant hotkey access
+  const uploadSecretRef = useRef<string>(localStorage.getItem('sc2-upload-secret') || '') // Initialize from localStorage for instant hotkey access
+  const screenshotInProgressRef = useRef<boolean>(false) // Lock to prevent concurrent screenshot operations
   const [selectedScreenshot, setSelectedScreenshot] = useState<ScreenshotInfo | null>(null)
   const [editingScreenshotFilename, setEditingScreenshotFilename] = useState(false)
   const [tempScreenshotFilename, setTempScreenshotFilename] = useState('')
@@ -2678,18 +2686,27 @@ export default function App() {
   // Listen for screenshot-and-edit event (Ctrl+Alt+D hotkey) - take screenshot and open editor
   useEffect(() => {
     const unlisten = listen('screenshot-and-edit', async () => {
+      // Prevent concurrent executions
+      if (screenshotInProgressRef.current) {
+        addLog('Screenshot+Edit: Already in progress, ignoring duplicate hotkey')
+        return
+      }
+      screenshotInProgressRef.current = true
+
       try {
         // Play sound IMMEDIATELY for instant feedback (before capture)
         playSound('start')
         addLog('Screenshot+Edit hotkey triggered')
 
-        // Get save location from ref, fallback to getting default if empty
+        // Get save location from ref (initialized from localStorage at startup)
         let outputDir = saveLocationRef.current
         if (!outputDir) {
           try {
             outputDir = await invoke<string>('get_default_save_dir')
+            saveLocationRef.current = outputDir // Cache for next time
           } catch {
             outputDir = await downloadDir()
+            saveLocationRef.current = outputDir // Cache for next time
           }
         }
 
@@ -2716,8 +2733,8 @@ export default function App() {
           return updated
         })
 
-        // Editor disabled for testing - just play sound
-        // setEditingScreenshot(screenshotInfo)
+        // Open the custom editor IMMEDIATELY
+        setEditingScreenshot(screenshotInfo)
         playSound('stop')
 
         // Background: upload to Cloudflare + AI analysis (don't block editor)
@@ -2771,6 +2788,8 @@ export default function App() {
         })()
       } catch (e) {
         addLog(`Screenshot+Edit failed: ${e}`)
+      } finally {
+        screenshotInProgressRef.current = false
       }
     })
     return () => { unlisten.then(fn => fn()) }
@@ -2779,18 +2798,28 @@ export default function App() {
   // Listen for screenshot-and-copy-file event (Ctrl+Alt+F hotkey) - take screenshot and copy file to clipboard
   useEffect(() => {
     const unlisten = listen('screenshot-and-copy-file', async () => {
+      // Prevent concurrent executions - if already in progress, ignore this press
+      if (screenshotInProgressRef.current) {
+        addLog('Screenshot+Copy: Already in progress, ignoring duplicate hotkey')
+        return
+      }
+      screenshotInProgressRef.current = true
+
       try {
         // Play sound IMMEDIATELY for instant feedback (before capture)
         playSound('start')
         addLog('Screenshot+Copy hotkey triggered')
 
-        // Get save location from ref, fallback to getting default if empty
+        // Get save location from ref (initialized from localStorage at startup)
+        // Only fallback to async call if ref is still empty
         let outputDir = saveLocationRef.current
         if (!outputDir) {
           try {
             outputDir = await invoke<string>('get_default_save_dir')
+            saveLocationRef.current = outputDir // Cache for next time
           } catch {
             outputDir = await downloadDir()
+            saveLocationRef.current = outputDir // Cache for next time
           }
         }
 
@@ -2799,11 +2828,29 @@ export default function App() {
 
         addLog(`Screenshot captured: ${screenshotPath}`)
 
-        // Copy file to clipboard IMMEDIATELY (uses path, doesn't need to read file)
-        await invoke('copy_file_to_clipboard', { path: screenshotPath })
-        addLog('Screenshot file copied to clipboard!')
-        playSound('stop')
-        invoke('show_tray_success').catch(() => {})
+        // Copy file to clipboard with retry logic (Windows clipboard can be locked by other apps)
+        let clipboardSuccess = false
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            await invoke('copy_file_to_clipboard', { path: screenshotPath })
+            clipboardSuccess = true
+            break
+          } catch (clipErr) {
+            addLog(`Clipboard attempt ${attempt} failed: ${clipErr}`)
+            if (attempt < 3) {
+              await new Promise(resolve => setTimeout(resolve, 50)) // Small delay before retry
+            }
+          }
+        }
+
+        if (clipboardSuccess) {
+          addLog('Screenshot file copied to clipboard!')
+          playSound('stop')
+          invoke('show_tray_success').catch(() => {})
+        } else {
+          addLog('Failed to copy to clipboard after 3 attempts')
+          playSound('stop')
+        }
 
         // Generate ID and add to list (don't block on file read)
         const screenshotId = generateShortId()
@@ -2872,26 +2919,120 @@ export default function App() {
         })()
       } catch (e) {
         addLog(`Screenshot+Copy failed: ${e}`)
+      } finally {
+        // Always release the lock so user can try again
+        screenshotInProgressRef.current = false
       }
     })
     return () => { unlisten.then(fn => fn()) }
   }, []) // Register once, use refs to access current values
 
+  // Listen for screenshot-captured event from Rust (Ctrl+Alt+F now handled directly in Rust for instant response)
+  // This handles UI updates, upload, and AI analysis after Rust captures the screenshot
+  useEffect(() => {
+    const unlisten = listen<string>('screenshot-captured', async (event) => {
+      const screenshotPath = event.payload
+
+      try {
+        addLog(`Screenshot captured (Rust): ${screenshotPath}`)
+        playSound('stop') // Success sound
+
+        // Generate ID and add to list
+        const screenshotId = generateShortId()
+        const filename = screenshotPath.split(/[\\/]/).pop() || 'screenshot.png'
+        const screenshotInfo: ScreenshotInfo = {
+          id: screenshotId,
+          filename,
+          path: screenshotPath,
+          date: new Date().toISOString(),
+          size: 0 // Will be filled after upload
+        }
+
+        setScreenshots(prev => {
+          const updated = [screenshotInfo, ...prev]
+          localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+          return updated
+        })
+
+        // Background: upload to Cloudflare + AI analysis
+        const currentUploadSecret = uploadSecretRef.current
+        ;(async () => {
+          try {
+            const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
+            const screenshotBlob = new Blob([new Uint8Array(screenshotBytes)], { type: 'image/png' })
+
+            let cloudflareUrl = ''
+
+            // Upload to Cloudflare if upload secret is configured
+            if (currentUploadSecret) {
+              try {
+                const formData = new FormData()
+                formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
+                formData.append('id', screenshotId)
+
+                const uploadResponse = await tauriFetch('https://screencast2.com/api/upload-screenshot', {
+                  method: 'POST',
+                  headers: { 'Authorization': `Bearer ${currentUploadSecret}` },
+                  body: formData
+                })
+
+                if (uploadResponse.ok) {
+                  cloudflareUrl = `https://screencast2.com/${screenshotId}.png`
+                  addLog(`Screenshot uploaded: ${cloudflareUrl}`)
+                  setScreenshots(prev => {
+                    const updated = prev.map(s =>
+                      s.id === screenshotId ? { ...s, size: screenshotBlob.size, cloudflareUrl } : s
+                    )
+                    localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                    return updated
+                  })
+                }
+              } catch (uploadError) {
+                addLog(`Upload failed: ${uploadError}`)
+              }
+            }
+
+            // Always run AI analysis (works with or without Cloudflare URL)
+            analyzeScreenshot({
+              ...screenshotInfo,
+              size: screenshotBlob.size,
+              cloudflareUrl: cloudflareUrl || undefined
+            })
+          } catch (e) {
+            addLog(`Background processing failed: ${e}`)
+          }
+        })()
+      } catch (e) {
+        addLog(`Screenshot UI update failed: ${e}`)
+      }
+    })
+    return () => { unlisten.then(fn => fn()) }
+  }, [])
+
   // Listen for active-window-screenshot event (Ctrl+Alt+W hotkey) - capture only the active window
   useEffect(() => {
     const unlisten = listen('active-window-screenshot', async () => {
+      // Prevent concurrent executions
+      if (screenshotInProgressRef.current) {
+        addLog('Active Window Screenshot: Already in progress, ignoring duplicate hotkey')
+        return
+      }
+      screenshotInProgressRef.current = true
+
       try {
         // Play sound IMMEDIATELY for instant feedback (before capture)
         playSound('start')
         addLog('Active Window Screenshot hotkey triggered')
 
-        // Get save location from ref, fallback to getting default if empty
+        // Get save location from ref (initialized from localStorage at startup)
         let outputDir = saveLocationRef.current
         if (!outputDir) {
           try {
             outputDir = await invoke<string>('get_default_save_dir')
+            saveLocationRef.current = outputDir // Cache for next time
           } catch {
             outputDir = await downloadDir()
+            saveLocationRef.current = outputDir // Cache for next time
           }
         }
 
@@ -2900,12 +3041,23 @@ export default function App() {
 
         addLog(`Active window screenshot captured: ${screenshotPath}`)
 
-        // Copy file to clipboard IMMEDIATELY
-        try {
-          await invoke('copy_file_to_clipboard', { path: screenshotPath })
-          addLog('Active window screenshot copied to clipboard!')
-        } catch (imgErr) {
-          addLog(`Image clipboard failed: ${imgErr}`)
+        // Copy file to clipboard with retry logic
+        let clipboardSuccess = false
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            await invoke('copy_file_to_clipboard', { path: screenshotPath })
+            clipboardSuccess = true
+            addLog('Active window screenshot copied to clipboard!')
+            break
+          } catch (clipErr) {
+            addLog(`Clipboard attempt ${attempt} failed: ${clipErr}`)
+            if (attempt < 3) {
+              await new Promise(resolve => setTimeout(resolve, 50))
+            }
+          }
+        }
+        if (!clipboardSuccess) {
+          addLog('Failed to copy to clipboard after 3 attempts')
         }
 
         // Play success sound and show tray confirmation
@@ -3002,6 +3154,8 @@ export default function App() {
 
       } catch (e) {
         addLog(`Active Window Screenshot failed: ${e}`)
+      } finally {
+        screenshotInProgressRef.current = false
       }
     })
     return () => { unlisten.then(fn => fn()) }
@@ -3010,18 +3164,27 @@ export default function App() {
   // Listen for active-window-copy event (Ctrl+Alt+E hotkey) - capture active window and copy to clipboard only
   useEffect(() => {
     const unlisten = listen('active-window-copy', async () => {
+      // Prevent concurrent executions
+      if (screenshotInProgressRef.current) {
+        addLog('Active Window Copy: Already in progress, ignoring duplicate hotkey')
+        return
+      }
+      screenshotInProgressRef.current = true
+
       try {
         // Play sound IMMEDIATELY for instant feedback
         playSound('start')
         addLog('Active Window Copy hotkey triggered (Ctrl+Alt+E)')
 
-        // Get save location from ref, fallback to getting default if empty
+        // Get save location from ref (initialized from localStorage at startup)
         let outputDir = saveLocationRef.current
         if (!outputDir) {
           try {
             outputDir = await invoke<string>('get_default_save_dir')
+            saveLocationRef.current = outputDir // Cache for next time
           } catch {
             outputDir = await downloadDir()
+            saveLocationRef.current = outputDir // Cache for next time
           }
         }
 
@@ -3029,13 +3192,27 @@ export default function App() {
         const screenshotPath = await invoke<string>('capture_active_window', { outputDir })
         addLog(`Active window captured: ${screenshotPath}`)
 
-        // Copy file to clipboard
-        await invoke('copy_file_to_clipboard', { path: screenshotPath })
-        addLog('Active window file copied to clipboard!')
+        // Copy file to clipboard with retry logic
+        let clipboardSuccess = false
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            await invoke('copy_file_to_clipboard', { path: screenshotPath })
+            clipboardSuccess = true
+            addLog('Active window file copied to clipboard!')
+            break
+          } catch (clipErr) {
+            addLog(`Clipboard attempt ${attempt} failed: ${clipErr}`)
+            if (attempt < 3) {
+              await new Promise(resolve => setTimeout(resolve, 50))
+            }
+          }
+        }
 
         // Play success sound and show tray confirmation
         playSound('stop')
-        invoke('show_tray_success').catch(() => {})
+        if (clipboardSuccess) {
+          invoke('show_tray_success').catch(() => {})
+        }
 
         // Add to screenshot list (no upload, no AI analysis)
         const screenshotId = generateShortId()
@@ -3056,6 +3233,8 @@ export default function App() {
 
       } catch (e) {
         addLog(`Active Window Copy failed: ${e}`)
+      } finally {
+        screenshotInProgressRef.current = false
       }
     })
     return () => { unlisten.then(fn => fn()) }
@@ -6150,7 +6329,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
 
             {selectedScreenshot.path && (
               <>
-                {/* Edit button disabled - testing new custom editor
                 <button
                   style={styles.sidebarActionButton}
                   onClick={() => {
@@ -6161,7 +6339,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 >
                   Edit Screenshot <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(E)</span>
                 </button>
-                */}
                 <button
                   style={styles.sidebarActionButton}
                   onClick={async () => {
@@ -7829,7 +8006,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             Cloud
                           </button>
                         )}
-                        {/* Edit button disabled - testing new custom editor
                         {(screenshot.path || screenshot.cloudflareUrl) && (
                           <button
                             style={{...styles.actionIconButton, color: '#4a9eff'}}
@@ -7842,7 +8018,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             Edit
                           </button>
                         )}
-                        */}
                         {screenshot.path && (
                           <button
                             style={styles.actionIconButton}
@@ -7996,10 +8171,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             } catch (err) {
                               addLog(`Failed to copy file: ${err}`)
                             }
-                          // Edit shortcut disabled - testing new custom editor
-                          // } else if ((e.key === 'e' || e.key === 'E') && (screenshot.path || screenshot.cloudflareUrl)) {
-                          //   e.preventDefault()
-                          //   setEditingScreenshot(screenshot)
+                          } else if ((e.key === 'e' || e.key === 'E') && (screenshot.path || screenshot.cloudflareUrl)) {
+                            e.preventDefault()
+                            setEditingScreenshot(screenshot)
                           } else if (e.key === 'Delete') {
                             e.preventDefault()
                             const updated = screenshots.filter(s => s.id !== screenshot.id)
@@ -8114,7 +8288,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                 Cloud
                               </button>
                             )}
-                            {/* Edit button disabled - testing new custom editor
                             {(screenshot.path || screenshot.cloudflareUrl) && (
                               <button
                                 style={{...styles.actionIconButton, color: '#4a9eff'}}
@@ -8127,7 +8300,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                 Edit
                               </button>
                             )}
-                            */}
                             {screenshot.path && (
                               <button
                                 style={styles.actionIconButton}

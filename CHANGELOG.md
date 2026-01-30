@@ -2,6 +2,15 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.153] - 2026-01-30
+
+### Fixed
+- **Ctrl+Alt+F Screenshot Reliability** (SC2-42)
+  - Screenshot capture now runs directly in Rust, bypassing JavaScript
+  - Clipboard copy happens instantly without waiting for UI updates
+  - No longer affected by JavaScript throttling when window is hidden
+  - UI updates (list, upload, AI) still run in JS but are non-blocking
+
 ## [0.1.152] - 2026-01-30
 
 ### Added
