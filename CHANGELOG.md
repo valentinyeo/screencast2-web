@@ -2,6 +2,33 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.157] - 2026-01-30
+
+### Added
+- **Ctrl+Enter save shortcut** (SC2-80)
+  - Works in screenshot editor (same as Ctrl+S)
+  - Works in video edit tab to trigger trim
+  - Consistent save shortcut across both editors
+
+- **ESC key navigation** (SC2-79)
+  - Pressing ESC on video detail page returns to video list
+  - Pressing ESC on screenshot detail page returns to screenshot list
+
+### Fixed
+- **Screenshot editor Save button** (SC2-71)
+  - Proper async/await error handling
+  - Shows user-friendly error alerts when save fails
+  - Handles image loading states correctly
+
+- **Button labels** (SC2-77)
+  - Renamed "Delete from List" to "Delete Local File" for clarity
+  - Updated in both screenshot and video views
+
+- **Admin tool styling** (SC2-73)
+  - Updated to match Vercel/Geist design system
+  - Pure black background, white underline tabs
+  - Ghost-style buttons, tighter spacing
+
 ## [0.1.156] - 2026-01-30
 
 ### Added

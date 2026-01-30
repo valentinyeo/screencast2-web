@@ -917,6 +917,159 @@ fn trim_video(input_path: String, start_secs: f64, end_secs: f64) -> Result<Stri
     }
 }
 
+// Cut multiple segments from video using FFmpeg complex filter
+// cuts_json: JSON array of {start, end} objects representing segments to REMOVE
+#[tauri::command]
+fn multi_cut_video(input_path: String, cuts_json: String) -> Result<String, String> {
+    // Parse cuts JSON
+    #[derive(serde::Deserialize)]
+    struct Cut {
+        start: f64,
+        end: f64,
+    }
+
+    let cuts: Vec<Cut> = serde_json::from_str(&cuts_json)
+        .map_err(|e| format!("Invalid cuts JSON: {}", e))?;
+
+    if cuts.is_empty() {
+        return Err("No cuts specified".to_string());
+    }
+
+    // Get video duration for building segments
+    let duration_output = Command::new("ffprobe")
+        .args([
+            "-v", "error",
+            "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1",
+            &input_path
+        ])
+        #[cfg(target_os = "windows")]
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("Failed to get duration: {}", e))?;
+
+    let duration: f64 = String::from_utf8_lossy(&duration_output.stdout)
+        .trim()
+        .parse()
+        .unwrap_or(0.0);
+
+    if duration <= 0.0 {
+        return Err("Could not determine video duration".to_string());
+    }
+
+    // Sort cuts by start time
+    let mut sorted_cuts = cuts;
+    sorted_cuts.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal));
+
+    // Build segments to KEEP (inverse of cuts)
+    let mut keep_segments: Vec<(f64, f64)> = Vec::new();
+    let mut current_pos = 0.0;
+
+    for cut in &sorted_cuts {
+        if cut.start > current_pos {
+            keep_segments.push((current_pos, cut.start));
+        }
+        current_pos = cut.end;
+    }
+
+    // Add final segment if needed
+    if current_pos < duration {
+        keep_segments.push((current_pos, duration));
+    }
+
+    if keep_segments.is_empty() {
+        return Err("No content remaining after cuts".to_string());
+    }
+
+    // Generate output path
+    let path = std::path::Path::new(&input_path);
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("video");
+    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("mp4");
+    let parent = path.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| std::path::PathBuf::from("."));
+    let output_path = parent.join(format!("{}_edited.{}", stem, ext));
+    let output_str = output_path.to_string_lossy().to_string();
+
+    // Build FFmpeg complex filter for multi-segment concat
+    // Format: [0:v]trim=start=X:end=Y,setpts=PTS-STARTPTS[v0]; ... concat
+    let mut filter_parts: Vec<String> = Vec::new();
+    let mut video_labels: Vec<String> = Vec::new();
+    let mut audio_labels: Vec<String> = Vec::new();
+
+    for (i, (start, end)) in keep_segments.iter().enumerate() {
+        let start_ts = format_ffmpeg_timestamp(*start);
+        let end_ts = format_ffmpeg_timestamp(*end);
+
+        // Video trim
+        filter_parts.push(format!(
+            "[0:v]trim=start={}:end={},setpts=PTS-STARTPTS[v{}]",
+            start_ts, end_ts, i
+        ));
+        video_labels.push(format!("[v{}]", i));
+
+        // Audio trim (if audio exists)
+        filter_parts.push(format!(
+            "[0:a]atrim=start={}:end={},asetpts=PTS-STARTPTS[a{}]",
+            start_ts, end_ts, i
+        ));
+        audio_labels.push(format!("[a{}]", i));
+    }
+
+    // Add concat filter
+    let n = keep_segments.len();
+    filter_parts.push(format!(
+        "{}concat=n={}:v=1:a=1[outv][outa]",
+        video_labels.join("") + &audio_labels.join(""),
+        n
+    ));
+
+    let filter_complex = filter_parts.join(";");
+
+    // Run FFmpeg with complex filter
+    #[cfg(target_os = "windows")]
+    let output = Command::new("ffmpeg")
+        .args([
+            "-y",
+            "-i", &input_path,
+            "-filter_complex", &filter_complex,
+            "-map", "[outv]",
+            "-map", "[outa]",
+            "-c:v", "libx264",
+            "-preset", "fast",
+            "-crf", "23",
+            "-c:a", "aac",
+            "-b:a", "128k",
+            &output_str
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
+
+    #[cfg(not(target_os = "windows"))]
+    let output = Command::new("ffmpeg")
+        .args([
+            "-y",
+            "-i", &input_path,
+            "-filter_complex", &filter_complex,
+            "-map", "[outv]",
+            "-map", "[outa]",
+            "-c:v", "libx264",
+            "-preset", "fast",
+            "-crf", "23",
+            "-c:a", "aac",
+            "-b:a", "128k",
+            &output_str
+        ])
+        .output()
+        .map_err(|e| format!("Failed to run FFmpeg: {}", e))?;
+
+    if output.status.success() {
+        Ok(output_str)
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        Err(format!("FFmpeg multi-cut failed: {}", stderr))
+    }
+}
+
 // Detect available hardware encoders
 #[tauri::command]
 fn detect_encoders() -> Vec<String> {
@@ -1915,6 +2068,7 @@ pub fn run() {
             copy_file,
             rename_file,
             trim_video,
+            multi_cut_video,
             kill_orphaned_ffmpeg
         ])
         .setup(|app| {

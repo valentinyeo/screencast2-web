@@ -236,6 +236,17 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.157',
+    date: '2026-01-30',
+    changes: [
+      { type: 'added', text: 'Ctrl+Enter saves in both screenshot and video editors (SC2-80)' },
+      { type: 'added', text: 'ESC key returns to overview from detail pages (SC2-79)' },
+      { type: 'fixed', text: 'Screenshot editor Save button - proper async error handling (SC2-71)' },
+      { type: 'fixed', text: 'Renamed "Delete from List" to "Delete Local File" (SC2-77)' },
+      { type: 'fixed', text: 'Admin tool styling matches Vercel/Geist design (SC2-73)' },
+    ]
+  },
+  {
     version: '0.1.156',
     date: '2026-01-30',
     changes: [
@@ -1501,6 +1512,8 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
     // Load image
     useEffect(() => {
       const img = new Image()
+      // Allow cross-origin for Tauri asset URLs to avoid tainted canvas
+      img.crossOrigin = 'anonymous'
       img.onload = () => {
         setImage(img)
         const maxWidth = window.innerWidth - 200
@@ -1516,6 +1529,9 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
           height = maxHeight
         }
         setCanvasSize({ width: Math.floor(width), height: Math.floor(height) })
+      }
+      img.onerror = (e) => {
+        console.error('ScreenshotEditor: Failed to load image', e, imageSrc)
       }
       img.src = imageSrc
     }, [imageSrc])
@@ -1549,7 +1565,10 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
 
     // Generate final image data URL (used by Save button and exposed via ref)
     const getDataUrl = useCallback(() => {
-      if (!image) return imageSrc
+      if (!image) {
+        console.warn('ScreenshotEditor: Image not loaded yet, cannot generate data URL')
+        return ''
+      }
       const finalCanvas = document.createElement('canvas')
       const scale = image.width / canvasSize.width
       if (cropArea) {
@@ -1560,7 +1579,10 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
         finalCanvas.height = image.height
       }
       const ctx = finalCanvas.getContext('2d')
-      if (!ctx) return imageSrc
+      if (!ctx) {
+        console.error('ScreenshotEditor: Failed to get canvas context')
+        return ''
+      }
       if (cropArea) {
         ctx.drawImage(image, cropArea.x * scale, cropArea.y * scale, cropArea.width * scale, cropArea.height * scale, 0, 0, finalCanvas.width, finalCanvas.height)
       } else {
@@ -1576,8 +1598,13 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
           ctx.fillRect(Math.min(action.startX, action.endX) * scale + sx, Math.min(action.startY, action.endY) * scale + sy, Math.abs(action.endX - action.startX) * scale, Math.abs(action.endY - action.startY) * scale)
         }
       })
-      return finalCanvas.toDataURL('image/png')
-    }, [image, canvasSize, cropArea, actions, imageSrc, drawArrow])
+      try {
+        return finalCanvas.toDataURL('image/png')
+      } catch (error) {
+        console.error('ScreenshotEditor: toDataURL failed (possible tainted canvas)', error)
+        return ''
+      }
+    }, [image, canvasSize, cropArea, actions, drawArrow])
 
     // Expose toDataURL via ref for parent component
     useImperativeHandle(ref, () => ({
@@ -1687,6 +1714,9 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
         } else if ((e.ctrlKey || e.metaKey) && e.key === 's') {
           e.preventDefault()
           onSave(getDataUrl())
+        } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault()
+          onSave(getDataUrl())
         } else if (e.key === 'a' || e.key === 'A') {
           setTool('arrow')
         } else if (e.key === 'r' || e.key === 'R') {
@@ -1737,7 +1767,7 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
             <canvas ref={canvasRef} width={canvasSize.width} height={canvasSize.height} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp} style={{ border: '1px solid #333', borderRadius: '8px', cursor: tool === 'crop' ? 'crosshair' : 'default' }} />
             <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
               <button onClick={onCancel} style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #333', borderRadius: '6px', color: '#888', cursor: 'pointer', fontSize: '13px' }}>Cancel</button>
-              <button onClick={() => onSave(getDataUrl())} style={{ padding: '8px 16px', background: '#0070f3', border: 'none', borderRadius: '6px', color: '#fff', cursor: 'pointer', fontSize: '13px', fontWeight: 500 }}>Save</button>
+              <button onClick={() => onSave(getDataUrl())} style={{ padding: '8px 16px', background: '#0070f3', border: 'none', borderRadius: '6px', color: '#fff', cursor: 'pointer', fontSize: '13px', fontWeight: 500 }} title="Save (Ctrl+S or Ctrl+Enter)">Save <span style={{opacity: 0.5, fontSize: 11}}>(Ctrl+Enter)</span></button>
             </div>
           </div>
         </div>
@@ -1745,6 +1775,284 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
     )
   }
 )
+
+// ============================================================================
+// Video Editor Component - Fullscreen timeline editor with multi-segment cuts
+// ============================================================================
+
+interface CutSegment {
+  id: string
+  start: number  // seconds
+  end: number    // seconds
+}
+
+interface VideoEditorProps {
+  video: VideoInfo
+  onSave: (cuts: CutSegment[]) => void
+  onCancel: () => void
+}
+
+const VideoEditor: React.FC<VideoEditorProps> = ({ video, onSave, onCancel }) => {
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const [currentTime, setCurrentTime] = useState(0)
+  const [duration, setDuration] = useState(video.duration || 0)
+  const [isPlaying, setIsPlaying] = useState(false)
+  const [playbackRate, setPlaybackRate] = useState(1)
+  const [volume, setVolume] = useState(1)
+  const [cuts, setCuts] = useState<CutSegment[]>([])
+  const [cutStart, setCutStart] = useState<number | null>(null)
+  const [selectedCut, setSelectedCut] = useState<string | null>(null)
+  const [, setIsDraggingPlayhead] = useState(false)
+  const timelineRef = useRef<HTMLDivElement>(null)
+
+  const videoSrc = video.path ? convertFileSrc(video.path) : video.cloudflareUrl || ''
+
+  const formatTime = (secs: number): string => {
+    const h = Math.floor(secs / 3600)
+    const m = Math.floor((secs % 3600) / 60)
+    const s = Math.floor(secs % 60)
+    if (h > 0) return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
+    return `${m}:${s.toString().padStart(2, '0')}`
+  }
+
+  useEffect(() => {
+    const vid = videoRef.current
+    if (!vid) return
+    const handleLoaded = () => {
+      if (vid.duration && isFinite(vid.duration)) setDuration(vid.duration)
+    }
+    vid.addEventListener('loadedmetadata', handleLoaded)
+    return () => vid.removeEventListener('loadedmetadata', handleLoaded)
+  }, [])
+
+  useEffect(() => {
+    const vid = videoRef.current
+    if (!vid) return
+    const handleTimeUpdate = () => setCurrentTime(vid.currentTime)
+    vid.addEventListener('timeupdate', handleTimeUpdate)
+    return () => vid.removeEventListener('timeupdate', handleTimeUpdate)
+  }, [])
+
+  useEffect(() => {
+    const vid = videoRef.current
+    if (!vid) return
+    const handlePlay = () => setIsPlaying(true)
+    const handlePause = () => setIsPlaying(false)
+    vid.addEventListener('play', handlePlay)
+    vid.addEventListener('pause', handlePause)
+    return () => {
+      vid.removeEventListener('play', handlePlay)
+      vid.removeEventListener('pause', handlePause)
+    }
+  }, [])
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return
+      const vid = videoRef.current
+      if (!vid) return
+
+      switch (e.key) {
+        case ' ':
+          e.preventDefault()
+          if (isPlaying) vid.pause()
+          else vid.play()
+          break
+        case 'i':
+        case 'I':
+          e.preventDefault()
+          setCutStart(currentTime)
+          break
+        case 'o':
+        case 'O':
+          e.preventDefault()
+          if (cutStart !== null && currentTime > cutStart) {
+            const newCut: CutSegment = { id: `cut-${Date.now()}`, start: cutStart, end: currentTime }
+            setCuts(prev => [...prev, newCut].sort((a, b) => a.start - b.start))
+            setCutStart(null)
+          }
+          break
+        case 'Delete':
+        case 'Backspace':
+          e.preventDefault()
+          if (selectedCut) {
+            setCuts(prev => prev.filter(c => c.id !== selectedCut))
+            setSelectedCut(null)
+          }
+          break
+        case 'Escape':
+          e.preventDefault()
+          if (cutStart !== null) setCutStart(null)
+          else onCancel()
+          break
+        case 's':
+          if (e.ctrlKey || e.metaKey) {
+            e.preventDefault()
+            if (cuts.length > 0) onSave(cuts)
+          }
+          break
+        case 'ArrowLeft':
+          e.preventDefault()
+          vid.currentTime = Math.max(0, vid.currentTime - 5)
+          break
+        case 'ArrowRight':
+          e.preventDefault()
+          vid.currentTime = Math.min(duration, vid.currentTime + 5)
+          break
+        case 'j':
+        case 'J':
+          e.preventDefault()
+          vid.currentTime = Math.max(0, vid.currentTime - 10)
+          break
+        case 'k':
+        case 'K':
+          e.preventDefault()
+          if (isPlaying) vid.pause()
+          else vid.play()
+          break
+        case 'l':
+        case 'L':
+          e.preventDefault()
+          vid.currentTime = Math.min(duration, vid.currentTime + 10)
+          break
+        case ',':
+          e.preventDefault()
+          vid.currentTime = Math.max(0, vid.currentTime - 1/30)
+          break
+        case '.':
+          e.preventDefault()
+          vid.currentTime = Math.min(duration, vid.currentTime + 1/30)
+          break
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [currentTime, cutStart, selectedCut, isPlaying, duration, cuts, onCancel, onSave])
+
+  const handleTimelineClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!timelineRef.current || !videoRef.current) return
+    const rect = timelineRef.current.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const percent = Math.max(0, Math.min(1, x / rect.width))
+    videoRef.current.currentTime = percent * duration
+  }
+
+  const handlePlayheadMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDraggingPlayhead(true)
+    const vid = videoRef.current
+    const timeline = timelineRef.current
+    if (!vid || !timeline) return
+
+    const handleMove = (moveE: MouseEvent) => {
+      const rect = timeline.getBoundingClientRect()
+      const x = moveE.clientX - rect.left
+      const percent = Math.max(0, Math.min(1, x / rect.width))
+      vid.currentTime = percent * duration
+    }
+
+    const handleUp = () => {
+      setIsDraggingPlayhead(false)
+      document.removeEventListener('mousemove', handleMove)
+      document.removeEventListener('mouseup', handleUp)
+    }
+
+    document.addEventListener('mousemove', handleMove)
+    document.addEventListener('mouseup', handleUp)
+  }
+
+  const outputDuration = duration - cuts.reduce((sum, cut) => sum + (cut.end - cut.start), 0)
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: '#000', display: 'flex', flexDirection: 'column', zIndex: 10000, fontFamily: 'Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' }}>
+      {/* Header */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid #222' }}>
+        <button onClick={onCancel} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: 'transparent', border: '1px solid #333', borderRadius: 6, color: '#888', cursor: 'pointer', fontSize: 13 }}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="15 18 9 12 15 6" /></svg>
+          Back
+        </button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button onClick={onCancel} style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #333', borderRadius: 6, color: '#888', cursor: 'pointer', fontSize: 13 }}>Cancel</button>
+          <button onClick={() => cuts.length > 0 && onSave(cuts)} disabled={cuts.length === 0} style={{ padding: '8px 16px', background: cuts.length > 0 ? '#0070f3' : '#333', border: 'none', borderRadius: 6, color: '#fff', cursor: cuts.length > 0 ? 'pointer' : 'not-allowed', fontSize: 13, fontWeight: 500, opacity: cuts.length === 0 ? 0.5 : 1 }}>
+            Export ({cuts.length} cut{cuts.length !== 1 ? 's' : ''})
+          </button>
+        </div>
+      </div>
+
+      {/* Video player */}
+      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#000', overflow: 'hidden', padding: 24 }}>
+        <video ref={videoRef} src={videoSrc} style={{ maxWidth: '100%', maxHeight: '100%', borderRadius: 8, background: '#111' }} onClick={() => { const vid = videoRef.current; if (!vid) return; if (isPlaying) vid.pause(); else vid.play() }} />
+      </div>
+
+      {/* Playback controls */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16, padding: '12px 16px', borderTop: '1px solid #222' }}>
+        <button onClick={() => { const vid = videoRef.current; if (!vid) return; if (isPlaying) vid.pause(); else vid.play() }} style={{ width: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#111', border: '1px solid #333', borderRadius: 6, color: '#fff', cursor: 'pointer' }} title="Play/Pause (Space or K)">
+          {isPlaying ? <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></svg> : <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21" /></svg>}
+        </button>
+        <span style={{ color: '#fff', fontFamily: 'Geist Mono, monospace', fontSize: 14, minWidth: 80 }}>{formatTime(currentTime)}</span>
+        <span style={{ color: '#666' }}>/</span>
+        <span style={{ color: '#888', fontFamily: 'Geist Mono, monospace', fontSize: 14, minWidth: 80 }}>{formatTime(duration)}</span>
+        <select value={playbackRate} onChange={(e) => { const rate = Number(e.target.value); setPlaybackRate(rate); if (videoRef.current) videoRef.current.playbackRate = rate }} style={{ padding: '6px 10px', background: '#111', border: '1px solid #333', borderRadius: 6, color: '#fff', fontSize: 13, cursor: 'pointer' }}>
+          <option value={0.5}>0.5x</option>
+          <option value={1}>1x</option>
+          <option value={1.5}>1.5x</option>
+          <option value={2}>2x</option>
+        </select>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#888" strokeWidth="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><path d="M15.54 8.46a5 5 0 0 1 0 7.07" /></svg>
+          <input type="range" min="0" max="1" step="0.1" value={volume} onChange={(e) => { const v = Number(e.target.value); setVolume(v); if (videoRef.current) videoRef.current.volume = v }} style={{ width: 80, accentColor: '#0070f3' }} />
+        </div>
+        <div style={{ marginLeft: 'auto', color: '#666', fontSize: 12 }}>
+          Output: <span style={{ color: '#0070f3', fontWeight: 500 }}>{formatTime(outputDuration)}</span>
+          {cuts.length > 0 && <span style={{ color: '#666' }}> (removing {formatTime(duration - outputDuration)})</span>}
+        </div>
+      </div>
+
+      {/* Timeline */}
+      <div style={{ padding: '16px', borderTop: '1px solid #222' }}>
+        <div ref={timelineRef} onClick={handleTimelineClick} style={{ position: 'relative', height: 48, background: '#111', borderRadius: 6, cursor: 'pointer', overflow: 'hidden', border: '1px solid #333' }}>
+          {cuts.map(cut => (
+            <div key={cut.id} onClick={(e) => { e.stopPropagation(); setSelectedCut(selectedCut === cut.id ? null : cut.id) }} style={{ position: 'absolute', top: 0, bottom: 0, left: `${(cut.start / duration) * 100}%`, width: `${((cut.end - cut.start) / duration) * 100}%`, background: selectedCut === cut.id ? 'rgba(255, 26, 26, 0.6)' : 'rgba(255, 26, 26, 0.4)', borderLeft: selectedCut === cut.id ? '2px solid #ff1a1a' : '1px solid rgba(255, 26, 26, 0.8)', borderRight: selectedCut === cut.id ? '2px solid #ff1a1a' : '1px solid rgba(255, 26, 26, 0.8)', cursor: 'pointer', zIndex: 1 }} title={`Cut: ${formatTime(cut.start)} - ${formatTime(cut.end)}`}>
+              <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', fontSize: 10, color: '#fff', fontWeight: 500, opacity: 0.8, pointerEvents: 'none' }}>✂️</div>
+            </div>
+          ))}
+          {cutStart !== null && <div style={{ position: 'absolute', top: 0, bottom: 0, left: `${(cutStart / duration) * 100}%`, width: currentTime > cutStart ? `${((currentTime - cutStart) / duration) * 100}%` : 2, background: 'rgba(247, 185, 85, 0.4)', borderLeft: '2px solid #f7b955', zIndex: 2 }} />}
+          <div onMouseDown={handlePlayheadMouseDown} style={{ position: 'absolute', top: 0, bottom: 0, left: `${(currentTime / duration) * 100}%`, width: 3, background: '#fff', cursor: 'ew-resize', zIndex: 10, boxShadow: '0 0 8px rgba(255,255,255,0.5)' }}>
+            <div style={{ position: 'absolute', top: -6, left: -5, width: 13, height: 13, background: '#fff', borderRadius: '50%', boxShadow: '0 2px 4px rgba(0,0,0,0.3)' }} />
+          </div>
+        </div>
+
+        {/* Cut controls */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12 }}>
+          <button onClick={() => setCutStart(currentTime)} style={{ padding: '8px 16px', background: cutStart !== null ? '#f7b955' : '#111', border: '1px solid #333', borderRadius: 6, color: cutStart !== null ? '#000' : '#fff', cursor: 'pointer', fontSize: 13, fontWeight: cutStart !== null ? 600 : 400 }} title="Mark cut start (I)">
+            {cutStart !== null ? `Cut from ${formatTime(cutStart)}` : 'Mark Start (I)'}
+          </button>
+          {cutStart !== null && (
+            <>
+              <button onClick={() => { if (currentTime > cutStart) { const newCut: CutSegment = { id: `cut-${Date.now()}`, start: cutStart, end: currentTime }; setCuts(prev => [...prev, newCut].sort((a, b) => a.start - b.start)); setCutStart(null) } }} disabled={currentTime <= cutStart} style={{ padding: '8px 16px', background: currentTime > cutStart ? '#ff1a1a' : '#333', border: 'none', borderRadius: 6, color: '#fff', cursor: currentTime > cutStart ? 'pointer' : 'not-allowed', fontSize: 13, fontWeight: 500 }} title="Mark cut end (O)">Mark End (O)</button>
+              <button onClick={() => setCutStart(null)} style={{ padding: '8px 12px', background: 'transparent', border: '1px solid #333', borderRadius: 6, color: '#888', cursor: 'pointer', fontSize: 13 }} title="Cancel (Escape)">Cancel</button>
+            </>
+          )}
+          {selectedCut && <button onClick={() => { setCuts(prev => prev.filter(c => c.id !== selectedCut)); setSelectedCut(null) }} style={{ padding: '8px 16px', background: '#dc2626', border: 'none', borderRadius: 6, color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 500, marginLeft: 'auto' }} title="Delete cut (Delete)">Delete Cut</button>}
+          {cuts.length > 0 && !selectedCut && <div style={{ marginLeft: 'auto', color: '#666', fontSize: 12 }}>{cuts.length} cut{cuts.length !== 1 ? 's' : ''} marked</div>}
+        </div>
+
+        {/* Shortcuts hint */}
+        <div style={{ display: 'flex', gap: 16, marginTop: 12, padding: '8px 12px', background: '#0a0a0a', borderRadius: 6, fontSize: 11, color: '#666' }}>
+          <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>Space</kbd> Play/Pause</span>
+          <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>I</kbd> Mark start</span>
+          <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>O</kbd> Mark end</span>
+          <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>Del</kbd> Remove cut</span>
+          <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>←/→</kbd> Seek 5s</span>
+          <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>J/K/L</kbd> YouTube-style</span>
+          <span><kbd style={{ color: '#888', background: '#222', padding: '2px 6px', borderRadius: 3 }}>,/.</kbd> Frame step</span>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 // ============================================================================
 // Main App Component
@@ -1793,6 +2101,7 @@ export default function App() {
   const plyrRef = useRef<any>(null)
   const [videoDetailKey, setVideoDetailKey] = useState(0)
   const [editingScreenshot, setEditingScreenshot] = useState<ScreenshotInfo | null>(null)
+  const [editingVideo, setEditingVideo] = useState<VideoInfo | null>(null)
   const imageEditorRef = useRef<any>(null)
   const [focusedId, setFocusedId] = useState<string | null>(null) // null means no item focused
   const focusedIdRef = useRef<string | null>(null) // Ref to avoid stale closures in event handlers
@@ -3535,6 +3844,13 @@ export default function App() {
         return
       }
 
+      // Validate that we have a proper data URL, not a file path or Tauri URL
+      if (!imageDataUrl.startsWith('data:')) {
+        addLog(`Error: Invalid image data format - expected data URL but got: ${imageDataUrl.substring(0, 50)}...`)
+        alert('Failed to save: Image not ready. Please wait for the image to load and try again.')
+        return
+      }
+
       // Convert base64 to bytes
       const base64Data = imageDataUrl.split(',')[1]
       const binaryString = atob(base64Data)
@@ -3628,6 +3944,47 @@ export default function App() {
     } catch (error) {
       addLog(`Failed to save edited screenshot: ${error}`)
       alert(`Failed to save: ${error}`)
+    }
+  }
+
+  // Trim video - used by both button and Ctrl+Enter shortcut
+  const handleTrimVideo = async () => {
+    if (!selectedVideo?.path || trimming) return
+    setTrimming(true)
+    try {
+      const outputPath = await invoke<string>('trim_video', {
+        inputPath: selectedVideo.path,
+        startSecs: trimStart,
+        endSecs: trimEnd ?? selectedVideo.duration ?? 0
+      })
+
+      // Get the file info for the new video
+      const fileSize = await invoke<number>('get_file_size', { path: outputPath })
+      const duration = await invoke<number>('get_video_duration', { path: outputPath })
+
+      // Create new video entry
+      const filename = outputPath.split(/[\\/]/).pop() || 'trimmed.mp4'
+      const newVideo: VideoInfo = {
+        id: generateShortId(),
+        filename,
+        path: outputPath,
+        date: new Date().toISOString(),
+        duration,
+        size: fileSize
+      }
+
+      // Add to video list
+      setVideos(prev => [newVideo, ...prev])
+      addLog(`Trimmed video saved: ${filename}`)
+
+      // Switch to the new video
+      setSelectedVideo(newVideo)
+      setActiveTab('summary')
+    } catch (e) {
+      addLog(`Trim failed: ${e}`)
+      alert(`Failed to trim video: ${e}`)
+    } finally {
+      setTrimming(false)
     }
   }
 
@@ -5240,13 +5597,14 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
     keyboard: { focused: true, global: false }
   }
 
-  // Keyboard shortcuts for video detail view
+  // Keyboard shortcuts for video/screenshot detail view
   useEffect(() => {
-    if (!selectedVideo) return
+    // Run when either video or screenshot is selected (for ESC to go back)
+    if (!selectedVideo && !selectedScreenshot) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
       // Ignore shortcuts when editing filename
-      if (editingFilename) return
+      if (editingFilename || editingScreenshotFilename) return
 
       // Spacebar, Enter, or K: Play/Pause video (when not typing) - YouTube style
       if ((e.code === 'Space' || e.key === 'Enter' || e.key === 'k') && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
@@ -5395,50 +5753,61 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         }
       }
 
-      // Ctrl+D: Download video file (only if local file exists)
-      if (e.ctrlKey && e.key === 'd' && !e.shiftKey && !e.altKey && !e.metaKey && selectedVideo.path) {
-        e.preventDefault()
-        openVideo(selectedVideo)
-      }
-
-      // Ctrl+Shift+C: Copy transcript to clipboard
-      if (e.ctrlKey && e.shiftKey && e.key === 'C' && !e.altKey && !e.metaKey) {
-        e.preventDefault()
-        if (selectedVideo.transcript) {
-          navigator.clipboard.writeText(selectedVideo.transcript).then(() => {
-            addLog('Transcript copied to clipboard!')
-          }).catch(err => {
-            addLog(`Failed to copy transcript: ${err}`)
-            alert(`Failed to copy transcript: ${err}`)
-          })
-        }
-      }
-
-      // Ctrl+T: Download transcript as text file
-      if (e.ctrlKey && e.key === 't' && !e.shiftKey && !e.altKey && !e.metaKey) {
-        e.preventDefault()
-        if (selectedVideo.transcript) {
-          const blob = new Blob([selectedVideo.transcript], { type: 'text/plain;charset=utf-8' })
-          const url = URL.createObjectURL(blob)
-          const a = document.createElement('a')
-          a.href = url
-          a.download = `${selectedVideo.customName || selectedVideo.filename}.txt`
-          document.body.appendChild(a)
-          a.click()
-          document.body.removeChild(a)
-          URL.revokeObjectURL(url)
-        }
-      }
-
-      // Tab: Cycle through Summary/Transcript/Keyframes tabs (when not typing)
-      if (e.code === 'Tab' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
-        const target = e.target as HTMLElement
-        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+      // Video-specific shortcuts (only when video is selected)
+      if (selectedVideo) {
+        // Ctrl+D: Download video file (only if local file exists)
+        if (e.ctrlKey && e.key === 'd' && !e.shiftKey && !e.altKey && !e.metaKey && selectedVideo.path) {
           e.preventDefault()
-          const tabs: Array<'summary' | 'transcript' | 'keyframes' | 'edit'> = ['summary', 'transcript', 'keyframes', 'edit']
-          const currentIndex = tabs.indexOf(activeTab)
-          const nextIndex = (currentIndex + 1) % tabs.length
-          setActiveTab(tabs[nextIndex])
+          openVideo(selectedVideo)
+        }
+
+        // Ctrl+Shift+C: Copy transcript to clipboard
+        if (e.ctrlKey && e.shiftKey && e.key === 'C' && !e.altKey && !e.metaKey) {
+          e.preventDefault()
+          if (selectedVideo.transcript) {
+            navigator.clipboard.writeText(selectedVideo.transcript).then(() => {
+              addLog('Transcript copied to clipboard!')
+            }).catch(err => {
+              addLog(`Failed to copy transcript: ${err}`)
+              alert(`Failed to copy transcript: ${err}`)
+            })
+          }
+        }
+
+        // Ctrl+T: Download transcript as text file
+        if (e.ctrlKey && e.key === 't' && !e.shiftKey && !e.altKey && !e.metaKey) {
+          e.preventDefault()
+          if (selectedVideo.transcript) {
+            const blob = new Blob([selectedVideo.transcript], { type: 'text/plain;charset=utf-8' })
+            const url = URL.createObjectURL(blob)
+            const a = document.createElement('a')
+            a.href = url
+            a.download = `${selectedVideo.customName || selectedVideo.filename}.txt`
+            document.body.appendChild(a)
+            a.click()
+            document.body.removeChild(a)
+            URL.revokeObjectURL(url)
+          }
+        }
+
+        // Tab: Cycle through Summary/Transcript/Keyframes tabs (when not typing)
+        if (e.code === 'Tab' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+          const target = e.target as HTMLElement
+          if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+            e.preventDefault()
+            const tabs: Array<'summary' | 'transcript' | 'keyframes' | 'edit'> = ['summary', 'transcript', 'keyframes', 'edit']
+            const currentIndex = tabs.indexOf(activeTab)
+            const nextIndex = (currentIndex + 1) % tabs.length
+            setActiveTab(tabs[nextIndex])
+          }
+        }
+
+        // Ctrl+Enter or Ctrl+S: Save/Trim video (when in edit tab)
+        if ((e.ctrlKey || e.metaKey) && (e.key === 'Enter' || e.key === 's') && !e.shiftKey && !e.altKey) {
+          if (activeTab === 'edit') {
+            e.preventDefault()
+            handleTrimVideo()
+          }
         }
       }
 
@@ -5640,6 +6009,18 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           // For screenshots, open detail view (consistent with video behavior)
           setSelectedScreenshot(focusedItem as ScreenshotInfo)
         }
+      }
+
+      // F: Copy focused item file to clipboard
+      if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        const currentFocusedId = focusedIdRef.current
+        if (!currentFocusedId) return
+        const focusedItem = items.find(item => item.id === currentFocusedId)
+        if (!focusedItem || !focusedItem.path) return
+        e.preventDefault()
+        invoke('copy_file_to_clipboard', { path: focusedItem.path })
+          .then(() => addLog(`${mainTab === 'videos' ? 'Video' : 'Screenshot'} copied to clipboard`))
+          .catch((err) => addLog(`Failed to copy: ${err}`))
       }
     }
 
@@ -6101,7 +6482,31 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             {activeTab === 'edit' && (
               <div>
                 <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16}}>
-                  <h3 style={{fontSize: 14, fontWeight: 600, color: '#fff', margin: 0}}>Trim Video</h3>
+                  <h3 style={{fontSize: 14, fontWeight: 600, color: '#fff', margin: 0}}>Edit Video</h3>
+                  {selectedVideo.path && (
+                    <button
+                      onClick={() => setEditingVideo(selectedVideo)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '6px 12px',
+                        background: '#0070f3',
+                        border: 'none',
+                        borderRadius: 6,
+                        color: '#fff',
+                        cursor: 'pointer',
+                        fontSize: 12,
+                        fontWeight: 500
+                      }}
+                      title="Open fullscreen editor with multi-cut support (E)"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+                      </svg>
+                      Fullscreen Editor
+                    </button>
+                  )}
                 </div>
 
                 {selectedVideo.path ? (
@@ -6373,47 +6778,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         opacity: trimming ? 0.7 : 1
                       }}
                       disabled={trimming}
-                      onClick={async () => {
-                        if (!selectedVideo.path) return
-                        setTrimming(true)
-                        try {
-                          const outputPath = await invoke<string>('trim_video', {
-                            inputPath: selectedVideo.path,
-                            startSecs: trimStart,
-                            endSecs: trimEnd ?? selectedVideo.duration ?? 0
-                          })
-
-                          // Get the file info for the new video
-                          const fileSize = await invoke<number>('get_file_size', { path: outputPath })
-                          const duration = await invoke<number>('get_video_duration', { path: outputPath })
-
-                          // Create new video entry
-                          const filename = outputPath.split(/[\\/]/).pop() || 'trimmed.mp4'
-                          const newVideo: VideoInfo = {
-                            id: generateShortId(),
-                            filename,
-                            path: outputPath,
-                            date: new Date().toISOString(),
-                            duration,
-                            size: fileSize
-                          }
-
-                          // Add to video list
-                          setVideos(prev => [newVideo, ...prev])
-                          addLog(`Trimmed video saved: ${filename}`)
-
-                          // Switch to the new video
-                          setSelectedVideo(newVideo)
-                          setActiveTab('summary')
-                        } catch (e) {
-                          addLog(`Trim failed: ${e}`)
-                          alert(`Failed to trim video: ${e}`)
-                        } finally {
-                          setTrimming(false)
-                        }
-                      }}
+                      onClick={handleTrimVideo}
+                      title="Trim Video (Ctrl+Enter)"
                     >
-                      {trimming ? 'Trimming...' : 'Trim Video'}
+                      {trimming ? 'Trimming...' : 'Trim Video'} <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Ctrl+Enter)</span>
                     </button>
                   </div>
                 ) : (
@@ -6807,9 +7175,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 setSelectedScreenshot(null)
                 addLog('Screenshot removed from list')
               }}
-              title="Delete Screenshot (Del)"
+              title="Delete Local File (Del)"
             >
-              Delete from List <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Del)</span>
+              Delete Local File <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Del)</span>
             </button>
             <button
               style={{...styles.sidebarActionButton, color: '#e53e3e', marginBottom: 0, ...(uploading ? styles.actionButtonDisabled : {})}}
@@ -8162,8 +8530,8 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         <button
                           style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
                           onClick={(e) => { e.stopPropagation(); deleteVideo(video, false); }}
-                          title="Remove from list"
-                          aria-label="Remove video from list"
+                          title="Delete Local File"
+                          aria-label="Delete local video file"
                         >
                           ×
                         </button>
@@ -8377,8 +8745,8 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                 e.stopPropagation()
                                 deleteVideo(video, false)
                               }}
-                              title="Remove from list (Del)"
-                              aria-label="Remove video from list"
+                              title="Delete Local File (Del)"
+                              aria-label="Delete local video file"
                             >
                               ×
                             </button>
@@ -8540,8 +8908,8 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
                             addLog('Screenshot removed from list')
                           }}
-                          title="Remove from list (Del)"
-                          aria-label="Remove screenshot from list"
+                          title="Delete Local File (Del)"
+                          aria-label="Delete local screenshot file"
                         >
                           ×
                         </button>
@@ -8822,8 +9190,8 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                 localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
                                 addLog('Screenshot removed from list')
                               }}
-                              title="Remove from list (Del)"
-                              aria-label="Remove screenshot from list"
+                              title="Delete Local File (Del)"
+                              aria-label="Delete local screenshot file"
                             >
                               ×
                             </button>
@@ -8929,11 +9297,65 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           imageSrc={editingScreenshot.path
             ? convertFileSrc(editingScreenshot.path)
             : editingScreenshot.cloudflareUrl || ''}
-          onSave={(dataUrl) => {
+          onSave={async (dataUrl) => {
             // Pass dataUrl directly to avoid ref issues
-            saveEditedScreenshot(dataUrl)
+            try {
+              await saveEditedScreenshot(dataUrl)
+            } catch (error) {
+              console.error('Save failed:', error)
+              alert(`Failed to save: ${error}`)
+            }
           }}
           onCancel={() => setEditingScreenshot(null)}
+        />
+      )}
+
+      {/* Video Editor Modal */}
+      {editingVideo && (
+        <VideoEditor
+          video={editingVideo}
+          onSave={async (cuts) => {
+            if (!editingVideo.path) {
+              alert('Local file not available for editing')
+              return
+            }
+            try {
+              // Convert cuts to JSON for Rust
+              const cutsJson = JSON.stringify(cuts.map(c => ({ start: c.start, end: c.end })))
+              const outputPath = await invoke<string>('multi_cut_video', {
+                inputPath: editingVideo.path,
+                cutsJson
+              })
+
+              // Get file info for the new video
+              const fileSize = await invoke<number>('get_file_size', { path: outputPath })
+              const duration = await invoke<number>('get_video_duration', { path: outputPath })
+
+              // Create new video entry
+              const filename = outputPath.split(/[\\/]/).pop() || 'edited.mp4'
+              const newVideo: VideoInfo = {
+                id: generateShortId(),
+                filename,
+                path: outputPath,
+                date: new Date().toISOString(),
+                duration,
+                size: fileSize
+              }
+
+              // Add to video list
+              setVideos(prev => [newVideo, ...prev])
+              addLog(`Video edited: ${filename} (${cuts.length} segments removed)`)
+
+              // Close editor and select new video
+              setEditingVideo(null)
+              setSelectedVideo(newVideo)
+              setActiveTab('summary')
+            } catch (e) {
+              console.error('Multi-cut failed:', e)
+              alert(`Failed to process cuts: ${e}`)
+            }
+          }}
+          onCancel={() => setEditingVideo(null)}
         />
       )}
     </div>
