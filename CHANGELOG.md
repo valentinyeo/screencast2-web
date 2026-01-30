@@ -2,6 +2,25 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.149] - 2026-01-30
+
+### Added
+- **YouTube-style keyboard shortcuts** (SC2-47)
+  - K: Play/pause (same as Space)
+  - J/L: Rewind/forward 10 seconds
+  - Left/Right arrows: Rewind/forward 5 seconds
+  - Up/Down arrows: Volume up/down 10%
+  - M: Mute/unmute
+  - F: Toggle fullscreen
+  - 0-9: Seek to 0%-90% of video
+  - </>: Decrease/increase playback speed
+  - Shortcuts documented in Settings > Shortcuts
+
+### Improved
+- **Keyboard shortcut hints on buttons** (SC2-46)
+  - Screenshot detail view buttons now show shortcuts on hover:
+  - Edit Screenshot (E), Open in Viewer (O), Open in Browser (Enter), Copy URL (C), Delete (Del)
+
 ## [0.1.148] - 2026-01-30
 
 ### Added

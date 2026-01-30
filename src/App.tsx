@@ -234,6 +234,14 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.149',
+    date: '2026-01-30',
+    changes: [
+      { type: 'added', text: 'YouTube-style keyboard shortcuts: K, J, L, arrows, M, F, 0-9, <> (SC2-47)' },
+      { type: 'improved', text: 'Keyboard shortcut hints on screenshot detail buttons (SC2-46)' },
+    ]
+  },
+  {
     version: '0.1.148',
     date: '2026-01-30',
     changes: [
@@ -2913,6 +2921,9 @@ export default function App() {
         }
       }
 
+      // Navigate to screenshots tab and select the edited screenshot
+      setMainTab('screenshots')
+      setSelectedScreenshot(editingScreenshot)
       setEditingScreenshot(null)
       addLog('Screenshot edit saved successfully')
     } catch (error) {
@@ -4284,8 +4295,8 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       // Ignore shortcuts when editing filename
       if (editingFilename) return
 
-      // Spacebar or Enter: Play/Pause video (when not typing)
-      if ((e.code === 'Space' || e.key === 'Enter') && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+      // Spacebar, Enter, or K: Play/Pause video (when not typing) - YouTube style
+      if ((e.code === 'Space' || e.key === 'Enter' || e.key === 'k') && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
         const target = e.target as HTMLElement
         if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA' && target.tagName !== 'BUTTON') {
           e.preventDefault()
@@ -4294,6 +4305,138 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               plyrRef.current.plyr.play()
             } else {
               plyrRef.current.plyr.pause()
+            }
+          }
+        }
+      }
+
+      // J: Rewind 10 seconds (YouTube style)
+      if (e.key === 'j' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        const target = e.target as HTMLElement
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+          e.preventDefault()
+          if (plyrRef.current?.plyr) {
+            plyrRef.current.plyr.currentTime = Math.max(0, plyrRef.current.plyr.currentTime - 10)
+          }
+        }
+      }
+
+      // L: Forward 10 seconds (YouTube style)
+      if (e.key === 'l' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        const target = e.target as HTMLElement
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+          e.preventDefault()
+          if (plyrRef.current?.plyr) {
+            plyrRef.current.plyr.currentTime = Math.min(plyrRef.current.plyr.duration, plyrRef.current.plyr.currentTime + 10)
+          }
+        }
+      }
+
+      // Left arrow: Rewind 5 seconds (YouTube style)
+      if (e.key === 'ArrowLeft' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        const target = e.target as HTMLElement
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+          e.preventDefault()
+          if (plyrRef.current?.plyr) {
+            plyrRef.current.plyr.currentTime = Math.max(0, plyrRef.current.plyr.currentTime - 5)
+          }
+        }
+      }
+
+      // Right arrow: Forward 5 seconds (YouTube style)
+      if (e.key === 'ArrowRight' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        const target = e.target as HTMLElement
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+          e.preventDefault()
+          if (plyrRef.current?.plyr) {
+            plyrRef.current.plyr.currentTime = Math.min(plyrRef.current.plyr.duration, plyrRef.current.plyr.currentTime + 5)
+          }
+        }
+      }
+
+      // Up arrow: Volume up 10% (YouTube style)
+      if (e.key === 'ArrowUp' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        const target = e.target as HTMLElement
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+          e.preventDefault()
+          if (plyrRef.current?.plyr) {
+            plyrRef.current.plyr.volume = Math.min(1, plyrRef.current.plyr.volume + 0.1)
+          }
+        }
+      }
+
+      // Down arrow: Volume down 10% (YouTube style)
+      if (e.key === 'ArrowDown' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        const target = e.target as HTMLElement
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+          e.preventDefault()
+          if (plyrRef.current?.plyr) {
+            plyrRef.current.plyr.volume = Math.max(0, plyrRef.current.plyr.volume - 0.1)
+          }
+        }
+      }
+
+      // M: Mute/unmute (YouTube style)
+      if (e.key === 'm' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        const target = e.target as HTMLElement
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+          e.preventDefault()
+          if (plyrRef.current?.plyr) {
+            plyrRef.current.plyr.muted = !plyrRef.current.plyr.muted
+          }
+        }
+      }
+
+      // F: Toggle fullscreen (YouTube style)
+      if (e.key === 'f' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        const target = e.target as HTMLElement
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+          e.preventDefault()
+          if (plyrRef.current?.plyr) {
+            plyrRef.current.plyr.fullscreen.toggle()
+          }
+        }
+      }
+
+      // 0-9: Seek to percentage of video (YouTube style)
+      if (/^[0-9]$/.test(e.key) && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        const target = e.target as HTMLElement
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+          e.preventDefault()
+          if (plyrRef.current?.plyr && plyrRef.current.plyr.duration) {
+            const percent = parseInt(e.key) / 10
+            plyrRef.current.plyr.currentTime = plyrRef.current.plyr.duration * percent
+          }
+        }
+      }
+
+      // < (Shift+,): Decrease playback speed (YouTube style)
+      if (e.key === '<' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        const target = e.target as HTMLElement
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+          e.preventDefault()
+          if (plyrRef.current?.plyr) {
+            const speeds = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
+            const currentSpeed = plyrRef.current.plyr.speed
+            const currentIndex = speeds.findIndex(s => s >= currentSpeed)
+            if (currentIndex > 0) {
+              plyrRef.current.plyr.speed = speeds[currentIndex - 1]
+            }
+          }
+        }
+      }
+
+      // > (Shift+.): Increase playback speed (YouTube style)
+      if (e.key === '>' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        const target = e.target as HTMLElement
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+          e.preventDefault()
+          if (plyrRef.current?.plyr) {
+            const speeds = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
+            const currentSpeed = plyrRef.current.plyr.speed
+            const currentIndex = speeds.findIndex(s => s >= currentSpeed)
+            if (currentIndex < speeds.length - 1) {
+              plyrRef.current.plyr.speed = speeds[currentIndex + 1]
             }
           }
         }
@@ -5270,9 +5413,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     setEditingScreenshot(selectedScreenshot)
                     setSelectedScreenshot(null)
                   }}
-                  title="Open in Image Editor"
+                  title="Open in Image Editor (E)"
                 >
-                  Edit Screenshot
+                  Edit Screenshot <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(E)</span>
                 </button>
                 <button
                   style={styles.sidebarActionButton}
@@ -5284,9 +5427,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       alert(`Failed to open file: ${e}`)
                     }
                   }}
-                  title="Open in Default Viewer"
+                  title="Open in Default Viewer (O)"
                 >
-                  Open in Viewer
+                  Open in Viewer <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(O)</span>
                 </button>
                 <button
                   style={styles.sidebarActionButton}
@@ -5313,9 +5456,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   onClick={() => {
                     window.open(selectedScreenshot.cloudflareUrl, '_blank')
                   }}
-                  title="Open in New Tab"
+                  title="Open in New Tab (Enter)"
                 >
-                  Open in Browser
+                  Open in Browser <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Enter)</span>
                 </button>
                 <button
                   style={styles.sidebarActionButton}
@@ -5323,9 +5466,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     copyToClipboard(selectedScreenshot.cloudflareUrl!)
                     addLog('URL copied to clipboard!')
                   }}
-                  title="Copy URL to Clipboard"
+                  title="Copy URL to Clipboard (C)"
                 >
-                  Copy URL
+                  Copy URL <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(C)</span>
                 </button>
               </>
             )}
@@ -5339,9 +5482,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 setSelectedScreenshot(null)
                 addLog('Screenshot removed from list')
               }}
-              title="Delete Screenshot"
+              title="Delete Screenshot (Del)"
             >
-              Delete from List
+              Delete from List <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Del)</span>
             </button>
           </div>
         </div>
@@ -6128,17 +6271,66 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               </div>
 
               <div style={styles.settingGroup}>
-                <h3 style={styles.groupTitle}>Video Detail View</h3>
+                <h3 style={styles.groupTitle}>Video Detail View (YouTube-style)</h3>
                 <p style={{ color: '#888', fontSize: 13, marginBottom: 16 }}>
-                  Keyboard shortcuts when viewing a video's details.
+                  Keyboard shortcuts when viewing a video. Mirrors YouTube's shortcuts.
                 </p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
-                      <div style={styles.settingTitle}>Space / Enter</div>
+                      <div style={styles.settingTitle}>Space / K</div>
                       <div style={styles.settingDesc}>Play/pause video</div>
                     </div>
                     <span style={{ color: '#888', fontFamily: 'monospace' }}>Play</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>J / L</div>
+                      <div style={styles.settingDesc}>Rewind / Forward 10 seconds</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Seek</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>← / →</div>
+                      <div style={styles.settingDesc}>Rewind / Forward 5 seconds</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Seek</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>↑ / ↓</div>
+                      <div style={styles.settingDesc}>Volume up / down 10%</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Volume</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>M</div>
+                      <div style={styles.settingDesc}>Mute / unmute</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Mute</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>F</div>
+                      <div style={styles.settingDesc}>Toggle fullscreen</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Fullscreen</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>0 - 9</div>
+                      <div style={styles.settingDesc}>Seek to 0% - 90% of video</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Seek %</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>&lt; / &gt;</div>
+                      <div style={styles.settingDesc}>Decrease / increase playback speed</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Speed</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
