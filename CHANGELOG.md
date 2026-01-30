@@ -2,6 +2,20 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.147] - 2026-01-30
+
+### Added
+- **Enter key plays video** (SC2-40)
+  - Press Enter on video detail page to play/pause (alongside Spacebar)
+
+### Improved
+- **Vercel design guidelines compliance** (SC2-43)
+  - Replaced `transition: all` with specific properties for better performance
+  - Added `prefers-reduced-motion` support for accessibility
+  - Fixed typography: proper ellipsis character (…) instead of (...)
+  - Added aria-labels to icon-only buttons
+  - Added `color-scheme: dark` for proper dark mode support
+
 ## [0.1.146] - 2026-01-30
 
 ### Added

@@ -189,7 +189,7 @@ const themes: Record<'light' | 'dark', ThemeTokens> = {
   }
 }
 
-// Inject Geist font CSS
+// Inject Geist font CSS and global styles
 const geistFontCSS = `
 @font-face {
   font-family: 'Geist';
@@ -202,6 +202,16 @@ const geistFontCSS = `
   src: url('https://cdn.vercel.com/fonts/geist/GeistMonoVF.woff2') format('woff2');
   font-weight: 100 900;
   font-display: swap;
+}
+:root {
+  color-scheme: dark;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 `
 
@@ -223,6 +233,14 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 
 // Changelog data
 const CHANGELOG = [
+  {
+    version: '0.1.147',
+    date: '2026-01-30',
+    changes: [
+      { type: 'added', text: 'Enter key plays/pauses video on detail page (SC2-40)' },
+      { type: 'improved', text: 'Vercel design guidelines: transitions, reduced motion, typography, aria-labels (SC2-43)' },
+    ]
+  },
   {
     version: '0.1.146',
     date: '2026-01-30',
@@ -4181,10 +4199,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       // Ignore shortcuts when editing filename
       if (editingFilename) return
 
-      // Spacebar: Play/Pause video (when not typing)
-      if (e.code === 'Space' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+      // Spacebar or Enter: Play/Pause video (when not typing)
+      if ((e.code === 'Space' || e.key === 'Enter') && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
         const target = e.target as HTMLElement
-        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA' && target.tagName !== 'BUTTON') {
           e.preventDefault()
           if (plyrRef.current?.plyr) {
             if (plyrRef.current.plyr.paused) {
@@ -4933,28 +4951,28 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   onClick={() => transcribeVideo(selectedVideo)}
                   disabled={selectedVideo.transcribing}
                 >
-                  {selectedVideo.transcribing ? 'Transcribing...' : selectedVideo.transcript ? 'Re-transcribe' : 'Transcribe'}
+                  {selectedVideo.transcribing ? 'Transcribing…' : selectedVideo.transcript ? 'Re-transcribe' : 'Transcribe'}
                 </button>
                 <button
                   style={{...styles.sidebarActionButton, ...(selectedVideo.extractingKeyframes ? styles.actionButtonDisabled : {})}}
                   onClick={() => extractKeyframes(selectedVideo)}
                   disabled={selectedVideo.extractingKeyframes}
                 >
-                  {selectedVideo.extractingKeyframes ? 'Extracting...' : selectedVideo.keyframes ? 'Re-extract Keyframes' : 'Extract Keyframes'}
+                  {selectedVideo.extractingKeyframes ? 'Extracting…' : selectedVideo.keyframes ? 'Re-extract Keyframes' : 'Extract Keyframes'}
                 </button>
                 <button
                   style={{...styles.sidebarActionButton, ...(selectedVideo.extractingTopics || !selectedVideo.transcript ? styles.actionButtonDisabled : {})}}
                   onClick={() => extractTopics(selectedVideo)}
                   disabled={selectedVideo.extractingTopics || !selectedVideo.transcript}
                 >
-                  {selectedVideo.extractingTopics ? 'Extracting...' : selectedVideo.topics ? 'Re-extract Topics' : 'Extract Topics'}
+                  {selectedVideo.extractingTopics ? 'Extracting…' : selectedVideo.topics ? 'Re-extract Topics' : 'Extract Topics'}
                 </button>
                 <button
                   style={{...styles.sidebarActionButton, ...styles.shareButton, ...(uploading ? styles.actionButtonDisabled : {})}}
                   onClick={() => uploadToCloudflare(selectedVideo)}
                   disabled={uploading}
                 >
-                  {uploading ? 'Uploading...' : selectedVideo.cloudflareUrl ? 'Re-share' : 'Share to Cloudflare'}
+                  {uploading ? 'Uploading…' : selectedVideo.cloudflareUrl ? 'Re-share' : 'Share to Cloudflare'}
                 </button>
                 {selectedVideo.cloudflareUrl && (
                   <button
@@ -4995,7 +5013,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           zIndex: 9999,
           boxShadow: '0 -2px 10px rgba(0,0,0,0.3)',
         }}>
-          <div style={{ color: '#fff', fontSize: 13 }}>{importProgress || 'Importing...'}</div>
+          <div style={{ color: '#fff', fontSize: 13 }}>{importProgress || 'Importing…'}</div>
         </div>
       )}
       </>
@@ -5308,7 +5326,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     borderRadius: 8,
                     overflow: 'hidden',
                     cursor: 'pointer',
-                    transition: 'all 0.2s',
+                    transition: 'border-color 0.2s, transform 0.2s',
                   }}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.borderColor = '#444'
@@ -5441,7 +5459,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap'
                     }}>
-                      {screenshot.analyzing ? 'Analyzing...' : (screenshot.title || screenshot.filename)}
+                      {screenshot.analyzing ? 'Analyzing…' : (screenshot.title || screenshot.filename)}
                     </div>
                     <div style={{
                       color: '#888',
@@ -5587,6 +5605,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
                         onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
                         title="Delete (Delete)"
+                        aria-label="Remove screenshot from list"
                       >
                         × (Del)
                       </button>
@@ -5765,7 +5784,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       onClick={installFfmpeg}
                       disabled={ffmpegInstalling}
                     >
-                      {ffmpegInstalling ? 'Installing...' : 'Install FFmpeg'}
+                      {ffmpegInstalling ? 'Installing…' : 'Install FFmpeg'}
                     </button>
                   )}
                 </div>
@@ -6021,7 +6040,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
-                      <div style={styles.settingTitle}>Space</div>
+                      <div style={styles.settingTitle}>Space / Enter</div>
                       <div style={styles.settingDesc}>Play/pause video</div>
                     </div>
                     <span style={{ color: '#888', fontFamily: 'monospace' }}>Play</span>
@@ -6207,7 +6226,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             <>
               {importing && (
                 <span style={{ fontSize: 11, color: '#888' }}>
-                  {importProgress || 'Importing...'}
+                  {importProgress || 'Importing…'}
                 </span>
               )}
               <button
@@ -6222,7 +6241,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 disabled={importing}
                 title="Import and compress existing video files"
               >
-                {importing ? 'Importing...' : 'Import'}
+                {importing ? 'Importing…' : 'Import'}
               </button>
             </>
           )}
@@ -6416,6 +6435,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           style={{...styles.actionIconButton, ...styles.actionIconButtonDelete}}
                           onClick={(e) => { e.stopPropagation(); deleteVideo(video, false); }}
                           title="Remove from list"
+                          aria-label="Remove video from list"
                         >
                           ×
                         </button>
@@ -6450,7 +6470,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           borderRadius: 8,
                           overflow: 'hidden',
                           cursor: 'pointer',
-                          transition: 'all 0.2s',
+                          transition: 'border-color 0.2s, transform 0.2s',
                         }}
                         onMouseEnter={(e) => {
                           if (!isFocused) e.currentTarget.style.borderColor = '#444'
@@ -6620,6 +6640,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                               onMouseEnter={(e) => e.currentTarget.style.background = '#222'}
                               onMouseLeave={(e) => e.currentTarget.style.background = '#1a1a1a'}
                               title="Delete"
+                              aria-label="Remove video from list"
                             >
                               ×
                             </button>
@@ -6702,7 +6723,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       </div>
                       <div style={styles.videoInfoMain}>
                         <div style={styles.videoNameMain}>
-                          {screenshot.analyzing ? 'Analyzing...' : (screenshot.title || screenshot.filename)}
+                          {screenshot.analyzing ? 'Analyzing…' : (screenshot.title || screenshot.filename)}
                         </div>
                         <div style={styles.videoMetaMain}>
                           {formatDate(screenshot.date)} • {formatSize(screenshot.size)}
@@ -6782,6 +6803,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             addLog('Screenshot removed from list')
                           }}
                           title="Remove from list (Del)"
+                          aria-label="Remove screenshot from list"
                         >
                           ×
                         </button>
@@ -6858,7 +6880,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           borderRadius: 8,
                           overflow: 'hidden',
                           cursor: 'pointer',
-                          transition: 'all 0.2s',
+                          transition: 'border-color 0.2s, transform 0.2s',
                         }}
                         onMouseEnter={(e) => {
                           if (!isFocused) e.currentTarget.style.borderColor = '#444'
@@ -6981,7 +7003,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap'
                           }}>
-                            {screenshot.analyzing ? 'Analyzing...' : (screenshot.title || screenshot.filename)}
+                            {screenshot.analyzing ? 'Analyzing…' : (screenshot.title || screenshot.filename)}
                           </div>
                           <div style={{
                             color: '#888',
@@ -7063,6 +7085,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                 addLog('Screenshot removed from list')
                               }}
                               title="Remove from list (Del)"
+                              aria-label="Remove screenshot from list"
                             >
                               ×
                             </button>
@@ -7152,7 +7175,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               Importing Videos...
             </div>
             <div style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12 }}>
-              {importProgress || 'Processing...'}
+              {importProgress || 'Processing…'}
             </div>
           </div>
           <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11 }}>
@@ -7372,7 +7395,7 @@ const createThemedStyles = (theme: ThemeTokens): { [key: string]: React.CSSPrope
     padding: '6px 10px',
     fontSize: 14,
     cursor: 'pointer',
-    transition: 'all 0.2s',
+    transition: 'color 0.2s, border-color 0.2s, background-color 0.2s',
   },
   tabButton: {
     background: 'transparent',
@@ -7383,7 +7406,7 @@ const createThemedStyles = (theme: ThemeTokens): { [key: string]: React.CSSPrope
     fontSize: 14,
     fontWeight: 500,
     cursor: 'pointer',
-    transition: 'all 0.2s',
+    transition: 'color 0.2s, border-color 0.2s',
   },
   tabButtonActive: {
     color: theme.fg,
