@@ -10225,8 +10225,32 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                         }
                       }}
                     >
-                      <div style={styles.videoThumbnailMain}>
-                        <span style={styles.videoPlayIcon}></span>
+                      <div style={{...styles.videoThumbnailMain, overflow: 'hidden'}}>
+                        {video.path || video.tempPath ? (
+                          <video
+                            src={convertFileSrc(video.tempPath || video.path)}
+                            style={{
+                              width: '100%',
+                              height: '100%',
+                              objectFit: 'cover'
+                            }}
+                            muted
+                            preload="metadata"
+                          />
+                        ) : video.cloudflareUrl ? (
+                          <video
+                            src={video.cloudflareUrl.replace('screencast2.com/', 'screencast2.com/video/')}
+                            style={{
+                              width: '100%',
+                              height: '100%',
+                              objectFit: 'cover'
+                            }}
+                            muted
+                            preload="metadata"
+                          />
+                        ) : (
+                          <span style={{ color: '#444', fontSize: 10 }}>No preview</span>
+                        )}
                         <span style={styles.videoDuration}>{formatDuration(video.duration)}</span>
                       </div>
                       <div style={styles.videoInfoMain}>
@@ -10416,7 +10440,18 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           position: 'relative',
                           overflow: 'hidden'
                         }}>
-                          {!video.path && video.cloudflareUrl ? (
+                          {video.path || video.tempPath ? (
+                            <video
+                              src={convertFileSrc(video.tempPath || video.path)}
+                              style={{
+                                width: '100%',
+                                height: '100%',
+                                objectFit: 'cover'
+                              }}
+                              muted
+                              preload="metadata"
+                            />
+                          ) : video.cloudflareUrl ? (
                             <video
                               src={video.cloudflareUrl.replace('screencast2.com/', 'screencast2.com/video/')}
                               style={{
@@ -10428,7 +10463,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                               preload="metadata"
                             />
                           ) : (
-                            <span style={{ color: '#444', fontSize: 16 }}>Play</span>
+                            <span style={{ color: '#444', fontSize: 16 }}>No preview</span>
                           )}
                           <div style={{
                             position: 'absolute',
