@@ -2832,6 +2832,61 @@ fn capture_active_window(output_dir: String) -> Result<String, String> {
     Ok(output_str)
 }
 
+// Capture a specific region of the screen (for region selection screenshot)
+// Takes screen coordinates (x, y, width, height) and captures that region
+#[tauri::command]
+fn capture_region(output_dir: String, x: i32, y: i32, width: u32, height: u32) -> Result<String, String> {
+    use screenshots::Screen;
+
+    // Get all screens
+    let screens = Screen::all().map_err(|e| format!("Failed to get screens: {}", e))?;
+
+    // Find screen containing the region's top-left corner
+    let screen = screens.iter().find(|s| {
+        let info = s.display_info;
+        let sx = info.x;
+        let sy = info.y;
+        let sw = info.width as i32;
+        let sh = info.height as i32;
+        x >= sx && x < sx + sw && y >= sy && y < sy + sh
+    }).or_else(|| screens.first()).ok_or("No screens found")?;
+
+    // Capture the full screen first
+    let capture = screen.capture().map_err(|e| format!("Failed to capture screen: {}", e))?;
+
+    // Calculate region position relative to screen
+    let screen_info = screen.display_info;
+    let rel_x = ((x - screen_info.x) as u32).min(screen_info.width);
+    let rel_y = ((y - screen_info.y) as u32).min(screen_info.height);
+
+    // Clamp dimensions to screen bounds
+    let crop_width = width.min(screen_info.width.saturating_sub(rel_x));
+    let crop_height = height.min(screen_info.height.saturating_sub(rel_y));
+
+    // Validate dimensions
+    if crop_width == 0 || crop_height == 0 {
+        return Err("Invalid region dimensions".to_string());
+    }
+
+    // Use screenshots crate's image module for cropping
+    use screenshots::image::GenericImageView;
+    let cropped = capture.view(rel_x, rel_y, crop_width, crop_height).to_image();
+
+    // Generate output filename with timestamp
+    let timestamp = chrono::Local::now().format("%s").to_string();
+    let filename = format!("SC2-{}.png", timestamp);
+    let output_path = PathBuf::from(&output_dir).join(&filename);
+    let output_str = output_path.to_string_lossy().to_string();
+
+    // Save to file
+    use screenshots::image::ImageOutputFormat;
+    let file = std::fs::File::create(&output_path).map_err(|e| format!("Failed to create file: {}", e))?;
+    let mut buf_writer = std::io::BufWriter::new(file);
+    cropped.write_to(&mut buf_writer, ImageOutputFormat::Png).map_err(|e| format!("Failed to save screenshot: {}", e))?;
+
+    Ok(output_str)
+}
+
 #[tauri::command]
 async fn fix_video_seeking(path: String) -> Result<bool, String> {
     // Run FFmpeg to remux the video and add proper seeking metadata (Cues)
@@ -2928,6 +2983,7 @@ pub fn run() {
             is_ffmpeg_paused,
             capture_screenshot,
             capture_active_window,
+            capture_region,
             read_settings,
             write_settings,
             get_video_duration,
@@ -3202,6 +3258,19 @@ pub fn run() {
                             }
                         }
                     });
+                }
+            })?;
+
+            // Register global hotkey (Ctrl+Alt+A) - region selection screenshot
+            // Opens an overlay for user to select a region to capture
+            let region_select_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyA);
+            let handle_for_region_select = app.handle().clone();
+
+            app.global_shortcut().on_shortcut(region_select_shortcut, move |_app, _shortcut, event| {
+                // Only fire on key press, not release
+                if event.state == ShortcutState::Pressed {
+                    // Emit event to JS to show region selection overlay
+                    let _ = handle_for_region_select.emit("region-select-start", ());
                 }
             })?;
 

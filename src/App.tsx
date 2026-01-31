@@ -236,6 +236,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.165',
+    date: '2026-01-31',
+    changes: [
+      { type: 'added', text: 'Ctrl+Alt+A: Region selection screenshot - Snipping Tool replacement (SC2-107)' },
+    ]
+  },
+  {
     version: '0.1.164',
     date: '2026-01-31',
     changes: [
@@ -1868,6 +1875,157 @@ interface ChatMessage {
   suggestedCuts?: CutSegment[]  // Cuts suggested by AI
 }
 
+// Region Selection Overlay - Snipping Tool style region capture
+interface RegionSelectionOverlayProps {
+  onCapture: (x: number, y: number, width: number, height: number) => void
+  onCancel: () => void
+}
+
+const RegionSelectionOverlay: React.FC<RegionSelectionOverlayProps> = ({ onCapture, onCancel }) => {
+  const [startPos, setStartPos] = useState<{ x: number; y: number } | null>(null)
+  const [currentPos, setCurrentPos] = useState<{ x: number; y: number } | null>(null)
+  const [isSelecting, setIsSelecting] = useState(false)
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    // Get screen coordinates (not window coordinates)
+    // The overlay covers the entire screen, so clientX/clientY are effectively screen coords
+    setStartPos({ x: e.screenX, y: e.screenY })
+    setCurrentPos({ x: e.screenX, y: e.screenY })
+    setIsSelecting(true)
+  }
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (isSelecting && startPos) {
+      setCurrentPos({ x: e.screenX, y: e.screenY })
+    }
+  }
+
+  const handleMouseUp = () => {
+    if (isSelecting && startPos && currentPos) {
+      // Calculate the region
+      const x = Math.min(startPos.x, currentPos.x)
+      const y = Math.min(startPos.y, currentPos.y)
+      const width = Math.abs(currentPos.x - startPos.x)
+      const height = Math.abs(currentPos.y - startPos.y)
+
+      // Only capture if the region has meaningful size
+      if (width > 5 && height > 5) {
+        onCapture(x, y, width, height)
+      } else {
+        onCancel()
+      }
+    }
+    setIsSelecting(false)
+    setStartPos(null)
+    setCurrentPos(null)
+  }
+
+  const handleKeyDown = useCallback((e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      onCancel()
+    }
+  }, [onCancel])
+
+  useEffect(() => {
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [handleKeyDown])
+
+  // Calculate selection rectangle (in window coordinates for display)
+  const getSelectionRect = () => {
+    if (!startPos || !currentPos) return null
+
+    // Convert screen coords to window coords for display
+    const windowStartX = startPos.x - window.screenX
+    const windowStartY = startPos.y - window.screenY
+    const windowCurrentX = currentPos.x - window.screenX
+    const windowCurrentY = currentPos.y - window.screenY
+
+    return {
+      left: Math.min(windowStartX, windowCurrentX),
+      top: Math.min(windowStartY, windowCurrentY),
+      width: Math.abs(windowCurrentX - windowStartX),
+      height: Math.abs(windowCurrentY - windowStartY),
+    }
+  }
+
+  const selectionRect = getSelectionRect()
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        backgroundColor: 'rgba(0, 0, 0, 0.3)',
+        cursor: 'crosshair',
+        zIndex: 99999,
+        userSelect: 'none',
+      }}
+      onMouseDown={handleMouseDown}
+      onMouseMove={handleMouseMove}
+      onMouseUp={handleMouseUp}
+      onMouseLeave={handleMouseUp}
+    >
+      {/* Instructions */}
+      {!isSelecting && (
+        <div style={{
+          position: 'absolute',
+          top: '50%',
+          left: '50%',
+          transform: 'translate(-50%, -50%)',
+          background: 'rgba(0, 0, 0, 0.8)',
+          color: '#fff',
+          padding: '16px 24px',
+          borderRadius: 8,
+          fontSize: 14,
+          textAlign: 'center',
+          pointerEvents: 'none',
+        }}>
+          <div style={{ fontWeight: 600, marginBottom: 4 }}>Select Region</div>
+          <div style={{ opacity: 0.8 }}>Click and drag to select area • ESC to cancel</div>
+        </div>
+      )}
+
+      {/* Selection rectangle */}
+      {selectionRect && selectionRect.width > 0 && selectionRect.height > 0 && (
+        <div
+          style={{
+            position: 'absolute',
+            left: selectionRect.left,
+            top: selectionRect.top,
+            width: selectionRect.width,
+            height: selectionRect.height,
+            border: '2px solid #0070f3',
+            backgroundColor: 'rgba(0, 112, 243, 0.1)',
+            boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.5)',
+            pointerEvents: 'none',
+          }}
+        >
+          {/* Size indicator */}
+          <div style={{
+            position: 'absolute',
+            bottom: -24,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            background: 'rgba(0, 0, 0, 0.8)',
+            color: '#fff',
+            padding: '2px 8px',
+            borderRadius: 4,
+            fontSize: 12,
+            fontFamily: 'monospace',
+            whiteSpace: 'nowrap',
+          }}>
+            {Math.round(selectionRect.width)} × {Math.round(selectionRect.height)}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 interface VideoEditorProps {
   video: VideoInfo
   onSave: (cuts: CutSegment[], overlays: VideoOverlay[]) => void
@@ -2729,6 +2887,7 @@ export default function App() {
   const [editingVideo, setEditingVideo] = useState<VideoInfo | null>(null)
   const imageEditorRef = useRef<any>(null)
   const [focusedId, setFocusedId] = useState<string | null>(null) // null means no item focused
+  const [regionSelectActive, setRegionSelectActive] = useState(false) // Region selection overlay active
   const focusedIdRef = useRef<string | null>(null) // Ref to avoid stale closures in event handlers
   const saveLocationRef = useRef<string>(localStorage.getItem('sc2-savelocation') || '') // Initialize from localStorage for instant hotkey access
   const uploadSecretRef = useRef<string>(localStorage.getItem('sc2-upload-secret') || '') // Initialize from localStorage for instant hotkey access
@@ -4652,6 +4811,16 @@ export default function App() {
     })
     return () => { unlisten.then(fn => fn()) }
   }, []) // Register once, use refs to access current values
+
+  // Listen for region-select-start event (Ctrl+Alt+A hotkey) - show region selection overlay
+  useEffect(() => {
+    const unlisten = listen('region-select-start', async () => {
+      addLog('Region selection hotkey triggered (Ctrl+Alt+A)')
+      playSound('start')
+      setRegionSelectActive(true)
+    })
+    return () => { unlisten.then(fn => fn()) }
+  }, [])
 
   // Drag-and-drop file import handler
   useEffect(() => {
@@ -7243,6 +7412,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA' && !target.isContentEditable) {
           if (selectedScreenshot?.path) {
             e.preventDefault()
+            // Focus window BEFORE setting state to ensure editor opens in foreground
+            const win = getCurrentWindow()
+            win.setFocus().catch(() => {})
+            win.maximize().catch(() => {})
             setEditingScreenshot(selectedScreenshot)
           }
         }
@@ -10281,6 +10454,18 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   </div>
                 </div>
 
+                {/* Screenshots - Region Selection */}
+                <h4 style={{ color: '#fff', fontSize: 13, fontWeight: 600, marginBottom: 12 }}>Screenshots (Region Selection)</h4>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Ctrl + Alt + A</div>
+                      <div style={styles.settingDesc}>Select area → Capture region → Upload → Copy URL</div>
+                    </div>
+                    <span style={{ color: '#f59e0b', fontSize: 12, fontFamily: 'monospace', padding: '2px 8px', background: 'rgba(245,158,11,0.15)', borderRadius: 4 }}>→ Region</span>
+                  </div>
+                </div>
+
                 {/* Screenshots - Active Window */}
                 <h4 style={{ color: '#fff', fontSize: 13, fontWeight: 600, marginBottom: 12 }}>Screenshots (Active Window)</h4>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -11898,6 +12083,123 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             You can continue using the app
           </div>
         </div>
+      )}
+
+      {/* Region Selection Overlay (Ctrl+Alt+A) */}
+      {regionSelectActive && (
+        <RegionSelectionOverlay
+          onCapture={async (x, y, width, height) => {
+            setRegionSelectActive(false)
+            addLog(`Region selected: (${x}, ${y}) ${width}x${height}`)
+
+            try {
+              // Get save location
+              let outputDir = saveLocationRef.current
+              if (!outputDir) {
+                try {
+                  outputDir = await invoke<string>('get_default_save_dir')
+                  saveLocationRef.current = outputDir
+                } catch {
+                  outputDir = await downloadDir()
+                  saveLocationRef.current = outputDir
+                }
+              }
+
+              // Capture the selected region using Rust
+              const screenshotPath = await invoke<string>('capture_region', {
+                outputDir,
+                x,
+                y,
+                width,
+                height
+              })
+
+              addLog(`Region captured: ${screenshotPath}`)
+              playSound('stop')
+
+              // Copy file to clipboard
+              try {
+                await invoke('copy_file_to_clipboard', { path: screenshotPath })
+                addLog('Region screenshot copied to clipboard!')
+              } catch (clipErr) {
+                addLog(`Clipboard failed: ${clipErr}`)
+              }
+
+              // Generate ID and add to screenshots list
+              const screenshotId = generateShortId()
+              const filename = screenshotPath.split(/[\\/]/).pop() || 'screenshot.png'
+
+              // Read file to get size and prepare for upload
+              let fileSize = 0
+              let cloudflareUrl = ''
+
+              try {
+                const bytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
+                fileSize = bytes.length
+                const screenshotBlob = new Blob([new Uint8Array(bytes)], { type: 'image/png' })
+
+                // Upload to Cloudflare if secret is configured
+                const currentUploadSecret = uploadSecretRef.current
+                if (currentUploadSecret) {
+                  const formData = new FormData()
+                  formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
+                  formData.append('id', screenshotId)
+
+                  const uploadResponse = await tauriFetch('https://screencast2.com/api/upload-screenshot', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${currentUploadSecret}` },
+                    body: formData
+                  })
+
+                  if (uploadResponse.ok) {
+                    cloudflareUrl = `https://screencast2.com/${screenshotId}.png`
+                    addLog(`Region screenshot uploaded: ${cloudflareUrl}`)
+
+                    // Copy URL to clipboard (overwrite file)
+                    try {
+                      await invoke('copy_text_to_clipboard', { text: cloudflareUrl })
+                      addLog('Cloudflare URL copied to clipboard!')
+                    } catch (urlClipErr) {
+                      addLog(`URL clipboard failed: ${urlClipErr}`)
+                    }
+                  }
+                }
+              } catch (readErr) {
+                addLog(`File read/upload failed: ${readErr}`)
+              }
+
+              const screenshotInfo: ScreenshotInfo = {
+                id: screenshotId,
+                filename,
+                path: screenshotPath,
+                date: new Date().toISOString(),
+                size: fileSize,
+                cloudflareUrl: cloudflareUrl || undefined
+              }
+
+              // Add to list and show
+              setScreenshots(prev => {
+                const updated = [screenshotInfo, ...prev]
+                localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                return updated
+              })
+
+              // Switch to screenshots tab
+              setMainTab('screenshots')
+
+              // Show tray success
+              invoke('show_tray_success', { handle: null }).catch(() => {})
+
+            } catch (e) {
+              addLog(`Region capture failed: ${e}`)
+              playSound('start') // Error sound
+            }
+          }}
+          onCancel={() => {
+            setRegionSelectActive(false)
+            addLog('Region selection cancelled')
+          }}
+        />
       )}
 
       {/* Screenshot Image Editor Modal */}

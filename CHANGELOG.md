@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.165] - 2026-01-31
+
+### Added
+- **Region selection screenshot (Ctrl+Alt+A)** (SC2-107)
+  - Snipping Tool replacement - select any region of the screen
+  - Draws selection rectangle with live preview
+  - Press Escape to cancel
+
 ## [0.1.164] - 2026-01-31
 
 ### Added
