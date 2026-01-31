@@ -2,6 +2,46 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.161] - 2026-01-30
+
+### Added
+- **Active window recording** (SC2-99)
+  - Ctrl+Alt+Shift+R records only the currently active window
+  - Uses FFmpeg gdigrab with window title targeting
+
+- **Webcam overlay (PiP)** (SC2-100)
+  - Loom-style circular webcam overlay in bottom-right corner
+  - Enable in Settings → General → Camera Overlay
+  - Webcam detection and device selection
+
+- **Tab navigation** (SC2-98)
+  - Tab+Shift jumps between Videos/Screenshots tabs
+
+### Fixed
+- **Imported video transcription** (SC2-103)
+  - Transcribe button now works during background compression
+  - Uses tempPath for files still being compressed
+
+- **Admin view sync** (SC2-101)
+  - Synced button labels with desktop app (Open, Link, Delete)
+  - Added Open button to admin video/screenshot views
+
+- **Filler word detection** (SC2-95, SC2-96)
+  - Improved reliability and error handling
+  - Better detection of common filler words
+
+- **Silence removal** (SC2-94)
+  - Fixed silence detection edge cases
+
+- **Edit tab reorganization** (SC2-93)
+  - Moved fullscreen button to actions, kept AI cleanup in sidebar
+
+- **Screenshot sync** (SC2-97)
+  - Fixed edited screenshots not syncing to Cloudflare
+
+- **Edit button in list view** (SC2-92)
+  - Added edit button to video/screenshot grid and list views
+
 ## [0.1.160] - 2026-01-30
 
 ### Added

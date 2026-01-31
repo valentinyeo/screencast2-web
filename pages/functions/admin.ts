@@ -452,7 +452,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           <div class="actions">
             ${v.hasTranscript ? '<span class="badge transcript">Transcript</span>' : ''}
             <span class="badge ext">${v.ext}</span>
-            <button class="btn" onclick="copyUrl('${v.id}')">Copy URL</button>
+            <button class="btn" onclick="window.open('/${v.id}', '_blank'); event.stopPropagation()">Open</button>
+            <button class="btn" onclick="copyUrl('${v.id}')">Link</button>
             <button class="btn delete" onclick="deleteVideo('${v.id}', '${v.ext}', event)">Delete</button>
           </div>
         </div>
@@ -471,7 +472,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             <a href="/${v.id}" target="_blank" class="tile-name" onclick="event.stopPropagation()">${v.filename}</a>
             <div class="tile-meta">${formatDate(v.date)}${v.hasTranscript ? ' · Transcribed' : ''}</div>
             <div class="tile-actions">
-              <button class="btn" onclick="event.stopPropagation(); copyUrl('${v.id}')">Copy URL</button>
+              <button class="btn" onclick="event.stopPropagation(); window.open('/${v.id}', '_blank')">Open</button>
+              <button class="btn" onclick="event.stopPropagation(); copyUrl('${v.id}')">Link</button>
               <button class="btn delete" onclick="event.stopPropagation(); deleteVideo('${v.id}', '${v.ext}', event)">Delete</button>
             </div>
           </div>
@@ -505,7 +507,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             <div class="meta">${formatDate(s.date)} · ${formatSize(s.size)}</div>
           </div>
           <div class="actions">
-            <button class="btn" onclick="copyUrl('${s.id}')">Copy URL</button>
+            <button class="btn" onclick="window.open('/${s.id}', '_blank'); event.stopPropagation()">Open</button>
+            <button class="btn" onclick="copyUrl('${s.id}')">Link</button>
             <button class="btn delete" onclick="deleteScreenshot('${s.id}', event)">Delete</button>
           </div>
         </div>
@@ -522,7 +525,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             <a href="/${s.id}" target="_blank" class="tile-name" onclick="event.stopPropagation()">${s.filename}</a>
             <div class="tile-meta">${formatDate(s.date)} · ${formatSize(s.size)}</div>
             <div class="tile-actions">
-              <button class="btn" onclick="event.stopPropagation(); copyUrl('${s.id}')">Copy URL</button>
+              <button class="btn" onclick="event.stopPropagation(); window.open('/${s.id}', '_blank')">Open</button>
+              <button class="btn" onclick="event.stopPropagation(); copyUrl('${s.id}')">Link</button>
               <button class="btn delete" onclick="event.stopPropagation(); deleteScreenshot('${s.id}', event)">Delete</button>
             </div>
           </div>
@@ -560,7 +564,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       navigator.clipboard.writeText(url).then(() => {
         const btn = event.target;
         btn.textContent = 'Copied!';
-        setTimeout(() => btn.textContent = 'Copy URL', 1500);
+        setTimeout(() => btn.textContent = 'Link', 1500);
       });
     }
 

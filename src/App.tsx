@@ -236,6 +236,18 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.161',
+    date: '2026-01-30',
+    changes: [
+      { type: 'added', text: 'Active window recording: Ctrl+Alt+Shift+R (SC2-99)' },
+      { type: 'added', text: 'Webcam overlay (PiP) for recordings (SC2-100)' },
+      { type: 'added', text: 'Tab+Shift jumps between Videos/Screenshots (SC2-98)' },
+      { type: 'fixed', text: 'Transcribe button works during import (SC2-103)' },
+      { type: 'fixed', text: 'Admin view synced with desktop (SC2-101)' },
+      { type: 'fixed', text: 'Filler word detection + silence removal (SC2-94-96)' },
+    ]
+  },
+  {
     version: '0.1.160',
     date: '2026-01-30',
     changes: [
@@ -2661,6 +2673,9 @@ export default function App() {
   const [uploadSecret, setUploadSecret] = useState('')
   const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([])
   const [selectedMic, setSelectedMic] = useState<string>('default')
+  const [availableWebcams, setAvailableWebcams] = useState<string[]>([])
+  const [selectedWebcam, setSelectedWebcam] = useState<string>('')  // Empty = no webcam overlay
+  const [webcamEnabled, setWebcamEnabled] = useState(false)  // Toggle for webcam overlay
   const [selectedVideo, setSelectedVideo] = useState<VideoInfo | null>(null)
   const [editingFilename, setEditingFilename] = useState(false)
   const [tempFilename, setTempFilename] = useState('')
@@ -2930,6 +2945,37 @@ export default function App() {
         setEncoderCodecs({ cpu: ['h264', 'hevc', 'vp9', 'av1'] })
       }
     }, 2000) // Delay 2 seconds - runs after FFmpeg check and mic enumeration
+    return () => clearTimeout(timer)
+  }, [])
+
+  // Load webcam preference and detect available webcams (deferred)
+  useEffect(() => {
+    // Load saved webcam preference
+    const storedEnabled = localStorage.getItem('sc2-webcam-enabled')
+    const storedDevice = localStorage.getItem('sc2-webcam-device')
+    if (storedEnabled === 'true') {
+      setWebcamEnabled(true)
+    }
+    if (storedDevice) {
+      setSelectedWebcam(storedDevice)
+    }
+
+    // Detect webcams after 2.5 seconds (runs after encoder detection)
+    const timer = setTimeout(async () => {
+      try {
+        const webcams = await invoke<string[]>('detect_webcams')
+        setAvailableWebcams(webcams)
+        addLog(`Available webcams: ${webcams.length > 0 ? webcams.join(', ') : 'None detected'}`)
+        // Auto-select first webcam if none selected but list available
+        if (webcams.length > 0 && !storedDevice) {
+          setSelectedWebcam(webcams[0])
+          localStorage.setItem('sc2-webcam-device', webcams[0])
+        }
+      } catch {
+        addLog('Webcam detection failed')
+        setAvailableWebcams([])
+      }
+    }, 2500)
     return () => clearTimeout(timer)
   }, [])
 
@@ -3321,7 +3367,8 @@ export default function App() {
           codec: ffmpegCodec,
           bitrate: bitrate,
           audioQuality: audioQuality,
-          encoder: encoder
+          encoder: encoder,
+          webcam: webcamEnabled && selectedWebcam ? selectedWebcam : null
         })
 
         setFfmpegRecording(true)
@@ -3341,7 +3388,56 @@ export default function App() {
         start()
       }
     }, 300)
-  }, [ffmpegAvailable, saveLocation, codec, bitrate, encoder, start])
+  }, [ffmpegAvailable, saveLocation, codec, bitrate, encoder, start, webcamEnabled, selectedWebcam])
+
+  // Quick record active window using FFmpeg (captures only the foreground window)
+  const startQuickRecordWindow = useCallback(async () => {
+    if (!ffmpegAvailable) {
+      addLog('FFmpeg not available - cannot record active window')
+      return
+    }
+
+    addLog('Starting quick record (FFmpeg active window)...')
+
+    // Play beep first, then start recording after 300ms to avoid capturing beep
+    playSound('start')
+    addLog('Recording starting in 300ms...')
+
+    setTimeout(async () => {
+      try {
+        // Get save location
+        let dir = saveLocation
+        if (!dir) {
+          dir = await downloadDir()
+        }
+
+        // Determine codec - use mp4 for FFmpeg as it's more reliable
+        const ffmpegCodec = codec === 'mp4' ? 'mp4' : 'webm'
+
+        const outputPath = await invoke<string>('start_ffmpeg_window_recording', {
+          outputDir: dir,
+          codec: ffmpegCodec,
+          bitrate: bitrate,
+          audioQuality: audioQuality,
+          encoder: encoder
+        })
+
+        setFfmpegRecording(true)
+        setFfmpegOutputPath(outputPath)
+        setSeconds(0)
+        recordingStartTime.current = Date.now()
+        timer.current = window.setInterval(() => setSeconds(s => s + 1), 1000)
+        addLog(`FFmpeg window recording started: ${outputPath}`)
+        invoke('set_recording_state', { recording: true }).catch(() => {})
+        getCurrentWindow().minimize().catch(() => {})
+
+      } catch (e) {
+        addLog(`Failed to start FFmpeg window recording: ${e}`)
+        // Cleanup any partial FFmpeg process that may have started
+        invoke('kill_orphaned_ffmpeg').catch(() => {})
+      }
+    }, 300)
+  }, [ffmpegAvailable, saveLocation, codec, bitrate, encoder])
 
   const stopQuickRecord = useCallback(async () => {
     addLog('Stopping quick record...')
@@ -3526,6 +3622,18 @@ export default function App() {
     })
     return () => { unlisten.then(fn => fn()) }
   }, [state, ffmpegRecording, startQuickRecord, stopQuickRecord])
+
+  // Listen for quick-record-window event (FFmpeg active window only, Ctrl+Alt+Shift+R)
+  useEffect(() => {
+    const unlisten = listen('quick-record-window', () => {
+      if (ffmpegRecording) {
+        stopQuickRecord()
+      } else if (state === 'idle') {
+        startQuickRecordWindow()
+      }
+    })
+    return () => { unlisten.then(fn => fn()) }
+  }, [state, ffmpegRecording, startQuickRecordWindow, stopQuickRecord])
 
   // Listen for quick-screenshot event (Ctrl+Alt+S hotkey)
   useEffect(() => {
@@ -6026,12 +6134,17 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       let blob: Blob
       const mimeType = video.filename.endsWith('.mp4') ? 'video/mp4' : 'video/webm'
 
+      // Determine which file to use - prefer tempPath if video is still compressing
+      const filePath = video.compressing && video.tempPath ? video.tempPath : video.path
+
       // Try local file first, fall back to Cloudflare URL
-      if (video.path) {
+      if (filePath) {
         try {
-          const response = await invoke<number[]>('read_file_bytes', { path: video.path })
+          addLog(`Reading video file: ${filePath}`)
+          const response = await invoke<number[]>('read_file_bytes', { path: filePath })
           const uint8Array = new Uint8Array(response)
           blob = new Blob([uint8Array], { type: mimeType })
+          addLog(`File read successful: ${(uint8Array.length / 1024 / 1024).toFixed(2)} MB`)
         } catch (fileError) {
           // Local file not found, try Cloudflare (use tauriFetch to bypass CORS)
           if (video.cloudflareUrl) {
@@ -6070,7 +6183,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       })
 
       if (!transcriptResponse.ok) {
-        throw new Error(`API error: ${transcriptResponse.status}`)
+        const errorBody = await transcriptResponse.text()
+        addLog(`Transcription API error: ${transcriptResponse.status} - ${errorBody}`)
+        throw new Error(`API error: ${transcriptResponse.status} - ${errorBody.slice(0, 200)}`)
       }
 
       const transcriptData = await transcriptResponse.json()
@@ -6835,6 +6950,13 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         invoke('copy_file_to_clipboard', { path: focusedItem.path })
           .then(() => addLog(`${mainTab === 'videos' ? 'Video' : 'Screenshot'} copied to clipboard`))
           .catch((err) => addLog(`Failed to copy: ${err}`))
+      }
+
+      // Shift+Tab: Switch between Screencasts and Screenshots tabs
+      if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        setMainTab(mainTab === 'videos' ? 'screenshots' : 'videos')
+        setFocusedId(null) // Reset focused item when switching tabs
       }
     }
 
@@ -8023,16 +8145,46 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                               style={{width: '100%', padding: '12px 14px', fontSize: 13, fontWeight: 600, backgroundColor: trimming ? '#333' : '#f7b955', border: 'none', borderRadius: 6, color: '#000', cursor: trimming ? 'not-allowed' : 'pointer'}}
                               disabled={trimming}
                               onClick={async () => {
-                                if (!selectedVideo?.path) return
+                                if (!selectedVideo?.path) {
+                                  alert('No video file path available')
+                                  return
+                                }
                                 setTrimming(true)
                                 try {
-                                  const cutsJson = JSON.stringify(fillerSegments.map(s => ({ start: s.start, end: s.end })))
+                                  const cuts = fillerSegments.map(s => ({ start: s.start, end: s.end }))
+                                  addLog(`Removing ${cuts.length} filler segments from video...`)
+                                  const cutsJson = JSON.stringify(cuts)
                                   const outputPath = await invoke<string>('multi_cut_video', { inputPath: selectedVideo.path, cutsJson })
-                                  const newVideo: VideoInfo = { id: Date.now().toString(), filename: outputPath.split(/[/\\]/).pop() || 'edited.mp4', path: outputPath, date: new Date().toISOString(), duration: 0, size: 0 }
-                                  setVideos(prev => [newVideo, ...prev])
+                                  addLog(`Filler removal complete: ${outputPath}`)
+
+                                  let duration = 0
+                                  let size = 0
+                                  try {
+                                    duration = await invoke<number>('get_video_duration', { path: outputPath })
+                                    size = await invoke<number>('get_file_size', { path: outputPath })
+                                  } catch (infoErr) {
+                                    addLog(`Warning: Could not get video info: ${infoErr}`)
+                                  }
+
+                                  const newVideo: VideoInfo = {
+                                    id: generateShortId(),
+                                    filename: outputPath.split(/[/\\]/).pop() || 'edited.mp4',
+                                    path: outputPath,
+                                    date: new Date().toISOString(),
+                                    duration,
+                                    size
+                                  }
+                                  setVideos(prev => {
+                                    const updated = [newVideo, ...prev]
+                                    localStorage.setItem('sc2-videos', JSON.stringify(updated))
+                                    return updated
+                                  })
                                   setFillerSegments([])
                                   alert(`Filler words removed!\n${outputPath}`)
-                                } catch (e) { alert(`Failed: ${e}`) }
+                                } catch (e) {
+                                  addLog(`Filler removal failed: ${e}`)
+                                  alert(`Failed to remove filler segments: ${e}`)
+                                }
                                 finally { setTrimming(false) }
                               }}
                             >
@@ -8046,7 +8198,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             style={{width: '100%', padding: '12px 14px', fontSize: 13, fontWeight: 600, marginTop: 12, backgroundColor: trimming ? '#333' : '#0070f3', border: 'none', borderRadius: 6, color: '#fff', cursor: trimming ? 'not-allowed' : 'pointer'}}
                             disabled={trimming}
                             onClick={async () => {
-                              if (!selectedVideo?.path) return
+                              if (!selectedVideo?.path) {
+                                alert('No video file path available')
+                                return
+                              }
                               setTrimming(true)
                               try {
                                 const allCuts = [...silenceSegments.map(s => ({ start: s.start, end: s.end })), ...fillerSegments.map(s => ({ start: s.start, end: s.end }))].sort((a, b) => a.start - b.start)
@@ -8055,14 +8210,18 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                   if (merged.length === 0 || cut.start > merged[merged.length - 1].end) merged.push({ ...cut })
                                   else merged[merged.length - 1].end = Math.max(merged[merged.length - 1].end, cut.end)
                                 }
+                                addLog(`AI Cleanup: removing ${merged.length} merged segments...`)
                                 const cutsJson = JSON.stringify(merged)
                                 const outputPath = await invoke<string>('multi_cut_video', { inputPath: selectedVideo.path, cutsJson })
-                                const newVideo: VideoInfo = { id: Date.now().toString(), filename: outputPath.split(/[/\\]/).pop() || 'edited.mp4', path: outputPath, date: new Date().toISOString(), duration: 0, size: 0 }
-                                setVideos(prev => [newVideo, ...prev])
+                                addLog(`AI Cleanup complete: ${outputPath}`)
+                                let duration = 0, size = 0
+                                try { duration = await invoke<number>('get_video_duration', { path: outputPath }); size = await invoke<number>('get_file_size', { path: outputPath }) } catch {}
+                                const newVideo: VideoInfo = { id: generateShortId(), filename: outputPath.split(/[/\\]/).pop() || 'edited.mp4', path: outputPath, date: new Date().toISOString(), duration, size }
+                                setVideos(prev => { const updated = [newVideo, ...prev]; localStorage.setItem('sc2-videos', JSON.stringify(updated)); return updated })
                                 setSilenceSegments([])
                                 setFillerSegments([])
                                 alert(`AI Cleanup complete! Removed ${merged.length} segments.\n${outputPath}`)
-                              } catch (e) { alert(`AI Cleanup failed: ${e}`) }
+                              } catch (e) { addLog(`AI Cleanup failed: ${e}`); alert(`AI Cleanup failed: ${e}`) }
                               finally { setTrimming(false) }
                             }}
                           >
@@ -8971,6 +9130,77 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     <div style={styles.settingValue}>Ctrl+Alt+R</div>
                   </div>
                 )}
+                {ffmpegAvailable && (
+                  <div style={styles.settingCard}>
+                    <div style={styles.settingInfo}>
+                      <div style={styles.settingTitle}>Window Record Hotkey</div>
+                      <div style={styles.settingDesc}>Record active window only (no picker)</div>
+                    </div>
+                    <div style={styles.settingValue}>Ctrl+Alt+Shift+R</div>
+                  </div>
+                )}
+                {ffmpegAvailable && availableWebcams.length > 0 && (
+                  <div style={styles.settingCard}>
+                    <div style={styles.settingInfo}>
+                      <div style={styles.settingTitle}>Camera Overlay (PiP)</div>
+                      <div style={styles.settingDesc}>Show webcam in corner of recordings (Loom-style)</div>
+                    </div>
+                    <div style={{display: 'flex', alignItems: 'center', gap: 12}}>
+                      <label style={{display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer'}}>
+                        <input
+                          type="checkbox"
+                          checked={webcamEnabled}
+                          onChange={(e) => {
+                            setWebcamEnabled(e.target.checked)
+                            localStorage.setItem('sc2-webcam-enabled', e.target.checked.toString())
+                          }}
+                          style={{width: 16, height: 16, cursor: 'pointer'}}
+                        />
+                        <span style={{color: webcamEnabled ? '#fff' : '#888', fontSize: 13}}>
+                          {webcamEnabled ? 'Enabled' : 'Disabled'}
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+                )}
+                {ffmpegAvailable && webcamEnabled && availableWebcams.length > 0 && (
+                  <div style={styles.settingCard}>
+                    <div style={styles.settingInfo}>
+                      <div style={styles.settingTitle}>Camera Device</div>
+                      <div style={styles.settingDesc}>Select webcam for overlay</div>
+                    </div>
+                    <select
+                      value={selectedWebcam}
+                      onChange={(e) => {
+                        setSelectedWebcam(e.target.value)
+                        localStorage.setItem('sc2-webcam-device', e.target.value)
+                      }}
+                      style={{
+                        padding: '8px 12px',
+                        fontSize: 13,
+                        backgroundColor: '#1a1a1a',
+                        border: '1px solid #333',
+                        borderRadius: 6,
+                        color: '#fff',
+                        cursor: 'pointer',
+                        minWidth: 200
+                      }}
+                    >
+                      {availableWebcams.map(cam => (
+                        <option key={cam} value={cam}>{cam}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {ffmpegAvailable && availableWebcams.length === 0 && (
+                  <div style={styles.settingCard}>
+                    <div style={styles.settingInfo}>
+                      <div style={styles.settingTitle}>Camera Overlay (PiP)</div>
+                      <div style={styles.settingDesc}>No webcam detected</div>
+                    </div>
+                    <div style={{color: '#666', fontSize: 13}}>N/A</div>
+                  </div>
+                )}
               </div>
 
               <div style={styles.settingGroup}>
@@ -9302,12 +9532,24 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 </p>
 
                 {/* Screen Recording */}
-                <h4 style={{ color: '#fff', fontSize: 13, fontWeight: 600, marginBottom: 12, marginTop: 8 }}>Screen Recording</h4>
+                <h4 style={{ color: '#fff', fontSize: 13, fontWeight: 600, marginBottom: 12, marginTop: 8 }}>Screen Recording (Full Screen)</h4>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={styles.settingTitle}>Ctrl + Alt + R</div>
-                      <div style={styles.settingDesc}>Start/Stop screen recording (FFmpeg)</div>
+                      <div style={styles.settingDesc}>Start/Stop full-screen recording (FFmpeg)</div>
+                    </div>
+                    <span style={{ color: '#ff6b6b', fontSize: 12, fontFamily: 'monospace', padding: '2px 8px', background: 'rgba(255,107,107,0.15)', borderRadius: 4 }}>Record</span>
+                  </div>
+                </div>
+
+                {/* Screen Recording - Active Window */}
+                <h4 style={{ color: '#fff', fontSize: 13, fontWeight: 600, marginBottom: 12 }}>Screen Recording (Active Window)</h4>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Ctrl + Alt + Shift + R</div>
+                      <div style={styles.settingDesc}>Start/Stop window recording (FFmpeg)</div>
                     </div>
                     <span style={{ color: '#ff6b6b', fontSize: 12, fontFamily: 'monospace', padding: '2px 8px', background: 'rgba(255,107,107,0.15)', borderRadius: 4 }}>Record</span>
                   </div>
@@ -9420,6 +9662,13 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       <div style={styles.settingDesc}>Copy focused item file to clipboard</div>
                     </div>
                     <span style={{ color: '#4a9eff', fontFamily: 'monospace' }}>Copy File</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Shift + Tab</div>
+                      <div style={styles.settingDesc}>Toggle between Screencasts and Screenshots tabs</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Switch Tab</span>
                   </div>
                 </div>
               </div>

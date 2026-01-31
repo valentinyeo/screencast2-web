@@ -1579,6 +1579,77 @@ fn detect_encoder_codecs() -> std::collections::HashMap<String, Vec<String>> {
     encoder_codecs
 }
 
+// Detect available webcams/video capture devices
+#[tauri::command]
+fn detect_webcams() -> Vec<String> {
+    let mut webcams: Vec<String> = Vec::new();
+
+    #[cfg(target_os = "windows")]
+    {
+        // Run ffmpeg -list_devices to enumerate DirectShow video devices
+        if let Ok(output) = Command::new("ffmpeg")
+            .args(["-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+        {
+            // Device list is in stderr (FFmpeg quirk)
+            let stderr = String::from_utf8_lossy(&output.stderr);
+
+            // Parse output looking for video devices
+            // Format: [dshow @ ...] "Device Name" (video)
+            let mut in_video_section = false;
+            for line in stderr.lines() {
+                // Check if we're entering video devices section
+                if line.contains("DirectShow video devices") {
+                    in_video_section = true;
+                    continue;
+                }
+                // Check if we're entering audio devices section (exit video section)
+                if line.contains("DirectShow audio devices") {
+                    in_video_section = false;
+                    continue;
+                }
+
+                if in_video_section {
+                    // Look for device names in quotes, but skip "Alternative name" lines
+                    if line.contains("Alternative name") {
+                        continue;
+                    }
+                    if let Some(start) = line.find('"') {
+                        if let Some(end) = line[start+1..].find('"') {
+                            let device_name = &line[start+1..start+1+end];
+                            // Skip virtual/system devices that aren't real webcams
+                            if !device_name.to_lowercase().contains("virtual") {
+                                webcams.push(device_name.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        // Linux: list v4l2 devices
+        if let Ok(output) = Command::new("v4l2-ctl")
+            .args(["--list-devices"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            // Parse output - device names are on lines without leading whitespace
+            for line in stdout.lines() {
+                let trimmed = line.trim();
+                if !trimmed.is_empty() && !trimmed.starts_with('/') && !trimmed.contains(':') {
+                    webcams.push(trimmed.to_string());
+                }
+            }
+        }
+    }
+
+    webcams
+}
+
 // Check if FFmpeg is available
 #[tauri::command]
 fn check_ffmpeg() -> bool {
@@ -1747,8 +1818,9 @@ fn get_default_audio_device() -> Option<String> {
 
 // Start FFmpeg screen recording (full screen, no picker)
 // encoder: "auto", "qsv", "nvenc", or "cpu"
+// webcam: optional webcam device name for picture-in-picture overlay
 #[tauri::command]
-fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String, audio_quality: String, encoder: String) -> Result<String, String> {
+fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String, audio_quality: String, encoder: String, webcam: Option<String>) -> Result<String, String> {
     // Initialize statics if needed
     let _ = FFMPEG_PROCESS.get_or_init(|| Mutex::new(None));
     let _ = FFMPEG_OUTPUT_PATH.get_or_init(|| Mutex::new(None));
@@ -1792,6 +1864,23 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String, au
         "-i".to_string(), "desktop".to_string(),  // Capture desktop at specified region
     ];
 
+    // Add webcam capture if specified (second video input for PiP overlay)
+    let has_webcam = if let Some(ref webcam_device) = webcam {
+        if !webcam_device.is_empty() {
+            args.extend([
+                "-f".to_string(), "dshow".to_string(),
+                "-framerate".to_string(), "30".to_string(),
+                "-video_size".to_string(), "320x240".to_string(),  // Small webcam resolution
+                "-i".to_string(), format!("video={}", webcam_device),
+            ]);
+            true
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+
     // Add audio capture via dshow (microphone)
     let has_audio = if let Some(audio_device) = get_default_audio_device() {
         args.extend([
@@ -1803,6 +1892,23 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String, au
         false
     };
 
+    // Add filter_complex for webcam overlay (PiP in bottom-right corner, circular mask)
+    if has_webcam {
+        // Circle overlay filter: scale webcam, make it circular, position bottom-right with 20px margin
+        // Input 0 = screen, Input 1 = webcam
+        let filter = "[1:v]scale=200:-1,format=yuva444p,geq=lum='lum(X,Y)':a='if(gt(pow(abs(W/2-X),2)+pow(abs(H/2-Y),2),pow(min(W,H)/2,2)),0,255)'[pip];[0:v][pip]overlay=main_w-overlay_w-20:main_h-overlay_h-20[vout]";
+        args.extend([
+            "-filter_complex".to_string(), filter.to_string(),
+            "-map".to_string(), "[vout]".to_string(),
+        ]);
+        // Map audio if present (input index depends on whether webcam is present)
+        if has_audio {
+            args.extend([
+                "-map".to_string(), "2:a".to_string(),  // Audio is input 2 (screen=0, webcam=1, audio=2)
+            ]);
+        }
+    }
+
     // Video encoding - LOW CPU during recording (will compress in background after)
     // Priority: minimal CPU usage > quality. Background compression creates small files after.
     //
@@ -1811,7 +1917,13 @@ fn start_ffmpeg_recording(output_dir: String, codec: String, bitrate: String, au
     // - "qsv": Intel Quick Sync Video (GPU)
     // - "nvenc": NVIDIA NVENC (GPU)
     // - "cpu": CPU with ultrafast preset (lowest CPU but larger files)
-    let selected_encoder = if encoder == "auto" {
+    //
+    // NOTE: When webcam overlay is enabled, we force CPU encoding because
+    // filter_complex doesn't work well with hardware encoders
+    let selected_encoder = if has_webcam {
+        // Force CPU encoding when using webcam overlay (filter_complex)
+        "cpu"
+    } else if encoder == "auto" {
         // Auto-detect best encoder
         let available = detect_encoders();
         if available.contains(&"qsv".to_string()) {
@@ -2371,6 +2483,242 @@ fn get_active_window_bounds() -> Option<(i32, i32, u32, u32)> {
     None
 }
 
+// Get active window info including title (for FFmpeg window capture)
+#[cfg(target_os = "windows")]
+fn get_active_window_info() -> Option<(String, i32, i32, u32, u32)> {
+    use std::mem::zeroed;
+
+    #[repr(C)]
+    struct RECT {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetForegroundWindow() -> *mut std::ffi::c_void;
+        fn GetWindowRect(hWnd: *mut std::ffi::c_void, lpRect: *mut RECT) -> i32;
+        fn IsIconic(hWnd: *mut std::ffi::c_void) -> i32;
+        fn GetWindowTextW(hWnd: *mut std::ffi::c_void, lpString: *mut u16, nMaxCount: i32) -> i32;
+        fn GetWindowTextLengthW(hWnd: *mut std::ffi::c_void) -> i32;
+        fn DwmGetWindowAttribute(
+            hwnd: *mut std::ffi::c_void,
+            dwAttribute: u32,
+            pvAttribute: *mut RECT,
+            cbAttribute: u32,
+        ) -> i32;
+    }
+
+    const DWMWA_EXTENDED_FRAME_BOUNDS: u32 = 9;
+
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_null() {
+            return None;
+        }
+
+        // Check if window is minimized
+        if IsIconic(hwnd) != 0 {
+            return None;
+        }
+
+        // Get window title
+        let title_len = GetWindowTextLengthW(hwnd);
+        if title_len <= 0 {
+            return None; // No title, can't capture by title
+        }
+
+        let mut title_buf: Vec<u16> = vec![0; (title_len + 1) as usize];
+        let actual_len = GetWindowTextW(hwnd, title_buf.as_mut_ptr(), title_len + 1);
+        if actual_len <= 0 {
+            return None;
+        }
+
+        let title = String::from_utf16_lossy(&title_buf[..actual_len as usize]);
+
+        // Get window bounds
+        let mut rect: RECT = zeroed();
+        let dwm_result = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            &mut rect,
+            std::mem::size_of::<RECT>() as u32,
+        );
+
+        if dwm_result != 0 {
+            if GetWindowRect(hwnd, &mut rect) == 0 {
+                return None;
+            }
+        }
+
+        let x = rect.left;
+        let y = rect.top;
+        let width = (rect.right - rect.left) as u32;
+        let height = (rect.bottom - rect.top) as u32;
+
+        // Sanity check
+        if width < 10 || height < 10 || width > 10000 || height > 10000 {
+            return None;
+        }
+
+        Some((title, x, y, width, height))
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn get_active_window_info() -> Option<(String, i32, i32, u32, u32)> {
+    None
+}
+
+// Start FFmpeg recording of the active window only
+#[tauri::command]
+fn start_ffmpeg_window_recording(output_dir: String, codec: String, bitrate: String, audio_quality: String, encoder: String) -> Result<String, String> {
+    // Initialize statics if needed
+    let _ = FFMPEG_PROCESS.get_or_init(|| Mutex::new(None));
+    let _ = FFMPEG_OUTPUT_PATH.get_or_init(|| Mutex::new(None));
+
+    // Check if already recording
+    if let Some(mutex) = FFMPEG_PROCESS.get() {
+        if let Ok(guard) = mutex.lock() {
+            if guard.is_some() {
+                return Err("Already recording".to_string());
+            }
+        }
+    }
+
+    // Get active window info (title and bounds)
+    let (title, x, y, width, height) = get_active_window_info()
+        .ok_or("No active window found or window is minimized")?;
+
+    // Kill any orphaned FFmpeg processes before starting
+    let orphans = count_ffmpeg_processes();
+    if orphans > 0 {
+        println!("[FFMPEG] Found {} orphan(s) before start, killing...", orphans);
+        let _ = kill_orphaned_ffmpeg();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+
+    // Generate output filename
+    let timestamp = chrono::Local::now().format("%s").to_string();
+    let extension = if codec == "mp4" { "mp4" } else { "webm" };
+    let filename = format!("SC2-{}.{}", timestamp, extension);
+    let output_path = PathBuf::from(&output_dir).join(&filename);
+    let output_str = output_path.to_string_lossy().to_string();
+
+    // Build FFmpeg command for window capture
+    // Use region capture with window bounds (more reliable than title capture)
+    let mut args = vec![
+        "-y".to_string(),
+        "-f".to_string(), "gdigrab".to_string(),
+        "-framerate".to_string(), "30".to_string(),
+        "-offset_x".to_string(), x.to_string(),
+        "-offset_y".to_string(), y.to_string(),
+        "-video_size".to_string(), format!("{}x{}", width, height),
+        "-i".to_string(), "desktop".to_string(),
+    ];
+
+    // Add audio capture via dshow (microphone)
+    let has_audio = if let Some(audio_device) = get_default_audio_device() {
+        args.extend([
+            "-f".to_string(), "dshow".to_string(),
+            "-i".to_string(), format!("audio={}", audio_device),
+        ]);
+        true
+    } else {
+        false
+    };
+
+    // Video encoding (same as full screen recording)
+    let selected_encoder = if encoder == "auto" {
+        let available = detect_encoders();
+        if available.contains(&"qsv".to_string()) {
+            "qsv"
+        } else if available.contains(&"nvenc".to_string()) {
+            "nvenc"
+        } else {
+            "cpu"
+        }
+    } else {
+        encoder.as_str()
+    };
+
+    if codec == "mp4" {
+        match selected_encoder {
+            "qsv" => {
+                args.extend([
+                    "-c:v".to_string(), "h264_qsv".to_string(),
+                    "-preset".to_string(), "veryfast".to_string(),
+                    "-global_quality".to_string(), "28".to_string(),
+                    "-pix_fmt".to_string(), "nv12".to_string(),
+                ]);
+            }
+            "nvenc" => {
+                args.extend([
+                    "-c:v".to_string(), "h264_nvenc".to_string(),
+                    "-preset".to_string(), "p1".to_string(),
+                    "-cq".to_string(), "28".to_string(),
+                    "-pix_fmt".to_string(), "yuv420p".to_string(),
+                ]);
+            }
+            _ => {
+                args.extend([
+                    "-c:v".to_string(), "libx264".to_string(),
+                    "-preset".to_string(), "ultrafast".to_string(),
+                    "-crf".to_string(), "28".to_string(),
+                    "-pix_fmt".to_string(), "yuv420p".to_string(),
+                ]);
+            }
+        }
+    } else {
+        args.extend([
+            "-c:v".to_string(), "libvpx-vp9".to_string(),
+            "-crf".to_string(), "35".to_string(),
+            "-b:v".to_string(), "0".to_string(),
+            "-deadline".to_string(), "realtime".to_string(),
+            "-cpu-used".to_string(), "8".to_string(),
+            "-row-mt".to_string(), "1".to_string(),
+        ]);
+    }
+
+    // Audio encoding (simplified - use default settings)
+    if has_audio {
+        args.extend([
+            "-af".to_string(), "highpass=f=80,lowpass=f=8000".to_string(),
+            "-c:a".to_string(), "aac".to_string(),
+            "-b:a".to_string(), "128k".to_string(),
+        ]);
+    }
+
+    args.push(output_str.clone());
+
+    println!("[FFMPEG WINDOW] Starting recording of window: \"{}\" at {}x{} + {}x{}", title, x, y, width, height);
+    println!("[FFMPEG WINDOW] Args: {:?}", args);
+
+    // Spawn FFmpeg process
+    let child = std::process::Command::new("ffmpeg")
+        .args(&args)
+        .creation_flags(0x08000000) // CREATE_NO_WINDOW
+        .spawn()
+        .map_err(|e| format!("Failed to start FFmpeg: {}", e))?;
+
+    // Store process and output path
+    if let Some(mutex) = FFMPEG_PROCESS.get() {
+        if let Ok(mut guard) = mutex.lock() {
+            *guard = Some(child);
+        }
+    }
+
+    if let Some(mutex) = FFMPEG_OUTPUT_PATH.get() {
+        if let Ok(mut guard) = mutex.lock() {
+            *guard = Some(output_str.clone());
+        }
+    }
+
+    Ok(format!("Recording window \"{}\" to {}", title, output_str))
+}
+
 // Capture screenshot of the active (foreground) window only
 #[tauri::command]
 fn capture_active_window(output_dir: String) -> Result<String, String> {
@@ -2512,7 +2860,9 @@ pub fn run() {
             install_ffmpeg,
             detect_encoders,
             detect_encoder_codecs,
+            detect_webcams,
             start_ffmpeg_recording,
+            start_ffmpeg_window_recording,
             stop_ffmpeg_recording,
             pause_ffmpeg_recording,
             resume_ffmpeg_recording,
@@ -2618,7 +2968,7 @@ pub fn run() {
                 })
                 .build(app)?;
 
-            // Register global hotkey (Ctrl+Alt+R) - toggle FFmpeg recording
+            // Register global hotkey (Ctrl+Alt+R) - toggle FFmpeg recording (full screen)
             let quick_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyR);
             let handle_for_quick = app.handle().clone();
 
@@ -2626,6 +2976,17 @@ pub fn run() {
                 // Only fire on key press, not release
                 if event.state == ShortcutState::Pressed {
                     let _ = handle_for_quick.emit("quick-record", ());
+                }
+            })?;
+
+            // Register global hotkey (Ctrl+Alt+Shift+R) - toggle FFmpeg recording (active window only)
+            let window_record_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT), Code::KeyR);
+            let handle_for_window_record = app.handle().clone();
+
+            app.global_shortcut().on_shortcut(window_record_shortcut, move |_app, _shortcut, event| {
+                // Only fire on key press, not release
+                if event.state == ShortcutState::Pressed {
+                    let _ = handle_for_window_record.emit("quick-record-window", ());
                 }
             })?;
 
