@@ -2,6 +2,13 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.163] - 2026-01-31
+
+### Fixed
+- **Fix app crash on startup**
+  - Temporarily disabled Ctrl+Alt+Shift+R shortcut causing crashes
+  - Investigating global shortcut registration issue with Modifiers::SHIFT
+
 ## [0.1.162] - 2026-01-31
 
 ### Fixed

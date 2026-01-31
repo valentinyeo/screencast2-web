@@ -236,6 +236,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.163',
+    date: '2026-01-31',
+    changes: [
+      { type: 'fixed', text: 'Fix app crash on startup (disabled Ctrl+Alt+Shift+R shortcut)' },
+    ]
+  },
+  {
     version: '0.1.162',
     date: '2026-01-31',
     changes: [

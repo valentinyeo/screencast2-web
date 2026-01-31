@@ -2982,16 +2982,15 @@ pub fn run() {
                 }
             })?;
 
-            // Register global hotkey (Ctrl+Alt+Shift+R) - toggle FFmpeg recording (active window only)
-            let window_record_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT), Code::KeyR);
-            let handle_for_window_record = app.handle().clone();
-
-            app.global_shortcut().on_shortcut(window_record_shortcut, move |_app, _shortcut, event| {
-                // Only fire on key press, not release
-                if event.state == ShortcutState::Pressed {
-                    let _ = handle_for_window_record.emit("quick-record-window", ());
-                }
-            })?;
+            // TEMPORARILY DISABLED - Ctrl+Alt+Shift+R shortcut causing crash on some systems
+            // TODO: Investigate why this shortcut registration fails
+            // let window_record_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT), Code::KeyR);
+            // let handle_for_window_record = app.handle().clone();
+            // app.global_shortcut().on_shortcut(window_record_shortcut, move |_app, _shortcut, event| {
+            //     if event.state == ShortcutState::Pressed {
+            //         let _ = handle_for_window_record.emit("quick-record-window", ());
+            //     }
+            // })?;
 
             // Register global hotkey (Ctrl+Alt+S) - take screenshot
             let screenshot_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyS);
