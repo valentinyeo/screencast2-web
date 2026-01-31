@@ -7742,6 +7742,30 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         return
       }
 
+      // ArrowDown: Move to next item (same as j)
+      if (e.key === 'ArrowDown' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        pendingG = false
+        if (totalItems === 0) return
+        const currentFocusedId = focusedIdRef.current
+        const currentIndex = currentFocusedId ? items.findIndex(item => item.id === currentFocusedId) : -1
+        const nextIndex = currentIndex < 0 || currentIndex >= totalItems - 1 ? 0 : currentIndex + 1
+        setFocusedId(items[nextIndex].id)
+        return
+      }
+
+      // ArrowUp: Move to previous item (same as k)
+      if (e.key === 'ArrowUp' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        pendingG = false
+        if (totalItems === 0) return
+        const currentFocusedId = focusedIdRef.current
+        const currentIndex = currentFocusedId ? items.findIndex(item => item.id === currentFocusedId) : -1
+        const prevIndex = currentIndex <= 0 ? totalItems - 1 : currentIndex - 1
+        setFocusedId(items[prevIndex].id)
+        return
+      }
+
       // G (Shift+g): Jump to last item
       if (e.key === 'G' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
         e.preventDefault()
@@ -10627,7 +10651,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
-                      <div style={styles.settingTitle}>j / k</div>
+                      <div style={styles.settingTitle}>j / k / ↓ / ↑</div>
                       <div style={styles.settingDesc}>Navigate to next / previous item</div>
                     </div>
                     <span style={{ color: '#888', fontFamily: 'monospace' }}>Navigate</span>
