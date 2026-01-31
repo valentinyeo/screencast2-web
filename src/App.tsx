@@ -2691,7 +2691,10 @@ export default function App() {
   const [importing, setImporting] = useState(false)
   const [importProgress, setImportProgress] = useState('')
   const [debugLogs, setDebugLogs] = useState<string[]>([])
-  const [activeTab, setActiveTab] = useState<'summary' | 'transcript' | 'keyframes' | 'edit'>('summary')
+  const [activeTab, setActiveTab] = useState<'summary' | 'transcript' | 'keyframes' | 'edit' | 'chat'>('summary')
+  const [videoChatMessages, setVideoChatMessages] = useState<{id: string, role: 'user' | 'assistant', content: string}[]>([])
+  const [videoChatInput, setVideoChatInput] = useState('')
+  const [videoChatProcessing, setVideoChatProcessing] = useState(false)
   const [trimStart, setTrimStart] = useState<number>(0)
   const [trimEnd, setTrimEnd] = useState<number | null>(null)
   const [trimming, setTrimming] = useState(false)
@@ -2719,6 +2722,10 @@ export default function App() {
   const [selectedScreenshot, setSelectedScreenshot] = useState<ScreenshotInfo | null>(null)
   const [editingScreenshotFilename, setEditingScreenshotFilename] = useState(false)
   const [tempScreenshotFilename, setTempScreenshotFilename] = useState('')
+
+  // Drag-and-drop state
+  const [isDraggingFile, setIsDraggingFile] = useState(false)
+  const [draggedFileType, setDraggedFileType] = useState<'video' | 'image' | 'mixed' | 'unknown' | null>(null)
 
   // Theme state - persisted to localStorage
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
@@ -2767,6 +2774,12 @@ export default function App() {
       setVideoDetailKey(k => k + 1)
     }
   }, [selectedVideo])
+
+  // Clear video chat when switching videos
+  useEffect(() => {
+    setVideoChatMessages([])
+    setVideoChatInput('')
+  }, [selectedVideo?.id])
 
   const addLog = (message: string) => {
     const timestamp = new Date().toLocaleTimeString()
@@ -4702,6 +4715,90 @@ export default function App() {
     }
   }
 
+  // Video Q&A Chat handler
+  const handleVideoChatSubmit = async () => {
+    if (!selectedVideo || !videoChatInput.trim() || videoChatProcessing) return
+
+    const userMessage = videoChatInput.trim()
+    setVideoChatInput('')
+    setVideoChatMessages(prev => [...prev, { id: `msg-${Date.now()}`, role: 'user', content: userMessage }])
+    setVideoChatProcessing(true)
+
+    try {
+      const openRouterKey = localStorage.getItem('sc2-openrouter') || ''
+      const groqKey = localStorage.getItem('sc2-groq-apikey') || ''
+
+      if (!openRouterKey && !groqKey) {
+        setVideoChatMessages(prev => [...prev, { id: `msg-${Date.now()}`, role: 'assistant', content: 'No API key configured. Please add an OpenRouter or Groq API key in Settings.' }])
+        return
+      }
+
+      const transcriptText = selectedVideo.transcript || 'No transcript available'
+      const summaryText = selectedVideo.summary || 'No summary available'
+      const duration = selectedVideo.duration ? `${Math.floor(selectedVideo.duration / 60)}:${Math.floor(selectedVideo.duration % 60).toString().padStart(2, '0')}` : 'Unknown'
+
+      const systemPrompt = `You are a helpful assistant answering questions about a video recording.
+
+VIDEO INFO:
+- Title: ${selectedVideo.customName || selectedVideo.filename}
+- Duration: ${duration}
+- Date: ${selectedVideo.date ? new Date(selectedVideo.date).toLocaleDateString() : 'Unknown'}
+
+SUMMARY:
+${summaryText}
+
+TRANSCRIPT:
+${transcriptText}
+
+Answer questions about the video content based on the transcript and summary above.
+Be helpful and concise. When referencing specific parts of the video, include approximate timestamps if they can be inferred from the transcript.
+If the user asks about something not mentioned in the transcript, politely explain that you can only answer based on the available content.`
+
+      const apiUrl = openRouterKey
+        ? 'https://openrouter.ai/api/v1/chat/completions'
+        : 'https://api.groq.com/openai/v1/chat/completions'
+
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      if (openRouterKey) {
+        headers['Authorization'] = `Bearer ${openRouterKey}`
+        headers['HTTP-Referer'] = 'https://screencast2.com'
+        headers['X-Title'] = 'Screencast2'
+      } else {
+        headers['Authorization'] = `Bearer ${groqKey}`
+      }
+
+      // Build conversation history for context
+      const conversationHistory = videoChatMessages.map(msg => ({
+        role: msg.role,
+        content: msg.content
+      }))
+
+      const response = await tauriFetch(apiUrl, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: openRouterKey ? 'google/gemini-3-flash-preview' : 'llama-3.1-8b-instant',
+          messages: [
+            { role: 'system', content: systemPrompt },
+            ...conversationHistory,
+            { role: 'user', content: userMessage }
+          ],
+          max_tokens: 1000,
+          temperature: 0.3
+        })
+      })
+
+      const data = await response.json()
+      const assistantContent = data.choices?.[0]?.message?.content || 'Sorry, I could not generate a response.'
+
+      setVideoChatMessages(prev => [...prev, { id: `msg-${Date.now()}`, role: 'assistant', content: assistantContent }])
+    } catch (error) {
+      setVideoChatMessages(prev => [...prev, { id: `msg-${Date.now()}`, role: 'assistant', content: `Error: ${error}` }])
+    } finally {
+      setVideoChatProcessing(false)
+    }
+  }
+
   // Trim video - used by both button and Ctrl+Enter shortcut
   const handleTrimVideo = async () => {
     if (!selectedVideo?.path || trimming) return
@@ -6612,7 +6709,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           const target = e.target as HTMLElement
           if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
             e.preventDefault()
-            const tabs: Array<'summary' | 'transcript' | 'keyframes' | 'edit'> = ['summary', 'transcript', 'keyframes', 'edit']
+            const tabs: Array<'summary' | 'transcript' | 'keyframes' | 'edit' | 'chat'> = ['summary', 'transcript', 'keyframes', 'edit', 'chat']
             const currentIndex = tabs.indexOf(activeTab)
             const nextIndex = (currentIndex + 1) % tabs.length
             setActiveTab(tabs[nextIndex])
@@ -7157,6 +7254,13 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               title="Edit/Trim Video"
             >
               Edit
+            </button>
+            <button
+              style={{...styles.sidebarTab, ...(activeTab === 'chat' ? styles.sidebarTabActive : {})}}
+              onClick={() => setActiveTab('chat')}
+              title="Chat about video content"
+            >
+              Chat
             </button>
           </div>
 
@@ -8244,6 +8348,117 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   <div style={styles.emptyState}>
                     <div style={styles.emptyText}>Local file not available</div>
                     <div style={styles.emptyHint}>Trimming requires the original video file</div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'chat' && (
+              <div style={{display: 'flex', flexDirection: 'column', height: '100%'}}>
+                {selectedVideo.transcript ? (
+                  <>
+                    {/* Chat messages */}
+                    <div style={{flex: 1, overflowY: 'auto', marginBottom: 12, minHeight: 200}}>
+                      {videoChatMessages.length === 0 ? (
+                        <div style={{padding: 16, textAlign: 'center'}}>
+                          <div style={{color: '#666', fontSize: 13, marginBottom: 16}}>Ask questions about this video</div>
+                          <div style={{display: 'flex', flexDirection: 'column', gap: 8}}>
+                            {['What are the key points?', 'Summarize in bullet points', 'What was mentioned about...'].map((prompt, i) => (
+                              <button
+                                key={i}
+                                style={{
+                                  padding: '8px 12px',
+                                  background: '#1a1a1a',
+                                  border: '1px solid #333',
+                                  borderRadius: 6,
+                                  color: '#888',
+                                  fontSize: 12,
+                                  cursor: 'pointer',
+                                  textAlign: 'left'
+                                }}
+                                onClick={() => {
+                                  setVideoChatInput(prompt)
+                                }}
+                              >
+                                {prompt}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div style={{display: 'flex', flexDirection: 'column', gap: 12}}>
+                          {videoChatMessages.map((msg) => (
+                            <div
+                              key={msg.id}
+                              style={{
+                                padding: '10px 12px',
+                                borderRadius: 8,
+                                background: msg.role === 'user' ? '#0070f3' : '#1a1a1a',
+                                color: msg.role === 'user' ? '#fff' : '#ccc',
+                                fontSize: 13,
+                                lineHeight: 1.5,
+                                alignSelf: msg.role === 'user' ? 'flex-end' : 'flex-start',
+                                maxWidth: '90%',
+                                whiteSpace: 'pre-wrap'
+                              }}
+                            >
+                              {msg.content}
+                            </div>
+                          ))}
+                          {videoChatProcessing && (
+                            <div style={{padding: '10px 12px', borderRadius: 8, background: '#1a1a1a', color: '#666', fontSize: 13, alignSelf: 'flex-start'}}>
+                              Thinking...
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Chat input */}
+                    <div style={{display: 'flex', gap: 8}}>
+                      <input
+                        type="text"
+                        value={videoChatInput}
+                        onChange={(e) => setVideoChatInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault()
+                            handleVideoChatSubmit()
+                          }
+                        }}
+                        placeholder="Ask about this video..."
+                        style={{
+                          flex: 1,
+                          padding: '10px 12px',
+                          background: '#1a1a1a',
+                          border: '1px solid #333',
+                          borderRadius: 6,
+                          color: '#fff',
+                          fontSize: 13
+                        }}
+                        disabled={videoChatProcessing}
+                      />
+                      <button
+                        onClick={handleVideoChatSubmit}
+                        disabled={videoChatProcessing || !videoChatInput.trim()}
+                        style={{
+                          padding: '10px 16px',
+                          background: videoChatProcessing || !videoChatInput.trim() ? '#333' : '#0070f3',
+                          border: 'none',
+                          borderRadius: 6,
+                          color: '#fff',
+                          fontSize: 13,
+                          cursor: videoChatProcessing || !videoChatInput.trim() ? 'not-allowed' : 'pointer'
+                        }}
+                      >
+                        Send
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div style={styles.emptyState}>
+                    <div style={styles.emptyText}>No transcript available</div>
+                    <div style={styles.emptyHint}>Transcribe the video first to enable Q&A chat</div>
                   </div>
                 )}
               </div>
