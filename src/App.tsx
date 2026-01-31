@@ -236,6 +236,14 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.164',
+    date: '2026-01-31',
+    changes: [
+      { type: 'added', text: 'E key shortcut to open screenshot editor' },
+      { type: 'fixed', text: 'Editor window now focuses and maximizes when opened' },
+    ]
+  },
+  {
     version: '0.1.163',
     date: '2026-01-31',
     changes: [
@@ -7228,11 +7236,22 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           }
         }
       }
+
+      // E: Open screenshot editor (when screenshot is selected and local file exists)
+      if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        const target = e.target as HTMLElement
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA' && !target.isContentEditable) {
+          if (selectedScreenshot?.path) {
+            e.preventDefault()
+            setEditingScreenshot(selectedScreenshot)
+          }
+        }
+      }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [selectedVideo, editingFilename, activeTab, selectedScreenshot, editingScreenshotFilename])
+  }, [selectedVideo, editingFilename, activeTab, selectedScreenshot, editingScreenshotFilename, setEditingScreenshot])
 
   // Settings view Escape key handler
   useEffect(() => {
@@ -7260,9 +7279,15 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [view])
 
-  // Image editor Escape key handler
+  // Image editor: focus window when opened + Escape handler
   useEffect(() => {
     if (!editingScreenshot) return
+
+    // Bring window to foreground and maximize when editor opens
+    // This ensures the editor is visible even if window lost focus during async render
+    const win = getCurrentWindow()
+    win.setFocus().catch(() => {})
+    win.maximize().catch(() => {})
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {

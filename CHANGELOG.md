@@ -2,6 +2,16 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.164] - 2026-01-31
+
+### Added
+- **E key shortcut for screenshot editor**
+  - Press E when a screenshot is selected to open the editor
+
+### Fixed
+- **Editor window focus**
+  - Screenshot editor now brings window to foreground and maximizes when opened
+
 ## [0.1.163] - 2026-01-31
 
 ### Fixed
