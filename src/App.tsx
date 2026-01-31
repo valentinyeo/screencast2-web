@@ -240,7 +240,11 @@ const CHANGELOG = [
     date: '2026-01-31',
     changes: [
       { type: 'added', text: 'Ctrl+Alt+Z: Region selection → open editor (SC2-109)' },
-      { type: 'fixed', text: 'Ctrl+Alt+A: System-wide region selection using screen freeze approach (SC2-107)' },
+      { type: 'added', text: 'Freehand draw tool (D key) in screenshot editor (SC2-110)' },
+      { type: 'added', text: 'Arrow key navigation (↑↓) in gallery view (SC2-113)' },
+      { type: 'fixed', text: 'System-wide region selection using screen freeze (SC2-107)' },
+      { type: 'fixed', text: 'Keyframes persist in IndexedDB across restarts (SC2-105)' },
+      { type: 'fixed', text: 'Normalized shortcuts: E=editor, F=copy file (SC2-112)' },
     ]
   },
   {
@@ -3119,17 +3123,90 @@ export default function App() {
     }
   }
 
-  // Load videos from localStorage (optimized with lazy parsing)
-  useEffect(() => {
-    const stored = localStorage.getItem('sc2-videos')
-    if (stored) {
-      try {
-        // Use setTimeout to defer parsing, allowing UI to render first
-        setTimeout(() => {
-          setVideos(JSON.parse(stored))
-        }, 0)
-      } catch {}
+  // IndexedDB helpers for persisting keyframes (localStorage has quota limits)
+  const openKeyframesDB = (): Promise<IDBDatabase> => {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open('screencast2-keyframes', 1)
+      request.onupgradeneeded = (e) => {
+        const db = (e.target as IDBOpenDBRequest).result
+        if (!db.objectStoreNames.contains('keyframes')) {
+          db.createObjectStore('keyframes', { keyPath: 'videoId' })
+        }
+      }
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+  }
+
+  const saveKeyframesToDB = async (videoId: string, keyframes: Keyframe[]) => {
+    try {
+      const db = await openKeyframesDB()
+      const tx = db.transaction('keyframes', 'readwrite')
+      tx.objectStore('keyframes').put({ videoId, data: keyframes })
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = resolve
+        tx.onerror = () => reject(tx.error)
+      })
+      db.close()
+    } catch (e) {
+      console.error('Failed to save keyframes to IndexedDB:', e)
     }
+  }
+
+  const loadAllKeyframesFromDB = async (): Promise<Map<string, Keyframe[]>> => {
+    const keyframesMap = new Map<string, Keyframe[]>()
+    try {
+      const db = await openKeyframesDB()
+      const tx = db.transaction('keyframes', 'readonly')
+      const store = tx.objectStore('keyframes')
+      const allRecords = await new Promise<{ videoId: string; data: Keyframe[] }[]>((resolve, reject) => {
+        const request = store.getAll()
+        request.onsuccess = () => resolve(request.result || [])
+        request.onerror = () => reject(request.error)
+      })
+      db.close()
+      for (const record of allRecords) {
+        keyframesMap.set(record.videoId, record.data)
+      }
+    } catch (e) {
+      console.error('Failed to load all keyframes from IndexedDB:', e)
+    }
+    return keyframesMap
+  }
+
+  const deleteKeyframesFromDB = async (videoId: string) => {
+    try {
+      const db = await openKeyframesDB()
+      const tx = db.transaction('keyframes', 'readwrite')
+      tx.objectStore('keyframes').delete(videoId)
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = resolve
+        tx.onerror = () => reject(tx.error)
+      })
+      db.close()
+    } catch (e) {
+      console.error('Failed to delete keyframes from IndexedDB:', e)
+    }
+  }
+
+  // Load videos from localStorage, then merge keyframes from IndexedDB
+  useEffect(() => {
+    const loadVideosAndKeyframes = async () => {
+      const stored = localStorage.getItem('sc2-videos')
+      if (stored) {
+        try {
+          const parsedVideos = JSON.parse(stored) as VideoInfo[]
+          // Load all keyframes from IndexedDB and merge
+          const keyframesMap = await loadAllKeyframesFromDB()
+          const videosWithKeyframes = parsedVideos.map(v => {
+            const keyframes = keyframesMap.get(v.id)
+            return keyframes ? { ...v, keyframes } : v
+          })
+          setVideos(videosWithKeyframes)
+        } catch {}
+      }
+    }
+    loadVideosAndKeyframes()
   }, [])
 
   // Load screenshots from localStorage
@@ -5815,6 +5892,8 @@ If the user asks about something not mentioned in the transcript, politely expla
     const updated = videos.filter(v => v.id !== video.id)
     setVideos(updated)
     localStorage.setItem('sc2-videos', JSON.stringify(updated))
+    // Also delete keyframes from IndexedDB
+    deleteKeyframesFromDB(video.id)
     if (selectedVideo?.id === video.id) {
       setSelectedVideo(null)
     }
@@ -6180,6 +6259,10 @@ If the user asks about something not mentioned in the transcript, politely expla
     if (!hasCloudflare && !hasLocal) {
       // Just remove from list
       deleteVideo(video, false)
+      // Clear focusedId if this item was focused
+      if (focusedId === video.id) {
+        setFocusedId(null)
+      }
       return
     }
 
@@ -6205,19 +6288,37 @@ If the user asks about something not mentioned in the transcript, politely expla
         }
       }
 
-      // Delete local file
+      // Delete local file (wrap in try/catch - file may already be deleted)
       if (hasLocal) {
-        await invoke('delete_file', { path: video.path })
-        addLog('Deleted local file')
+        try {
+          await invoke('delete_file', { path: video.path })
+          addLog('Deleted local file')
+        } catch (e) {
+          // File may already be deleted - that's OK, continue with removal
+          addLog(`Local file already deleted or not accessible: ${e}`)
+        }
       }
 
-      // Remove from list
+      // Find next item to focus before removing
+      const currentIndex = videos.findIndex(v => v.id === video.id)
+      const nextVideo = videos[currentIndex + 1] || videos[currentIndex - 1]
+
+      // Remove from list (ALWAYS remove, even if file delete failed)
       const updated = videos.filter(v => v.id !== video.id)
       setVideos(updated)
       localStorage.setItem('sc2-videos', JSON.stringify(updated))
+      // Also delete keyframes from IndexedDB
+      deleteKeyframesFromDB(video.id)
+
+      // Update selection and focus
       if (selectedVideo?.id === video.id) {
         setSelectedVideo(null)
       }
+      // Move focus to next item or clear
+      if (focusedId === video.id) {
+        setFocusedId(nextVideo?.id || null)
+      }
+
       addLog('Video deleted from everywhere')
 
     } catch (error) {
@@ -6241,6 +6342,10 @@ If the user asks about something not mentioned in the transcript, politely expla
       localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
       if (selectedScreenshot?.id === screenshot.id) {
         setSelectedScreenshot(null)
+      }
+      // Clear focusedId if this item was focused
+      if (focusedId === screenshot.id) {
+        setFocusedId(null)
       }
       return
     }
@@ -6267,19 +6372,35 @@ If the user asks about something not mentioned in the transcript, politely expla
         }
       }
 
-      // Delete local file
+      // Delete local file (wrap in try/catch - file may already be deleted)
       if (hasLocal) {
-        await invoke('delete_file', { path: screenshot.path })
-        addLog('Deleted local file')
+        try {
+          await invoke('delete_file', { path: screenshot.path })
+          addLog('Deleted local file')
+        } catch (e) {
+          // File may already be deleted - that's OK, continue with removal
+          addLog(`Local file already deleted or not accessible: ${e}`)
+        }
       }
 
-      // Remove from list
+      // Find next item to focus before removing
+      const currentIndex = screenshots.findIndex(s => s.id === screenshot.id)
+      const nextScreenshot = screenshots[currentIndex + 1] || screenshots[currentIndex - 1]
+
+      // Remove from list (ALWAYS remove, even if file delete failed)
       const updated = screenshots.filter(s => s.id !== screenshot.id)
       setScreenshots(updated)
       localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+
+      // Update selection and focus
       if (selectedScreenshot?.id === screenshot.id) {
         setSelectedScreenshot(null)
       }
+      // Move focus to next item or clear
+      if (focusedId === screenshot.id) {
+        setFocusedId(nextScreenshot?.id || null)
+      }
+
       addLog('Screenshot deleted from everywhere')
 
     } catch (error) {
@@ -7198,6 +7319,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       })
       localStorage.setItem('sc2-videos', JSON.stringify(videosForStorage))
 
+      // Persist keyframes to IndexedDB (survives app restarts)
+      await saveKeyframesToDB(video.id, keyframes)
+
       // Update selected video
       setSelectedVideo({ ...video, keyframes, extractingKeyframes: false })
 
@@ -7466,6 +7590,24 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         }
       }
 
+      // Ctrl+C: Copy file to clipboard (when not in input field)
+      if (e.key === 'c' && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        const target = e.target as HTMLElement
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+          if (selectedScreenshot?.path) {
+            e.preventDefault()
+            invoke('copy_file_to_clipboard', { path: selectedScreenshot.path })
+              .then(() => addLog('Screenshot copied to clipboard'))
+              .catch((err) => addLog(`Failed to copy: ${err}`))
+          } else if (selectedVideo?.path) {
+            e.preventDefault()
+            invoke('copy_file_to_clipboard', { path: selectedVideo.path })
+              .then(() => addLog('Video copied to clipboard'))
+              .catch((err) => addLog(`Failed to copy: ${err}`))
+          }
+        }
+      }
+
       // F: Copy file to clipboard (screenshots only - videos handled above in if(selectedVideo) block)
       if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
         const target = e.target as HTMLElement
@@ -7724,30 +7866,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         return
       }
 
-      // ArrowDown: Move to next item (same as j)
-      if (e.key === 'ArrowDown' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
-        e.preventDefault()
-        pendingG = false
-        if (totalItems === 0) return
-        const currentFocusedId = focusedIdRef.current
-        const currentIndex = currentFocusedId ? items.findIndex(item => item.id === currentFocusedId) : -1
-        const nextIndex = currentIndex < 0 || currentIndex >= totalItems - 1 ? 0 : currentIndex + 1
-        setFocusedId(items[nextIndex].id)
-        return
-      }
-
-      // ArrowUp: Move to previous item (same as k)
-      if (e.key === 'ArrowUp' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
-        e.preventDefault()
-        pendingG = false
-        if (totalItems === 0) return
-        const currentFocusedId = focusedIdRef.current
-        const currentIndex = currentFocusedId ? items.findIndex(item => item.id === currentFocusedId) : -1
-        const prevIndex = currentIndex <= 0 ? totalItems - 1 : currentIndex - 1
-        setFocusedId(items[prevIndex].id)
-        return
-      }
-
       // G (Shift+g): Jump to last item
       if (e.key === 'G' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
         e.preventDefault()
@@ -7802,20 +7920,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         invoke('copy_file_to_clipboard', { path: focusedItem.path })
           .then(() => addLog(`${mainTab === 'videos' ? 'Video' : 'Screenshot'} copied to clipboard`))
           .catch((err) => addLog(`Failed to copy: ${err}`))
-      }
-
-      // E: Open editor for focused item (screenshot editor or video editor)
-      if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
-        const currentFocusedId = focusedIdRef.current
-        if (!currentFocusedId) return
-        const focusedItem = items.find(item => item.id === currentFocusedId)
-        if (!focusedItem) return
-        e.preventDefault()
-        if (mainTab === 'videos') {
-          setEditingVideo(focusedItem as VideoInfo)
-        } else {
-          setEditingScreenshot(focusedItem as ScreenshotInfo)
-        }
       }
 
       // Ctrl+Tab / Ctrl+Shift+Tab / Shift+Tab: Switch between Screencasts and Screenshots tabs
@@ -10575,13 +10679,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     </div>
                     <span style={{ color: '#f59e0b', fontSize: 12, fontFamily: 'monospace', padding: '2px 8px', background: 'rgba(245,158,11,0.15)', borderRadius: 4 }}>→ Region</span>
                   </div>
-                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <div style={styles.settingTitle}>Ctrl + Alt + Z</div>
-                      <div style={styles.settingDesc}>Select area → Capture region → Open editor</div>
-                    </div>
-                    <span style={{ color: '#a855f7', fontSize: 12, fontFamily: 'monospace', padding: '2px 8px', background: 'rgba(168,85,247,0.15)', borderRadius: 4 }}>→ Editor</span>
-                  </div>
                 </div>
 
                 {/* Screenshots - Active Window */}
@@ -10647,7 +10744,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
-                      <div style={styles.settingTitle}>j / k / ↓ / ↑</div>
+                      <div style={styles.settingTitle}>j / k</div>
                       <div style={styles.settingDesc}>Navigate to next / previous item</div>
                     </div>
                     <span style={{ color: '#888', fontFamily: 'monospace' }}>Navigate</span>
@@ -10665,13 +10762,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       <div style={styles.settingDesc}>Copy focused item file to clipboard</div>
                     </div>
                     <span style={{ color: '#4a9eff', fontFamily: 'monospace' }}>Copy File</span>
-                  </div>
-                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <div style={styles.settingTitle}>E</div>
-                      <div style={styles.settingDesc}>Open editor for focused item</div>
-                    </div>
-                    <span style={{ color: '#a855f7', fontFamily: 'monospace' }}>Edit</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>

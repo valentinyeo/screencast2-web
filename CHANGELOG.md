@@ -2,6 +2,28 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.166] - 2026-01-31
+
+### Added
+- **Ctrl+Alt+Z: Region selection → open editor** (SC2-109)
+  - Capture a region and immediately open it in the screenshot editor
+- **Freehand draw tool in screenshot editor** (SC2-110)
+  - Press D to switch to draw mode, sketch freely with mouse
+- **Arrow key navigation in gallery** (SC2-113)
+  - Use ↑/↓ arrow keys (same as j/k) to navigate items
+
+### Fixed
+- **System-wide region selection** (SC2-107)
+  - Region selection now works regardless of which window is focused
+  - Uses screen freeze approach for reliable capture
+- **Keyframes persist across app restarts** (SC2-105)
+  - Keyframes now stored in IndexedDB (localStorage had quota issues)
+  - Keyframes available for upload even after closing/reopening app
+- **Normalized keyboard shortcuts** (SC2-112)
+  - E: Open editor (all views)
+  - F: Copy file to clipboard (all views)
+  - Removed Ctrl+C for copy file (use F instead)
+
 ## [0.1.165] - 2026-01-31
 
 ### Added
