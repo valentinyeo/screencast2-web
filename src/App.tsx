@@ -7466,24 +7466,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         }
       }
 
-      // Ctrl+C: Copy file to clipboard (when not in input field)
-      if (e.key === 'c' && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
-        const target = e.target as HTMLElement
-        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
-          if (selectedScreenshot?.path) {
-            e.preventDefault()
-            invoke('copy_file_to_clipboard', { path: selectedScreenshot.path })
-              .then(() => addLog('Screenshot copied to clipboard'))
-              .catch((err) => addLog(`Failed to copy: ${err}`))
-          } else if (selectedVideo?.path) {
-            e.preventDefault()
-            invoke('copy_file_to_clipboard', { path: selectedVideo.path })
-              .then(() => addLog('Video copied to clipboard'))
-              .catch((err) => addLog(`Failed to copy: ${err}`))
-          }
-        }
-      }
-
       // F: Copy file to clipboard (screenshots only - videos handled above in if(selectedVideo) block)
       if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
         const target = e.target as HTMLElement
@@ -7820,6 +7802,20 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         invoke('copy_file_to_clipboard', { path: focusedItem.path })
           .then(() => addLog(`${mainTab === 'videos' ? 'Video' : 'Screenshot'} copied to clipboard`))
           .catch((err) => addLog(`Failed to copy: ${err}`))
+      }
+
+      // E: Open editor for focused item (screenshot editor or video editor)
+      if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        const currentFocusedId = focusedIdRef.current
+        if (!currentFocusedId) return
+        const focusedItem = items.find(item => item.id === currentFocusedId)
+        if (!focusedItem) return
+        e.preventDefault()
+        if (mainTab === 'videos') {
+          setEditingVideo(focusedItem as VideoInfo)
+        } else {
+          setEditingScreenshot(focusedItem as ScreenshotInfo)
+        }
       }
 
       // Ctrl+Tab / Ctrl+Shift+Tab / Shift+Tab: Switch between Screencasts and Screenshots tabs
@@ -10669,6 +10665,13 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       <div style={styles.settingDesc}>Copy focused item file to clipboard</div>
                     </div>
                     <span style={{ color: '#4a9eff', fontFamily: 'monospace' }}>Copy File</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>E</div>
+                      <div style={styles.settingDesc}>Open editor for focused item</div>
+                    </div>
+                    <span style={{ color: '#a855f7', fontFamily: 'monospace' }}>Edit</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
