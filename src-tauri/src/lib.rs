@@ -12,7 +12,7 @@ use tauri::{
     image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{TrayIconBuilder, TrayIconEvent, MouseButton},
-    AppHandle, Emitter, Manager, RunEvent, WindowEvent,
+    AppHandle, Emitter, Manager,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
@@ -2915,7 +2915,10 @@ pub fn run() {
                 })
                 .on_menu_event(move |app, event| {
                     match event.id.as_ref() {
-                        "quit" => app.exit(0),
+                        "quit" => {
+                            release_lock();
+                            app.exit(0);
+                        }
                         "show" => {
                             if let Some(w) = app.get_webview_window("main") {
                                 force_window_foreground(&w);
@@ -3147,16 +3150,16 @@ pub fn run() {
 
             Ok(())
         })
-        .build(tauri::generate_context!())
-        .expect("error building app")
-        .run(|app, event| {
-            if let RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { api, .. }, .. } = event {
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 // Hide window instead of closing (minimize to tray)
-                // Always prevent close and hide for any window label to handle all cases
-                if let Some(window) = app.get_webview_window(&label) {
-                    let _ = window.hide();
-                }
+                let _ = window.hide();
                 api.prevent_close();
             }
+        })
+        .build(tauri::generate_context!())
+        .expect("error building app")
+        .run(|_app, _event| {
+            // Window close handling is done via .on_window_event() above
         });
 }

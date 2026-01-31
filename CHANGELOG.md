@@ -2,6 +2,17 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.162] - 2026-01-31
+
+### Fixed
+- **Close-to-tray using Tauri 2 pattern** (SC2-90)
+  - Migrated from .run() callback to .on_window_event() in Builder chain
+  - Fixed lock file release on quit - app can now restart from Start menu
+
+- **Keyframes upload to Cloudflare** (SC2-105)
+  - Keyframes now included in video metadata when uploading
+  - Website displays keyframes timeline for uploaded videos
+
 ## [0.1.161] - 2026-01-30
 
 ### Added

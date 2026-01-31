@@ -236,6 +236,14 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.162',
+    date: '2026-01-31',
+    changes: [
+      { type: 'fixed', text: 'Close-to-tray now uses correct Tauri 2 pattern (SC2-90)' },
+      { type: 'fixed', text: 'Keyframes now upload to Cloudflare with video (SC2-105)' },
+    ]
+  },
+  {
     version: '0.1.161',
     date: '2026-01-30',
     changes: [
@@ -5147,6 +5155,7 @@ export default function App() {
           transcriptSegments: video.transcriptSegments,
           summary: video.summary,
           topics: safeTopics,
+          keyframes: video.keyframes,
           date: video.date
         })
 
