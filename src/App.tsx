@@ -3656,6 +3656,220 @@ export default function App() {
     return () => { unlisten.then(fn => fn()) }
   }, [state, ffmpegRecording, startQuickRecordWindow, stopQuickRecord])
 
+  // Listen for drag-and-drop file events (Tauri 2.0 native drag-drop)
+  useEffect(() => {
+    const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov', 'avi', 'mkv', 'wmv', 'flv']
+    const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp']
+
+    const detectFileType = (paths: string[]): 'video' | 'image' | 'mixed' | 'unknown' => {
+      let hasVideo = false
+      let hasImage = false
+      for (const path of paths) {
+        const ext = path.split('.').pop()?.toLowerCase() || ''
+        if (VIDEO_EXTENSIONS.includes(ext)) hasVideo = true
+        if (IMAGE_EXTENSIONS.includes(ext)) hasImage = true
+      }
+      if (hasVideo && hasImage) return 'mixed'
+      if (hasVideo) return 'video'
+      if (hasImage) return 'image'
+      return 'unknown'
+    }
+
+    const unlistenEnter = listen<{ paths: string[] }>('tauri://drag-enter', (event) => {
+      const fileType = detectFileType(event.payload.paths)
+      setIsDraggingFile(true)
+      setDraggedFileType(fileType)
+      addLog(`Drag enter: ${event.payload.paths.length} file(s) - type: ${fileType}`)
+    })
+
+    const unlistenLeave = listen('tauri://drag-leave', () => {
+      setIsDraggingFile(false)
+      setDraggedFileType(null)
+    })
+
+    const unlistenDrop = listen<{ paths: string[] }>('tauri://drag-drop', async (event) => {
+      setIsDraggingFile(false)
+      setDraggedFileType(null)
+
+      const paths = event.payload.paths
+      addLog(`Dropped ${paths.length} file(s)`)
+
+      const currentCodec = localStorage.getItem('sc2-codec') || 'vp9'
+      const extension = currentCodec === 'mp4' ? 'mp4' : 'webm'
+      const currentEncoder = localStorage.getItem('sc2-encoder') || 'auto'
+
+      for (const inputPath of paths) {
+        const ext = inputPath.split('.').pop()?.toLowerCase() || ''
+        const originalFilename = inputPath.split(/[\\\/]/).pop() || 'file'
+
+        if (VIDEO_EXTENSIONS.includes(ext)) {
+          // Import video - same logic as importVideos()
+          addLog(`Importing video: ${originalFilename}`)
+          try {
+            const timestamp = Date.now().toString().slice(-10)
+            const newFilename = `SC2-${timestamp}.${extension}`
+            const outputPath = `${saveLocation}\\${newFilename}`
+
+            const originalSize = await invoke<number>('get_file_size', { path: inputPath })
+            let duration = 0
+            try {
+              duration = Math.floor(await invoke<number>('get_video_duration', { path: inputPath }))
+            } catch (e) {
+              addLog(`Could not get duration: ${e}`)
+            }
+
+            const tempPath = `${saveLocation}\\${originalFilename.replace(/\.[^.]+$/, '')}_temp_${timestamp}.${originalFilename.split('.').pop()}`
+            await invoke('copy_file', { source: inputPath, dest: tempPath })
+
+            const videoId = generateShortId()
+            const videoInfo: VideoInfo = {
+              id: videoId,
+              filename: newFilename,
+              path: outputPath,
+              tempPath: tempPath,
+              date: new Date().toISOString(),
+              duration,
+              size: originalSize,
+              codec: currentCodec,
+              compressing: true
+            }
+
+            setVideos(prev => {
+              const updated = [videoInfo, ...prev].slice(0, 50)
+              saveVideosToStorage(updated)
+              return updated
+            })
+
+            setMainTab('videos')
+            addLog(`Added video (compressing): ${newFilename}`)
+
+            // Background compression
+            invoke('compress_video', {
+              inputPath: tempPath,
+              outputPath,
+              codec: currentCodec,
+              encoder: currentEncoder
+            }).then(async () => {
+              let compressedSize = originalSize
+              try {
+                compressedSize = await invoke<number>('get_file_size', { path: outputPath })
+              } catch {}
+
+              try {
+                await invoke('delete_file', { path: tempPath })
+              } catch {}
+
+              setVideos(prev => {
+                const updated = prev.map(v =>
+                  v.id === videoId
+                    ? { ...v, compressing: false, tempPath: undefined, size: compressedSize }
+                    : v
+                )
+                saveVideosToStorage(updated)
+                return updated
+              })
+              setSelectedVideo(prev =>
+                prev?.id === videoId
+                  ? { ...prev, compressing: false, tempPath: undefined, size: compressedSize }
+                  : prev
+              )
+              autoProcessVideo({ ...videoInfo, compressing: false, path: outputPath })
+            }).catch(err => {
+              addLog(`Compression error: ${err}`)
+            })
+          } catch (e) {
+            addLog(`Video import failed: ${e}`)
+          }
+        } else if (IMAGE_EXTENSIONS.includes(ext)) {
+          // Import image/screenshot
+          addLog(`Importing image: ${originalFilename}`)
+          try {
+            const screenshotId = generateShortId()
+            const timestamp = Date.now().toString().slice(-10)
+            const newFilename = `SC2-${timestamp}.png`
+            const destPath = `${saveLocation}\\${newFilename}`
+
+            // Copy to save location
+            await invoke('copy_file', { source: inputPath, dest: destPath })
+
+            const fileSize = await invoke<number>('get_file_size', { path: destPath })
+
+            const screenshotInfo: ScreenshotInfo = {
+              id: screenshotId,
+              filename: newFilename,
+              path: destPath,
+              date: new Date().toISOString(),
+              size: fileSize,
+              cloudflareUrl: ''
+            }
+
+            setScreenshots(prev => {
+              const updated = [screenshotInfo, ...prev]
+              localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+              return updated
+            })
+
+            setMainTab('screenshots')
+            setSelectedScreenshot(screenshotInfo)
+            addLog(`Added screenshot: ${newFilename}`)
+
+            // Background: upload + AI analysis
+            ;(async () => {
+              try {
+                const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: destPath })
+                const screenshotBlob = new Blob([new Uint8Array(screenshotBytes)], { type: 'image/png' })
+
+                let cloudflareUrl = ''
+                if (uploadSecret) {
+                  try {
+                    const formData = new FormData()
+                    formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
+                    formData.append('id', screenshotId)
+
+                    const uploadResponse = await tauriFetch('https://screencast2.com/api/upload-screenshot', {
+                      method: 'POST',
+                      headers: { 'Authorization': `Bearer ${uploadSecret}` },
+                      body: formData
+                    })
+
+                    if (uploadResponse.ok) {
+                      cloudflareUrl = `https://screencast2.com/${screenshotId}.png`
+                      addLog(`Screenshot uploaded: ${cloudflareUrl}`)
+
+                      setScreenshots(prev => {
+                        const updated = prev.map(s =>
+                          s.id === screenshotId ? { ...s, cloudflareUrl } : s
+                        )
+                        localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                        return updated
+                      })
+                    }
+                  } catch (uploadError) {
+                    addLog(`Upload failed: ${uploadError}`)
+                  }
+                }
+
+                analyzeScreenshot({ ...screenshotInfo, cloudflareUrl: cloudflareUrl || undefined })
+              } catch (e) {
+                addLog(`Screenshot processing failed: ${e}`)
+              }
+            })()
+          } catch (e) {
+            addLog(`Image import failed: ${e}`)
+          }
+        } else {
+          addLog(`Unsupported file type: ${ext}`)
+        }
+      }
+    })
+
+    return () => {
+      unlistenEnter.then(fn => fn())
+      unlistenLeave.then(fn => fn())
+      unlistenDrop.then(fn => fn())
+    }
+  }, [saveLocation, uploadSecret])
+
   // Listen for quick-screenshot event (Ctrl+Alt+S hotkey)
   useEffect(() => {
     const unlisten = listen('quick-screenshot', async () => {
@@ -4422,6 +4636,236 @@ export default function App() {
       }
     })
     return () => { unlisten.then(fn => fn()) }
+  }, []) // Register once, use refs to access current values
+
+  // Drag-and-drop file import handler
+  useEffect(() => {
+    const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov', 'avi', 'mkv', 'wmv', 'flv']
+    const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp']
+
+    const getFileType = (path: string): 'video' | 'image' | 'unknown' => {
+      const ext = path.split('.').pop()?.toLowerCase() || ''
+      if (VIDEO_EXTENSIONS.includes(ext)) return 'video'
+      if (IMAGE_EXTENSIONS.includes(ext)) return 'image'
+      return 'unknown'
+    }
+
+    const handleDragEnter = listen<{ paths: string[] }>('tauri://drag-enter', (event) => {
+      const paths = event.payload.paths || []
+      if (paths.length === 0) return
+
+      const types = paths.map(getFileType)
+      const hasVideo = types.includes('video')
+      const hasImage = types.includes('image')
+
+      if (hasVideo && hasImage) {
+        setDraggedFileType('mixed')
+      } else if (hasVideo) {
+        setDraggedFileType('video')
+      } else if (hasImage) {
+        setDraggedFileType('image')
+      } else {
+        setDraggedFileType('unknown')
+      }
+      setIsDraggingFile(true)
+    })
+
+    const handleDragLeave = listen('tauri://drag-leave', () => {
+      setIsDraggingFile(false)
+      setDraggedFileType(null)
+    })
+
+    const handleDrop = listen<{ paths: string[] }>('tauri://drag-drop', async (event) => {
+      setIsDraggingFile(false)
+      setDraggedFileType(null)
+
+      const paths = event.payload.paths || []
+      if (paths.length === 0) return
+
+      const videoPaths: string[] = []
+      const imagePaths: string[] = []
+
+      for (const path of paths) {
+        const type = getFileType(path)
+        if (type === 'video') videoPaths.push(path)
+        else if (type === 'image') imagePaths.push(path)
+        else addLog(`Skipped unsupported file: ${path}`)
+      }
+
+      // Process videos
+      if (videoPaths.length > 0) {
+        addLog(`Importing ${videoPaths.length} video(s) via drag-and-drop...`)
+        setMainTab('videos')
+        setImporting(true)
+
+        const currentCodec = localStorage.getItem('sc2-codec') || 'vp9'
+        const currentEncoder = localStorage.getItem('sc2-encoder') || 'auto'
+        const extension = currentCodec === 'mp4' ? 'mp4' : 'webm'
+
+        for (let i = 0; i < videoPaths.length; i++) {
+          const inputPath = videoPaths[i]
+          const originalFilename = inputPath.split(/[\\\/]/).pop() || 'video'
+          setImportProgress(`Adding ${i + 1}/${videoPaths.length}: ${originalFilename}`)
+          addLog(`Adding: ${originalFilename}`)
+
+          try {
+            const timestamp = Date.now().toString().slice(-10)
+            const newFilename = `SC2-${timestamp}.${extension}`
+            const outputPath = `${saveLocationRef.current}\\${newFilename}`
+
+            const originalSize = await invoke<number>('get_file_size', { path: inputPath })
+            let duration = 0
+            try {
+              duration = Math.floor(await invoke<number>('get_video_duration', { path: inputPath }))
+            } catch {}
+
+            const tempPath = `${saveLocationRef.current}\\${originalFilename.replace(/\.[^.]+$/, '')}_temp_${timestamp}.${originalFilename.split('.').pop()}`
+            await invoke('copy_file', { source: inputPath, dest: tempPath })
+
+            const videoId = generateShortId()
+            const videoInfo: VideoInfo = {
+              id: videoId,
+              filename: newFilename,
+              path: outputPath,
+              tempPath,
+              date: new Date().toISOString(),
+              duration,
+              size: originalSize,
+              codec: currentCodec,
+              compressing: true
+            }
+
+            setVideos(prev => {
+              const updated = [videoInfo, ...prev].slice(0, 50)
+              saveVideosToStorage(updated)
+              return updated
+            })
+
+            // Start background compression
+            invoke('compress_video', { inputPath: tempPath, outputPath, codec: currentCodec, encoder: currentEncoder })
+              .then(async () => {
+                let compressedSize = originalSize
+                try {
+                  compressedSize = await invoke<number>('get_file_size', { path: outputPath })
+                } catch {}
+
+                try { await invoke('delete_file', { path: tempPath }) } catch {}
+
+                setVideos(prev => {
+                  const updated = prev.map(v =>
+                    v.id === videoId ? { ...v, compressing: false, tempPath: undefined, size: compressedSize } : v
+                  )
+                  saveVideosToStorage(updated)
+                  return updated
+                })
+                setSelectedVideo(prev =>
+                  prev?.id === videoId ? { ...prev, compressing: false, tempPath: undefined, size: compressedSize } : prev
+                )
+                autoProcessVideo({ ...videoInfo, compressing: false, path: outputPath })
+              })
+              .catch(err => {
+                addLog(`Background compression error: ${err}`)
+                setVideos(prev => {
+                  const updated = prev.map(v => v.id === videoId ? { ...v, compressing: false, path: tempPath, tempPath: undefined } : v)
+                  saveVideosToStorage(updated)
+                  return updated
+                })
+              })
+          } catch (e) {
+            addLog(`Failed to import video: ${e}`)
+          }
+        }
+
+        setImporting(false)
+        setImportProgress('')
+      }
+
+      // Process images
+      if (imagePaths.length > 0) {
+        addLog(`Importing ${imagePaths.length} screenshot(s) via drag-and-drop...`)
+        setMainTab('screenshots')
+
+        for (const inputPath of imagePaths) {
+          try {
+            const originalFilename = inputPath.split(/[\\\/]/).pop() || 'screenshot.png'
+            const screenshotId = generateShortId()
+            const ext = originalFilename.split('.').pop() || 'png'
+            const newFilename = `SC2-${Date.now()}.${ext}`
+            const destPath = `${saveLocationRef.current}\\${newFilename}`
+
+            await invoke('copy_file', { source: inputPath, dest: destPath })
+
+            const screenshotInfo: ScreenshotInfo = {
+              id: screenshotId,
+              filename: newFilename,
+              path: destPath,
+              date: new Date().toISOString(),
+              size: 0
+            }
+
+            setScreenshots(prev => {
+              const updated = [screenshotInfo, ...prev]
+              localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+              return updated
+            })
+            setSelectedScreenshot(screenshotInfo)
+
+            // Background: upload to Cloudflare + AI analysis
+            const currentUploadSecret = uploadSecretRef.current
+            ;(async () => {
+              try {
+                const screenshotBytes = await invoke<number[]>('read_file_bytes', { path: destPath })
+                const screenshotBlob = new Blob([new Uint8Array(screenshotBytes)], { type: `image/${ext}` })
+
+                let cloudflareUrl = ''
+                if (currentUploadSecret) {
+                  try {
+                    const formData = new FormData()
+                    formData.append('screenshot', screenshotBlob, `${screenshotId}.${ext}`)
+                    formData.append('id', screenshotId)
+
+                    const uploadResponse = await tauriFetch('https://screencast2.com/api/upload-screenshot', {
+                      method: 'POST',
+                      headers: { 'Authorization': `Bearer ${currentUploadSecret}` },
+                      body: formData
+                    })
+
+                    if (uploadResponse.ok) {
+                      cloudflareUrl = `https://screencast2.com/${screenshotId}.${ext}`
+                      addLog(`Screenshot uploaded: ${cloudflareUrl}`)
+
+                      setScreenshots(prev => {
+                        const updated = prev.map(s =>
+                          s.id === screenshotId ? { ...s, size: screenshotBlob.size, cloudflareUrl } : s
+                        )
+                        localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+                        return updated
+                      })
+                    }
+                  } catch (uploadError) {
+                    addLog(`Upload failed: ${uploadError}`)
+                  }
+                }
+
+                analyzeScreenshot({ ...screenshotInfo, size: screenshotBlob.size, cloudflareUrl: cloudflareUrl || undefined })
+              } catch (e) {
+                addLog(`Background processing failed: ${e}`)
+              }
+            })()
+          } catch (e) {
+            addLog(`Failed to import screenshot: ${e}`)
+          }
+        }
+      }
+
+      addLog(`Drag-and-drop import complete: ${videoPaths.length} video(s), ${imagePaths.length} image(s)`)
+    })
+
+    return () => {
+      handleDragEnter.then(fn => fn())
+      handleDragLeave.then(fn => fn())
+      handleDrop.then(fn => fn())
+    }
   }, []) // Register once, use refs to access current values
 
   // Analyze screenshot with AI vision to generate a descriptive title
@@ -10175,6 +10619,68 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
   // Main view with recording controls and videos list
   return (
     <div style={styles.mainContainer}>
+      {/* Drag-and-drop overlay */}
+      {isDraggingFile && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: draggedFileType === 'video' ? 'rgba(0, 112, 243, 0.15)'
+            : draggedFileType === 'image' ? 'rgba(16, 185, 129, 0.15)'
+            : draggedFileType === 'mixed' ? 'rgba(139, 92, 246, 0.15)'
+            : 'rgba(100, 100, 100, 0.15)',
+          border: `3px dashed ${
+            draggedFileType === 'video' ? '#0070f3'
+            : draggedFileType === 'image' ? '#10b981'
+            : draggedFileType === 'mixed' ? '#8b5cf6'
+            : '#666'
+          }`,
+          borderRadius: 12,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 9999,
+          pointerEvents: 'none'
+        }}>
+          <div style={{
+            background: theme.bg,
+            padding: '24px 48px',
+            borderRadius: 12,
+            textAlign: 'center',
+            boxShadow: '0 8px 32px rgba(0,0,0,0.3)'
+          }}>
+            <div style={{
+              fontSize: 32,
+              marginBottom: 8
+            }}>
+              {draggedFileType === 'video' ? '🎬' : draggedFileType === 'image' ? '🖼️' : draggedFileType === 'mixed' ? '📁' : '❓'}
+            </div>
+            <div style={{
+              fontSize: 16,
+              fontWeight: 600,
+              color: theme.fg,
+              marginBottom: 4
+            }}>
+              {draggedFileType === 'video' ? 'Drop to import video'
+                : draggedFileType === 'image' ? 'Drop to import image'
+                : draggedFileType === 'mixed' ? 'Drop to import files'
+                : 'Unsupported file type'}
+            </div>
+            <div style={{
+              fontSize: 12,
+              color: theme.fgSecondary
+            }}>
+              {draggedFileType === 'video' ? 'Will compress and add to Videos'
+                : draggedFileType === 'image' ? 'Will upload and add to Screenshots'
+                : draggedFileType === 'mixed' ? 'Videos → Videos tab, Images → Screenshots tab'
+                : 'Only video and image files are supported'}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Global styles for animations */}
       <style>{`
         @keyframes spin {
