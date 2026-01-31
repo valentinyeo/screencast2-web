@@ -114,11 +114,28 @@ fn set_persistent_value(app: AppHandle, key: String, value: String) -> Result<()
 }
 
 fn check_single_instance() -> bool {
-    use std::fs::OpenOptions;
-    use std::io::ErrorKind;
+    use std::fs::{OpenOptions, remove_file, read_to_string};
+    use std::io::{ErrorKind, Write};
 
     // Use temp directory for lock file
     let lock_path = std::env::temp_dir().join("screencast2.lock");
+
+    // First, check if there's a stale lock file from a crashed instance
+    if lock_path.exists() {
+        // Read the PID from the lock file
+        if let Ok(contents) = read_to_string(&lock_path) {
+            if let Ok(old_pid) = contents.trim().parse::<u32>() {
+                // Check if that process is still running
+                if !is_process_running(old_pid) {
+                    // Stale lock file - delete it
+                    let _ = remove_file(&lock_path);
+                }
+            } else {
+                // Invalid PID in file - delete stale lock
+                let _ = remove_file(&lock_path);
+            }
+        }
+    }
 
     // Try to create/open the file with exclusive access
     match OpenOptions::new()
@@ -127,7 +144,7 @@ fn check_single_instance() -> bool {
         .truncate(true)
         .open(&lock_path)
     {
-        Ok(file) => {
+        Ok(mut file) => {
             // Try to get exclusive lock
             #[cfg(target_os = "windows")]
             {
@@ -154,6 +171,11 @@ fn check_single_instance() -> bool {
                 }
             }
 
+            // Write our PID to the lock file for stale lock detection
+            let pid = std::process::id();
+            let _ = file.write_all(pid.to_string().as_bytes());
+            let _ = file.flush();
+
             // Store the file handle to keep lock alive
             let _ = LOCK_FILE.set(std::sync::Mutex::new(Some(file)));
             true
@@ -165,6 +187,42 @@ fn check_single_instance() -> bool {
             true // Some other error, let app continue
         }
     }
+}
+
+/// Check if a process with the given PID is still running
+#[cfg(target_os = "windows")]
+fn is_process_running(pid: u32) -> bool {
+    use std::ptr::null_mut;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn OpenProcess(dwDesiredAccess: u32, bInheritHandle: i32, dwProcessId: u32) -> *mut std::ffi::c_void;
+        fn CloseHandle(hObject: *mut std::ffi::c_void) -> i32;
+        fn GetExitCodeProcess(hProcess: *mut std::ffi::c_void, lpExitCode: *mut u32) -> i32;
+    }
+
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    const STILL_ACTIVE: u32 = 259;
+
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return false; // Process doesn't exist
+        }
+
+        let mut exit_code: u32 = 0;
+        let result = GetExitCodeProcess(handle, &mut exit_code);
+        CloseHandle(handle);
+
+        result != 0 && exit_code == STILL_ACTIVE
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn is_process_running(_pid: u32) -> bool {
+    // On non-Windows platforms, just assume the process is running
+    // to be safe (don't delete lock files)
+    true
 }
 
 fn release_lock() {
