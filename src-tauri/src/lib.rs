@@ -3395,6 +3395,33 @@ pub fn run() {
                 }
             })?;
 
+            // Register global hotkey (Ctrl+Alt+Z) - region selection + open editor
+            // Same as Ctrl+Alt+A but opens the screenshot editor after capture
+            let region_edit_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyZ);
+            let handle_for_region_edit = app.handle().clone();
+
+            app.global_shortcut().on_shortcut(region_edit_shortcut, move |_app, _shortcut, event| {
+                if event.state == ShortcutState::Pressed {
+                    let handle = handle_for_region_edit.clone();
+
+                    std::thread::spawn(move || {
+                        match capture_screenshot_to_temp() {
+                            Ok(screenshot_info) => {
+                                if let Some(w) = handle.get_webview_window("main") {
+                                    force_window_foreground(&w);
+                                    let _ = w.maximize();
+                                }
+                                // Emit different event - JS will open editor after capture
+                                let _ = handle.emit("region-select-and-edit", screenshot_info);
+                            }
+                            Err(e) => {
+                                eprintln!("Region selection + edit: Failed to capture temp screenshot: {}", e);
+                            }
+                        }
+                    });
+                }
+            })?;
+
             Ok(())
         })
         .on_window_event(|window, event| {

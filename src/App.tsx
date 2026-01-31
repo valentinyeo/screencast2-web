@@ -236,6 +236,14 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.166',
+    date: '2026-01-31',
+    changes: [
+      { type: 'added', text: 'Ctrl+Alt+Z: Region selection → open editor (SC2-109)' },
+      { type: 'fixed', text: 'Ctrl+Alt+A: System-wide region selection using screen freeze approach (SC2-107)' },
+    ]
+  },
+  {
     version: '0.1.165',
     date: '2026-01-31',
     changes: [
@@ -1710,8 +1718,32 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
         } else if (action.type === 'rect') {
           ctx.fillStyle = action.color
           ctx.fillRect(Math.min(action.startX, action.endX), Math.min(action.startY, action.endY), Math.abs(action.endX - action.startX), Math.abs(action.endY - action.startY))
+        } else if (action.type === 'draw' && action.points && action.points.length > 1) {
+          ctx.strokeStyle = action.color
+          ctx.lineWidth = action.lineWidth
+          ctx.lineCap = 'round'
+          ctx.lineJoin = 'round'
+          ctx.beginPath()
+          ctx.moveTo(action.points[0].x, action.points[0].y)
+          for (let i = 1; i < action.points.length; i++) {
+            ctx.lineTo(action.points[i].x, action.points[i].y)
+          }
+          ctx.stroke()
         }
       })
+      // Draw current freehand path while drawing
+      if (isDrawing && tool === 'draw' && currentPath.length > 1) {
+        ctx.strokeStyle = color
+        ctx.lineWidth = lineWidth
+        ctx.lineCap = 'round'
+        ctx.lineJoin = 'round'
+        ctx.beginPath()
+        ctx.moveTo(currentPath[0].x, currentPath[0].y)
+        for (let i = 1; i < currentPath.length; i++) {
+          ctx.lineTo(currentPath[i].x, currentPath[i].y)
+        }
+        ctx.stroke()
+      }
       if (isDrawing) {
         if (tool === 'arrow') {
           drawArrow(ctx, startPos.x, startPos.y, currentPos.x, currentPos.y, color, lineWidth)
@@ -1744,7 +1776,7 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
         ctx.strokeRect(cropArea.x, cropArea.y, cropArea.width, cropArea.height)
         ctx.setLineDash([])
       }
-    }, [image, canvasSize, actions, isDrawing, startPos, currentPos, tool, color, lineWidth, cropArea, drawArrow])
+    }, [image, canvasSize, actions, isDrawing, startPos, currentPos, tool, color, lineWidth, cropArea, drawArrow, currentPath])
 
     const getCanvasCoords = (e: React.MouseEvent<HTMLCanvasElement>) => {
       const canvas = canvasRef.current
@@ -1758,11 +1790,18 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
       setStartPos(pos)
       setCurrentPos(pos)
       setIsDrawing(true)
+      if (tool === 'draw') {
+        setCurrentPath([pos])
+      }
     }
 
     const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
       if (!isDrawing) return
-      setCurrentPos(getCanvasCoords(e))
+      const pos = getCanvasCoords(e)
+      setCurrentPos(pos)
+      if (tool === 'draw') {
+        setCurrentPath(prev => [...prev, pos])
+      }
     }
 
     const handleMouseUp = () => {
@@ -1773,6 +1812,11 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
         if (dx > 5 || dy > 5) {
           setActions([...actions, { type: tool, startX: startPos.x, startY: startPos.y, endX: currentPos.x, endY: currentPos.y, color, lineWidth }])
         }
+      } else if (tool === 'draw') {
+        if (currentPath.length > 1) {
+          setActions([...actions, { type: 'draw', startX: currentPath[0].x, startY: currentPath[0].y, endX: currentPos.x, endY: currentPos.y, color, lineWidth, points: [...currentPath] }])
+        }
+        setCurrentPath([])
       } else if (tool === 'crop') {
         const x = Math.min(startPos.x, currentPos.x), y = Math.min(startPos.y, currentPos.y)
         const w = Math.abs(currentPos.x - startPos.x), h = Math.abs(currentPos.y - startPos.y)
@@ -1806,6 +1850,8 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
           setTool('rect')
         } else if (e.key === 'c' || e.key === 'C') {
           setTool('crop')
+        } else if (e.key === 'd' || e.key === 'D') {
+          setTool('draw')
         }
       }
       window.addEventListener('keydown', handleKeyDown)
@@ -1829,6 +1875,9 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
             <button style={toolBtnStyle(tool === 'crop')} onClick={() => setTool('crop')} title="Crop (C)">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 2v4h12v12h4M2 6h4m12 12v4" /><rect x="6" y="6" width="12" height="12" strokeDasharray="3 3" /></svg>
             </button>
+            <button style={toolBtnStyle(tool === 'draw')} onClick={() => setTool('draw')} title="Draw (D)">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 19l7-7 3 3-7 7-3-3z" /><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" /><path d="M2 2l7.586 7.586" /></svg>
+            </button>
             <div style={{ height: '1px', background: '#333', margin: '4px 0' }} />
             <div style={{ display: 'flex', gap: '4px', justifyContent: 'center', flexWrap: 'wrap' }}>
               <button style={colorBtnStyle('#ff0000', color === '#ff0000')} onClick={() => setColor('#ff0000')} title="Red" />
@@ -1847,7 +1896,7 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
             </button>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <canvas ref={canvasRef} width={canvasSize.width} height={canvasSize.height} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp} style={{ border: '1px solid #333', borderRadius: '8px', cursor: tool === 'crop' ? 'crosshair' : 'default' }} />
+            <canvas ref={canvasRef} width={canvasSize.width} height={canvasSize.height} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp} style={{ border: '1px solid #333', borderRadius: '8px', cursor: tool === 'crop' || tool === 'draw' ? 'crosshair' : 'default' }} />
             <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
               <button onClick={onCancel} style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #333', borderRadius: '6px', color: '#888', cursor: 'pointer', fontSize: '13px' }}>Cancel</button>
               <button onClick={() => onSave(getDataUrl())} style={{ padding: '8px 16px', background: '#0070f3', border: 'none', borderRadius: '6px', color: '#fff', cursor: 'pointer', fontSize: '13px', fontWeight: 500 }} title="Save (Ctrl+S or Ctrl+Enter)">Save <span style={{opacity: 0.5, fontSize: 11}}>(Ctrl+Enter)</span></button>
@@ -2906,7 +2955,9 @@ export default function App() {
   const imageEditorRef = useRef<any>(null)
   const [focusedId, setFocusedId] = useState<string | null>(null) // null means no item focused
   const [regionSelectActive, setRegionSelectActive] = useState(false) // Region selection overlay active
-  const [frozenScreenshotPath, setFrozenScreenshotPath] = useState<string | null>(null) // Path to frozen screenshot for region selection
+  const [regionSelectMode, setRegionSelectMode] = useState<'save' | 'edit'>('save') // 'save' = Ctrl+Alt+A, 'edit' = Ctrl+Alt+Z (opens editor)
+  // Frozen screenshot info for region selection - includes path and monitor offset for coordinate conversion
+  const [frozenScreenshotInfo, setFrozenScreenshotInfo] = useState<{ path: string; monitorX: number; monitorY: number } | null>(null)
   const focusedIdRef = useRef<string | null>(null) // Ref to avoid stale closures in event handlers
   const saveLocationRef = useRef<string>(localStorage.getItem('sc2-savelocation') || '') // Initialize from localStorage for instant hotkey access
   const uploadSecretRef = useRef<string>(localStorage.getItem('sc2-upload-secret') || '') // Initialize from localStorage for instant hotkey access
@@ -4832,14 +4883,31 @@ export default function App() {
   }, []) // Register once, use refs to access current values
 
   // Listen for region-select-start event (Ctrl+Alt+A hotkey) - show region selection overlay
-  // Receives frozen screenshot path - the screen is "frozen" to allow region selection system-wide
+  // Receives frozen screenshot with path and monitor offset for coordinate conversion
   useEffect(() => {
-    const unlisten = listen<string>('region-select-start', async (event) => {
-      const tempPath = event.payload
+    interface RegionSelectScreenshot { path: string; monitor_x: number; monitor_y: number }
+    const unlisten = listen<RegionSelectScreenshot>('region-select-start', async (event) => {
+      const { path, monitor_x, monitor_y } = event.payload
       addLog('Region selection hotkey triggered (Ctrl+Alt+A)')
-      addLog(`Frozen screenshot: ${tempPath}`)
+      addLog(`Frozen screenshot: ${path} (monitor offset: ${monitor_x}, ${monitor_y})`)
       playSound('start')
-      setFrozenScreenshotPath(tempPath)
+      setFrozenScreenshotInfo({ path, monitorX: monitor_x, monitorY: monitor_y })
+      setRegionSelectMode('save') // Ctrl+Alt+A = save directly
+      setRegionSelectActive(true)
+    })
+    return () => { unlisten.then(fn => fn()) }
+  }, [])
+
+  // Listen for region-select-and-edit event (Ctrl+Alt+Z hotkey) - region selection + open editor
+  useEffect(() => {
+    interface RegionSelectScreenshot { path: string; monitor_x: number; monitor_y: number }
+    const unlisten = listen<RegionSelectScreenshot>('region-select-and-edit', async (event) => {
+      const { path, monitor_x, monitor_y } = event.payload
+      addLog('Region selection + edit hotkey triggered (Ctrl+Alt+Z)')
+      addLog(`Frozen screenshot: ${path} (monitor offset: ${monitor_x}, ${monitor_y})`)
+      playSound('start')
+      setFrozenScreenshotInfo({ path, monitorX: monitor_x, monitorY: monitor_y })
+      setRegionSelectMode('edit') // Ctrl+Alt+Z = open editor after capture
       setRegionSelectActive(true)
     })
     return () => { unlisten.then(fn => fn()) }
@@ -10487,6 +10555,13 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     </div>
                     <span style={{ color: '#f59e0b', fontSize: 12, fontFamily: 'monospace', padding: '2px 8px', background: 'rgba(245,158,11,0.15)', borderRadius: 4 }}>→ Region</span>
                   </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Ctrl + Alt + Z</div>
+                      <div style={styles.settingDesc}>Select area → Capture region → Open editor</div>
+                    </div>
+                    <span style={{ color: '#a855f7', fontSize: 12, fontFamily: 'monospace', padding: '2px 8px', background: 'rgba(168,85,247,0.15)', borderRadius: 4 }}>→ Editor</span>
+                  </div>
                 </div>
 
                 {/* Screenshots - Active Window */}
@@ -12118,17 +12193,22 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       {/* Region Selection Overlay (Ctrl+Alt+A) */}
       {regionSelectActive && (
         <RegionSelectionOverlay
-          frozenImagePath={frozenScreenshotPath}
+          frozenImagePath={frozenScreenshotInfo?.path || null}
           onCapture={async (x, y, width, height) => {
             setRegionSelectActive(false)
-            setFrozenScreenshotPath(null) // Clear the frozen screenshot
+            const capturedInfo = frozenScreenshotInfo // Capture info before clearing
+            setFrozenScreenshotInfo(null) // Clear the frozen screenshot info
             addLog(`Region selected: (${x}, ${y}) ${width}x${height}`)
 
             // Must have a frozen screenshot to crop from
-            if (!frozenScreenshotPath) {
+            if (!capturedInfo) {
               addLog('Error: No frozen screenshot available')
               return
             }
+
+            // Use the captured offset value for coordinate conversion
+            const offsetX = capturedInfo.monitorX
+            const offsetY = capturedInfo.monitorY
 
             try {
               // Get save location
@@ -12144,11 +12224,16 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               }
 
               // Crop the frozen screenshot to the selected region
+              // Convert screen coordinates to image-relative coordinates by subtracting monitor offset
+              const imageX = x - offsetX
+              const imageY = y - offsetY
+              addLog(`Converting coords: screen(${x}, ${y}) -> image(${imageX}, ${imageY}) [offset: ${offsetX}, ${offsetY}]`)
+
               const screenshotPath = await invoke<string>('crop_screenshot', {
-                sourcePath: frozenScreenshotPath,
+                sourcePath: capturedInfo.path,
                 outputDir,
-                x,
-                y,
+                x: imageX,
+                y: imageY,
                 width,
                 height
               })
@@ -12226,6 +12311,12 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               // Switch to screenshots tab
               setMainTab('screenshots')
 
+              // If mode is 'edit', open the screenshot editor
+              if (regionSelectMode === 'edit') {
+                addLog('Opening editor for region screenshot (Ctrl+Alt+Z mode)')
+                setEditingScreenshot(screenshotInfo)
+              }
+
               // Show tray success
               invoke('show_tray_success', { handle: null }).catch(() => {})
 
@@ -12236,7 +12327,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           }}
           onCancel={() => {
             setRegionSelectActive(false)
-            setFrozenScreenshotPath(null) // Clear the frozen screenshot
+            setFrozenScreenshotInfo(null) // Clear the frozen screenshot info
             addLog('Region selection cancelled')
           }}
         />
