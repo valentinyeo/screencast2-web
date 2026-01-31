@@ -1540,7 +1540,7 @@ const CHANGELOG = [
 // Custom Screenshot Editor Component
 // ============================================================================
 
-type EditorTool = 'arrow' | 'crop' | 'rect'
+type EditorTool = 'arrow' | 'crop' | 'rect' | 'draw'
 
 interface ScreenshotEditorProps {
   imageSrc: string
@@ -1549,13 +1549,14 @@ interface ScreenshotEditorProps {
 }
 
 interface DrawAction {
-  type: 'arrow' | 'rect'
+  type: 'arrow' | 'rect' | 'draw'
   startX: number
   startY: number
   endX: number
   endY: number
   color: string
   lineWidth: number
+  points?: { x: number; y: number }[]  // For freehand draw paths
 }
 
 interface CropArea {
@@ -1578,6 +1579,7 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
     const [currentPos, setCurrentPos] = useState({ x: 0, y: 0 })
     const [image, setImage] = useState<HTMLImageElement | null>(null)
     const [canvasSize, setCanvasSize] = useState({ width: 800, height: 600 })
+    const [currentPath, setCurrentPath] = useState<{ x: number; y: number }[]>([])  // For freehand drawing
 
     // Load image
     useEffect(() => {
@@ -1666,6 +1668,17 @@ const ScreenshotEditor = forwardRef<{ getInstance: () => { toDataURL: () => stri
         } else if (action.type === 'rect') {
           ctx.fillStyle = action.color
           ctx.fillRect(Math.min(action.startX, action.endX) * scale + sx, Math.min(action.startY, action.endY) * scale + sy, Math.abs(action.endX - action.startX) * scale, Math.abs(action.endY - action.startY) * scale)
+        } else if (action.type === 'draw' && action.points && action.points.length > 1) {
+          ctx.strokeStyle = action.color
+          ctx.lineWidth = action.lineWidth * scale
+          ctx.lineCap = 'round'
+          ctx.lineJoin = 'round'
+          ctx.beginPath()
+          ctx.moveTo(action.points[0].x * scale + sx, action.points[0].y * scale + sy)
+          for (let i = 1; i < action.points.length; i++) {
+            ctx.lineTo(action.points[i].x * scale + sx, action.points[i].y * scale + sy)
+          }
+          ctx.stroke()
         }
       })
       try {
@@ -1877,11 +1890,12 @@ interface ChatMessage {
 
 // Region Selection Overlay - Snipping Tool style region capture
 interface RegionSelectionOverlayProps {
+  frozenImagePath: string | null // Path to frozen screenshot to display as background
   onCapture: (x: number, y: number, width: number, height: number) => void
   onCancel: () => void
 }
 
-const RegionSelectionOverlay: React.FC<RegionSelectionOverlayProps> = ({ onCapture, onCancel }) => {
+const RegionSelectionOverlay: React.FC<RegionSelectionOverlayProps> = ({ frozenImagePath, onCapture, onCancel }) => {
   const [startPos, setStartPos] = useState<{ x: number; y: number } | null>(null)
   const [currentPos, setCurrentPos] = useState<{ x: number; y: number } | null>(null)
   const [isSelecting, setIsSelecting] = useState(false)
@@ -1959,7 +1973,11 @@ const RegionSelectionOverlay: React.FC<RegionSelectionOverlayProps> = ({ onCaptu
         left: 0,
         right: 0,
         bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.3)',
+        // Display frozen screenshot as background (system-wide region selection)
+        backgroundImage: frozenImagePath ? `url(${convertFileSrc(frozenImagePath)})` : undefined,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundColor: frozenImagePath ? undefined : 'rgba(0, 0, 0, 0.3)',
         cursor: 'crosshair',
         zIndex: 99999,
         userSelect: 'none',
@@ -2888,6 +2906,7 @@ export default function App() {
   const imageEditorRef = useRef<any>(null)
   const [focusedId, setFocusedId] = useState<string | null>(null) // null means no item focused
   const [regionSelectActive, setRegionSelectActive] = useState(false) // Region selection overlay active
+  const [frozenScreenshotPath, setFrozenScreenshotPath] = useState<string | null>(null) // Path to frozen screenshot for region selection
   const focusedIdRef = useRef<string | null>(null) // Ref to avoid stale closures in event handlers
   const saveLocationRef = useRef<string>(localStorage.getItem('sc2-savelocation') || '') // Initialize from localStorage for instant hotkey access
   const uploadSecretRef = useRef<string>(localStorage.getItem('sc2-upload-secret') || '') // Initialize from localStorage for instant hotkey access
@@ -4813,10 +4832,14 @@ export default function App() {
   }, []) // Register once, use refs to access current values
 
   // Listen for region-select-start event (Ctrl+Alt+A hotkey) - show region selection overlay
+  // Receives frozen screenshot path - the screen is "frozen" to allow region selection system-wide
   useEffect(() => {
-    const unlisten = listen('region-select-start', async () => {
+    const unlisten = listen<string>('region-select-start', async (event) => {
+      const tempPath = event.payload
       addLog('Region selection hotkey triggered (Ctrl+Alt+A)')
+      addLog(`Frozen screenshot: ${tempPath}`)
       playSound('start')
+      setFrozenScreenshotPath(tempPath)
       setRegionSelectActive(true)
     })
     return () => { unlisten.then(fn => fn()) }
@@ -7707,8 +7730,8 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           .catch((err) => addLog(`Failed to copy: ${err}`))
       }
 
-      // Shift+Tab: Switch between Screencasts and Screenshots tabs
-      if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      // Ctrl+Tab / Ctrl+Shift+Tab / Shift+Tab: Switch between Screencasts and Screenshots tabs
+      if (e.key === 'Tab' && (e.ctrlKey || e.shiftKey) && !e.altKey && !e.metaKey) {
         e.preventDefault()
         setMainTab(mainTab === 'videos' ? 'screenshots' : 'videos')
         setFocusedId(null) // Reset focused item when switching tabs
@@ -10550,8 +10573,15 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
-                      <div style={styles.settingTitle}>Shift + Tab</div>
+                      <div style={styles.settingTitle}>Ctrl + Tab</div>
                       <div style={styles.settingDesc}>Toggle between Screencasts and Screenshots tabs</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>Switch Tab</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>Ctrl + Shift + Tab</div>
+                      <div style={styles.settingDesc}>Toggle between Screencasts and Screenshots tabs (reverse)</div>
                     </div>
                     <span style={{ color: '#888', fontFamily: 'monospace' }}>Switch Tab</span>
                   </div>
@@ -12088,9 +12118,17 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
       {/* Region Selection Overlay (Ctrl+Alt+A) */}
       {regionSelectActive && (
         <RegionSelectionOverlay
+          frozenImagePath={frozenScreenshotPath}
           onCapture={async (x, y, width, height) => {
             setRegionSelectActive(false)
+            setFrozenScreenshotPath(null) // Clear the frozen screenshot
             addLog(`Region selected: (${x}, ${y}) ${width}x${height}`)
+
+            // Must have a frozen screenshot to crop from
+            if (!frozenScreenshotPath) {
+              addLog('Error: No frozen screenshot available')
+              return
+            }
 
             try {
               // Get save location
@@ -12105,8 +12143,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 }
               }
 
-              // Capture the selected region using Rust
-              const screenshotPath = await invoke<string>('capture_region', {
+              // Crop the frozen screenshot to the selected region
+              const screenshotPath = await invoke<string>('crop_screenshot', {
+                sourcePath: frozenScreenshotPath,
                 outputDir,
                 x,
                 y,
@@ -12197,6 +12236,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           }}
           onCancel={() => {
             setRegionSelectActive(false)
+            setFrozenScreenshotPath(null) // Clear the frozen screenshot
             addLog('Region selection cancelled')
           }}
         />

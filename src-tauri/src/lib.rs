@@ -2887,6 +2887,103 @@ fn capture_region(output_dir: String, x: i32, y: i32, width: u32, height: u32) -
     Ok(output_str)
 }
 
+// Capture screenshot info - returned to JS for region selection
+#[derive(Clone, serde::Serialize)]
+struct RegionSelectScreenshot {
+    path: String,
+    monitor_x: i32,  // Monitor's X offset (for coordinate conversion)
+    monitor_y: i32,  // Monitor's Y offset (for coordinate conversion)
+}
+
+// Capture screenshot of monitor where cursor is located and save to temp file
+// Returns the path, monitor offset so JS can convert coordinates correctly
+// Used for region selection - "freeze" the screen before showing overlay
+fn capture_screenshot_to_temp() -> Result<RegionSelectScreenshot, String> {
+    use screenshots::Screen;
+
+    // Get cursor position to determine which monitor to capture
+    let (cursor_x, cursor_y) = get_cursor_position();
+
+    // Get all screens
+    let screens = Screen::all().map_err(|e| format!("Failed to get screens: {}", e))?;
+
+    // Find screen containing cursor position
+    let screen = screens.iter().find(|s| {
+        let info = s.display_info;
+        let x = info.x;
+        let y = info.y;
+        let w = info.width as i32;
+        let h = info.height as i32;
+        cursor_x >= x && cursor_x < x + w && cursor_y >= y && cursor_y < y + h
+    }).or_else(|| screens.first()).ok_or("No screens found")?;
+
+    // Get monitor offset for coordinate conversion
+    let monitor_x = screen.display_info.x;
+    let monitor_y = screen.display_info.y;
+
+    // Capture screenshot - this is instant using native DirectX capture
+    let capture = screen.capture().map_err(|e| format!("Failed to capture screen: {}", e))?;
+
+    // Save to temp file
+    let temp_dir = std::env::temp_dir();
+    let timestamp = chrono::Local::now().format("%s").to_string();
+    let temp_path = temp_dir.join(format!("screencast2-region-select-{}.png", timestamp));
+    let temp_path_str = temp_path.to_string_lossy().to_string();
+
+    capture.save(&temp_path).map_err(|e| format!("Failed to save temp screenshot: {}", e))?;
+
+    Ok(RegionSelectScreenshot {
+        path: temp_path_str,
+        monitor_x,
+        monitor_y,
+    })
+}
+
+// Crop an existing screenshot file to the specified region
+// Used for region selection - crops the "frozen" screenshot that was captured when hotkey was pressed
+#[tauri::command]
+fn crop_screenshot(source_path: String, output_dir: String, x: u32, y: u32, width: u32, height: u32) -> Result<String, String> {
+    use screenshots::image::GenericImageView;
+
+    // Open the source image
+    let img = screenshots::image::open(&source_path)
+        .map_err(|e| format!("Failed to open source image: {}", e))?;
+
+    // Get image dimensions
+    let (img_width, img_height) = img.dimensions();
+
+    // Clamp coordinates to image bounds
+    let crop_x = x.min(img_width);
+    let crop_y = y.min(img_height);
+    let crop_width = width.min(img_width - crop_x);
+    let crop_height = height.min(img_height - crop_y);
+
+    // Validate dimensions
+    if crop_width == 0 || crop_height == 0 {
+        return Err("Invalid crop dimensions".to_string());
+    }
+
+    // Crop the image
+    let cropped = img.view(crop_x, crop_y, crop_width, crop_height).to_image();
+
+    // Generate output filename with timestamp
+    let timestamp = chrono::Local::now().format("%s").to_string();
+    let filename = format!("SC2-{}.png", timestamp);
+    let output_path = PathBuf::from(&output_dir).join(&filename);
+    let output_str = output_path.to_string_lossy().to_string();
+
+    // Save to file
+    use screenshots::image::ImageOutputFormat;
+    let file = std::fs::File::create(&output_path).map_err(|e| format!("Failed to create file: {}", e))?;
+    let mut buf_writer = std::io::BufWriter::new(file);
+    cropped.write_to(&mut buf_writer, ImageOutputFormat::Png).map_err(|e| format!("Failed to save cropped screenshot: {}", e))?;
+
+    // Clean up the temp file
+    let _ = std::fs::remove_file(&source_path);
+
+    Ok(output_str)
+}
+
 #[tauri::command]
 async fn fix_video_seeking(path: String) -> Result<bool, String> {
     // Run FFmpeg to remux the video and add proper seeking metadata (Cues)
@@ -2984,6 +3081,7 @@ pub fn run() {
             capture_screenshot,
             capture_active_window,
             capture_region,
+            crop_screenshot,
             read_settings,
             write_settings,
             get_video_duration,
@@ -3263,14 +3361,37 @@ pub fn run() {
 
             // Register global hotkey (Ctrl+Alt+A) - region selection screenshot
             // Opens an overlay for user to select a region to capture
+            // CRITICAL: Must capture screenshot FIRST (freeze screen), then show window
+            // This allows region selection to work system-wide, even when app is minimized
             let region_select_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyA);
             let handle_for_region_select = app.handle().clone();
 
             app.global_shortcut().on_shortcut(region_select_shortcut, move |_app, _shortcut, event| {
                 // Only fire on key press, not release
                 if event.state == ShortcutState::Pressed {
-                    // Emit event to JS to show region selection overlay
-                    let _ = handle_for_region_select.emit("region-select-start", ());
+                    let handle = handle_for_region_select.clone();
+
+                    // Do the work in a thread to avoid blocking the shortcut handler
+                    std::thread::spawn(move || {
+                        // STEP 1: Capture screenshot to temp file (FREEZE THE SCREEN)
+                        // This captures the screen state BEFORE we bring our window to front
+                        match capture_screenshot_to_temp() {
+                            Ok(screenshot_info) => {
+                                // STEP 2: Bring window to foreground and maximize
+                                if let Some(w) = handle.get_webview_window("main") {
+                                    force_window_foreground(&w);
+                                    let _ = w.maximize();
+                                }
+
+                                // STEP 3: Emit event with the frozen screenshot info (path + monitor offset)
+                                // JS will display this as the background and use monitor offset for coordinates
+                                let _ = handle.emit("region-select-start", screenshot_info);
+                            }
+                            Err(e) => {
+                                eprintln!("Region selection: Failed to capture temp screenshot: {}", e);
+                            }
+                        }
+                    });
                 }
             })?;
 
