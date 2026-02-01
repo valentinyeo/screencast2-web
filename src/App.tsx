@@ -236,6 +236,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.169',
+    date: '2026-02-01',
+    changes: [
+      { type: 'fixed', text: 'Close to tray now works properly (SC2-122)' },
+    ]
+  },
+  {
     version: '0.1.168',
     date: '2026-02-01',
     changes: [

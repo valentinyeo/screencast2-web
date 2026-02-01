@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.169] - 2026-02-01
+
+### Fixed
+- **Close to tray now works properly** (SC2-122)
+  - Added window label check to only hide main window (not overlay windows)
+  - Added error logging for hide failures to help debug issues
+  - Overlay windows can now close normally instead of just hiding
+
 ## [0.1.168] - 2026-02-01
 
 ### Added

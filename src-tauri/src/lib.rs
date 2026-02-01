@@ -3557,9 +3557,15 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                // Hide window instead of closing (minimize to tray)
-                let _ = window.hide();
-                api.prevent_close();
+                // Only minimize to tray for the main window
+                // Other windows (like overlay) should close normally
+                if window.label() == "main" {
+                    // Hide window to tray instead of closing
+                    if let Err(e) = window.hide() {
+                        eprintln!("Failed to hide main window: {:?}", e);
+                    }
+                    api.prevent_close();
+                }
             }
         })
         .build(tauri::generate_context!())
