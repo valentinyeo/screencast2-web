@@ -236,6 +236,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.171',
+    date: '2026-02-01',
+    changes: [
+      { type: 'fixed', text: 'Region selection timing fix - Rust waits for JS ready signal (SC2-107)' },
+    ]
+  },
+  {
     version: '0.1.170',
     date: '2026-02-01',
     changes: [

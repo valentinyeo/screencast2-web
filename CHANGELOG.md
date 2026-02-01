@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.171] - 2026-02-01
+
+### Fixed
+- **Region selection timing fix** (SC2-107)
+  - Rust now waits for JS overlay-ready signal before emitting init data
+  - Fixes race condition where overlay-init arrived before listener was registered
+  - Transparent overlay now receives screenshot background and accepts mouse input
+
 ## [0.1.170] - 2026-02-01
 
 ### Fixed

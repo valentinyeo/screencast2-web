@@ -3041,8 +3041,25 @@ fn create_region_overlay(handle: &AppHandle, screenshot_info: RegionSelectScreen
     .build()
     .map_err(|e| format!("Failed to create overlay window: {}", e))?;
 
-    // Wait a moment for the window to initialize
-    std::thread::sleep(std::time::Duration::from_millis(200));
+    // Use a channel to wait for the overlay to signal it's ready
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    let handle_clone = handle.clone();
+
+    // Listen for overlay-ready event (JS signals when listeners are set up)
+    let listener_id = handle.listen("overlay-ready", move |_event| {
+        let _ = tx.send(());
+    });
+
+    // Wait for overlay to be ready (timeout after 2 seconds)
+    let ready = rx.recv_timeout(std::time::Duration::from_secs(2));
+
+    // Unregister the listener
+    handle_clone.unlisten(listener_id);
+
+    if ready.is_err() {
+        // Timeout - overlay didn't signal ready, but try to continue anyway
+        eprintln!("Warning: overlay-ready timeout, proceeding anyway");
+    }
 
     // Send initialization data to the overlay
     let _ = overlay_window.emit("overlay-init", &init_data);
