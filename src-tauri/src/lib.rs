@@ -12,7 +12,8 @@ use tauri::{
     image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{TrayIconBuilder, TrayIconEvent, MouseButton},
-    AppHandle, Emitter, Manager,
+    webview::WebviewWindowBuilder,
+    AppHandle, Emitter, Listener, Manager,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
@@ -2984,6 +2985,74 @@ fn crop_screenshot(source_path: String, output_dir: String, x: u32, y: u32, widt
     Ok(output_str)
 }
 
+// Data sent to overlay window for initialization
+#[derive(Clone, serde::Serialize)]
+struct OverlayInitData {
+    path: String,
+    monitor_x: i32,
+    monitor_y: i32,
+    mode: String, // "save" or "edit"
+}
+
+// Create a fullscreen transparent overlay window for region selection
+// This window appears OVER the screen while the main app stays hidden
+fn create_region_overlay(handle: &AppHandle, screenshot_info: RegionSelectScreenshot, mode: &str) -> Result<(), String> {
+    // For Windows, get the monitor info to position the overlay correctly
+    let screen_width: u32;
+    let screen_height: u32;
+
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
+        unsafe {
+            screen_width = GetSystemMetrics(SM_CXSCREEN) as u32;
+            screen_height = GetSystemMetrics(SM_CYSCREEN) as u32;
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        screen_width = 1920;
+        screen_height = 1080;
+    }
+
+    // Store init data for passing to the overlay
+    let init_data = OverlayInitData {
+        path: screenshot_info.path.clone(),
+        monitor_x: screenshot_info.monitor_x,
+        monitor_y: screenshot_info.monitor_y,
+        mode: mode.to_string(),
+    };
+
+    // Create the overlay window - loads from frontend dist (via Vite's public folder)
+    let overlay_window = WebviewWindowBuilder::new(
+        handle,
+        "region-overlay",
+        tauri::WebviewUrl::App(std::path::PathBuf::from("region-overlay.html"))
+    )
+    .title("Select Region")
+    .inner_size(screen_width as f64, screen_height as f64)
+    .position(screenshot_info.monitor_x as f64, screenshot_info.monitor_y as f64)
+    .fullscreen(true)
+    .transparent(true)
+    .decorations(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .focused(true)
+    .build()
+    .map_err(|e| format!("Failed to create overlay window: {}", e))?;
+
+    // Wait a moment for the window to initialize
+    std::thread::sleep(std::time::Duration::from_millis(200));
+
+    // Send initialization data to the overlay
+    let _ = overlay_window.emit("overlay-init", &init_data);
+
+    // Force the overlay window to the foreground
+    force_window_foreground(&overlay_window);
+
+    Ok(())
+}
+
 #[tauri::command]
 async fn fix_video_seeking(path: String) -> Result<bool, String> {
     // Run FFmpeg to remux the video and add proper seeking metadata (Cues)
@@ -3360,37 +3429,23 @@ pub fn run() {
             })?;
 
             // Register global hotkey (Ctrl+Alt+A) - region selection screenshot
-            // Opens an overlay for user to select a region to capture
-            // CRITICAL: Must capture screenshot FIRST (freeze screen), then show window
-            // This allows region selection to work system-wide, even when app is minimized
+            // Creates a separate fullscreen transparent overlay window for selection
+            // Main app stays HIDDEN until selection is complete
             let region_select_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyA);
             let handle_for_region_select = app.handle().clone();
 
             app.global_shortcut().on_shortcut(region_select_shortcut, move |_app, _shortcut, event| {
-                // Only fire on key press, not release
                 if event.state == ShortcutState::Pressed {
                     let handle = handle_for_region_select.clone();
 
-                    // Do the work in a thread to avoid blocking the shortcut handler
                     std::thread::spawn(move || {
                         // STEP 1: Capture screenshot to temp file (FREEZE THE SCREEN)
-                        // This captures the screen state BEFORE we bring our window to front
                         match capture_screenshot_to_temp() {
                             Ok(screenshot_info) => {
-                                // STEP 2: Bring window to foreground and maximize
-                                if let Some(w) = handle.get_webview_window("main") {
-                                    force_window_foreground(&w);
-                                    let _ = w.maximize();
+                                // STEP 2: Create separate overlay window (main app stays hidden)
+                                if let Err(e) = create_region_overlay(&handle, screenshot_info, "save") {
+                                    eprintln!("Region selection: Failed to create overlay: {}", e);
                                 }
-
-                                // STEP 3: Wait for WebView to wake up from suspension
-                                // When app is minimized to tray, WebView may be suspended
-                                // Give it time to re-initialize before emitting event
-                                std::thread::sleep(std::time::Duration::from_millis(150));
-
-                                // STEP 4: Emit event with the frozen screenshot info (path + monitor offset)
-                                // JS will display this as the background and use monitor offset for coordinates
-                                let _ = handle.emit("region-select-start", screenshot_info);
                             }
                             Err(e) => {
                                 eprintln!("Region selection: Failed to capture temp screenshot: {}", e);
@@ -3412,14 +3467,10 @@ pub fn run() {
                     std::thread::spawn(move || {
                         match capture_screenshot_to_temp() {
                             Ok(screenshot_info) => {
-                                if let Some(w) = handle.get_webview_window("main") {
-                                    force_window_foreground(&w);
-                                    let _ = w.maximize();
+                                // Create overlay with "edit" mode
+                                if let Err(e) = create_region_overlay(&handle, screenshot_info, "edit") {
+                                    eprintln!("Region selection + edit: Failed to create overlay: {}", e);
                                 }
-                                // Wait for WebView to wake up from suspension
-                                std::thread::sleep(std::time::Duration::from_millis(150));
-                                // Emit different event - JS will open editor after capture
-                                let _ = handle.emit("region-select-and-edit", screenshot_info);
                             }
                             Err(e) => {
                                 eprintln!("Region selection + edit: Failed to capture temp screenshot: {}", e);
@@ -3428,6 +3479,79 @@ pub fn run() {
                     });
                 }
             })?;
+
+            // Listen for overlay-cancel event (user pressed ESC or clicked without selection)
+            let handle_for_cancel = app.handle().clone();
+            app.listen("overlay-cancel", move |_event| {
+                // Close the overlay window
+                if let Some(overlay) = handle_for_cancel.get_webview_window("region-overlay") {
+                    let _ = overlay.close();
+                }
+            });
+
+            // Listen for overlay-complete event (user completed region selection)
+            let handle_for_complete = app.handle().clone();
+            app.listen("overlay-complete", move |event| {
+                // Parse the selection data from JSON payload
+                if let Ok(payload) = serde_json::from_str::<serde_json::Value>(event.payload()) {
+                    let x = payload.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as u32;
+                    let y = payload.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as u32;
+                    let width = payload.get("width").and_then(|v| v.as_i64()).unwrap_or(0) as u32;
+                    let height = payload.get("height").and_then(|v| v.as_i64()).unwrap_or(0) as u32;
+                    let mode = payload.get("mode").and_then(|v| v.as_str()).unwrap_or("save").to_string();
+                    let screenshot_path = payload.get("screenshotPath").and_then(|v| v.as_str()).unwrap_or("").to_string();
+
+                    // Close the overlay window
+                    if let Some(overlay) = handle_for_complete.get_webview_window("region-overlay") {
+                        let _ = overlay.close();
+                    }
+
+                    // Get save location from app's path or use default
+                    let save_dir = handle_for_complete.path().picture_dir()
+                        .unwrap_or_else(|_| PathBuf::from("."))
+                        .join("Screencast2");
+
+                    // Create directory if it doesn't exist
+                    let _ = std::fs::create_dir_all(&save_dir);
+                    let save_dir_str = save_dir.to_string_lossy().to_string();
+
+                    // Crop the screenshot (this also cleans up the temp file)
+                    match crop_screenshot(screenshot_path, save_dir_str, x, y, width, height) {
+                        Ok(cropped_path) => {
+                            // Send result to main app
+                            #[derive(Clone, serde::Serialize)]
+                            struct RegionCaptureResult {
+                                path: String,
+                                mode: String,
+                            }
+
+                            let result = RegionCaptureResult {
+                                path: cropped_path,
+                                mode: mode.clone()
+                            };
+
+                            // Bring main window to foreground
+                            if let Some(w) = handle_for_complete.get_webview_window("main") {
+                                force_window_foreground(&w);
+                                let _ = w.maximize();
+                            }
+
+                            // Wait for window to be ready
+                            std::thread::sleep(std::time::Duration::from_millis(150));
+
+                            // Emit the appropriate event based on mode
+                            if mode == "edit" {
+                                let _ = handle_for_complete.emit("region-capture-and-edit", result);
+                            } else {
+                                let _ = handle_for_complete.emit("region-capture-complete", result);
+                            }
+                        }
+                        Err(e) => {
+                            eprintln!("Failed to crop region screenshot: {}", e);
+                        }
+                    }
+                }
+            });
 
             Ok(())
         })

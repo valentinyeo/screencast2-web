@@ -1952,160 +1952,10 @@ interface ChatMessage {
 }
 
 // Region Selection Overlay - Snipping Tool style region capture
-interface RegionSelectionOverlayProps {
-  frozenImagePath: string | null // Path to frozen screenshot to display as background
-  onCapture: (x: number, y: number, width: number, height: number) => void
-  onCancel: () => void
-}
-
-const RegionSelectionOverlay: React.FC<RegionSelectionOverlayProps> = ({ frozenImagePath, onCapture, onCancel }) => {
-  const [startPos, setStartPos] = useState<{ x: number; y: number } | null>(null)
-  const [currentPos, setCurrentPos] = useState<{ x: number; y: number } | null>(null)
-  const [isSelecting, setIsSelecting] = useState(false)
-
-  const handleMouseDown = (e: React.MouseEvent) => {
-    // Get screen coordinates (not window coordinates)
-    // The overlay covers the entire screen, so clientX/clientY are effectively screen coords
-    setStartPos({ x: e.screenX, y: e.screenY })
-    setCurrentPos({ x: e.screenX, y: e.screenY })
-    setIsSelecting(true)
-  }
-
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (isSelecting && startPos) {
-      setCurrentPos({ x: e.screenX, y: e.screenY })
-    }
-  }
-
-  const handleMouseUp = () => {
-    if (isSelecting && startPos && currentPos) {
-      // Calculate the region
-      const x = Math.min(startPos.x, currentPos.x)
-      const y = Math.min(startPos.y, currentPos.y)
-      const width = Math.abs(currentPos.x - startPos.x)
-      const height = Math.abs(currentPos.y - startPos.y)
-
-      // Only capture if the region has meaningful size
-      if (width > 5 && height > 5) {
-        onCapture(x, y, width, height)
-      } else {
-        onCancel()
-      }
-    }
-    setIsSelecting(false)
-    setStartPos(null)
-    setCurrentPos(null)
-  }
-
-  const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      onCancel()
-    }
-  }, [onCancel])
-
-  useEffect(() => {
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [handleKeyDown])
-
-  // Calculate selection rectangle (in window coordinates for display)
-  const getSelectionRect = () => {
-    if (!startPos || !currentPos) return null
-
-    // Convert screen coords to window coords for display
-    const windowStartX = startPos.x - window.screenX
-    const windowStartY = startPos.y - window.screenY
-    const windowCurrentX = currentPos.x - window.screenX
-    const windowCurrentY = currentPos.y - window.screenY
-
-    return {
-      left: Math.min(windowStartX, windowCurrentX),
-      top: Math.min(windowStartY, windowCurrentY),
-      width: Math.abs(windowCurrentX - windowStartX),
-      height: Math.abs(windowCurrentY - windowStartY),
-    }
-  }
-
-  const selectionRect = getSelectionRect()
-
-  return (
-    <div
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        // Display frozen screenshot as background (system-wide region selection)
-        backgroundImage: frozenImagePath ? `url(${convertFileSrc(frozenImagePath)})` : undefined,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center',
-        backgroundColor: frozenImagePath ? undefined : 'rgba(0, 0, 0, 0.3)',
-        cursor: 'crosshair',
-        zIndex: 99999,
-        userSelect: 'none',
-      }}
-      onMouseDown={handleMouseDown}
-      onMouseMove={handleMouseMove}
-      onMouseUp={handleMouseUp}
-      onMouseLeave={handleMouseUp}
-    >
-      {/* Instructions */}
-      {!isSelecting && (
-        <div style={{
-          position: 'absolute',
-          top: '50%',
-          left: '50%',
-          transform: 'translate(-50%, -50%)',
-          background: 'rgba(0, 0, 0, 0.8)',
-          color: '#fff',
-          padding: '16px 24px',
-          borderRadius: 8,
-          fontSize: 14,
-          textAlign: 'center',
-          pointerEvents: 'none',
-        }}>
-          <div style={{ fontWeight: 600, marginBottom: 4 }}>Select Region</div>
-          <div style={{ opacity: 0.8 }}>Click and drag to select area • ESC to cancel</div>
-        </div>
-      )}
-
-      {/* Selection rectangle */}
-      {selectionRect && selectionRect.width > 0 && selectionRect.height > 0 && (
-        <div
-          style={{
-            position: 'absolute',
-            left: selectionRect.left,
-            top: selectionRect.top,
-            width: selectionRect.width,
-            height: selectionRect.height,
-            border: '2px solid #0070f3',
-            backgroundColor: 'rgba(0, 112, 243, 0.1)',
-            boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.5)',
-            pointerEvents: 'none',
-          }}
-        >
-          {/* Size indicator */}
-          <div style={{
-            position: 'absolute',
-            bottom: -24,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            background: 'rgba(0, 0, 0, 0.8)',
-            color: '#fff',
-            padding: '2px 8px',
-            borderRadius: 4,
-            fontSize: 12,
-            fontFamily: 'monospace',
-            whiteSpace: 'nowrap',
-          }}>
-            {Math.round(selectionRect.width)} × {Math.round(selectionRect.height)}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
+// RegionSelectionOverlay component removed - region selection is now handled by a separate
+// transparent overlay window created by Rust (Ctrl+Alt+A / Ctrl+Alt+Z hotkeys)
+// The separate window approach allows the overlay to appear OVER the screen content
+// without the main Screencast2 window being visible and blocking the view.
 
 interface VideoEditorProps {
   video: VideoInfo
@@ -2958,10 +2808,6 @@ export default function App() {
   const [editingVideo, setEditingVideo] = useState<VideoInfo | null>(null)
   const imageEditorRef = useRef<any>(null)
   const [focusedId, setFocusedId] = useState<string | null>(null) // null means no item focused
-  const [regionSelectActive, setRegionSelectActive] = useState(false) // Region selection overlay active
-  const [regionSelectMode, setRegionSelectMode] = useState<'save' | 'edit'>('save') // 'save' = Ctrl+Alt+A, 'edit' = Ctrl+Alt+Z (opens editor)
-  // Frozen screenshot info for region selection - includes path and monitor offset for coordinate conversion
-  const [frozenScreenshotInfo, setFrozenScreenshotInfo] = useState<{ path: string; monitorX: number; monitorY: number } | null>(null)
   const focusedIdRef = useRef<string | null>(null) // Ref to avoid stale closures in event handlers
   const saveLocationRef = useRef<string>(localStorage.getItem('sc2-savelocation') || '') // Initialize from localStorage for instant hotkey access
   const uploadSecretRef = useRef<string>(localStorage.getItem('sc2-upload-secret') || '') // Initialize from localStorage for instant hotkey access
@@ -4959,33 +4805,121 @@ export default function App() {
     return () => { unlisten.then(fn => fn()) }
   }, []) // Register once, use refs to access current values
 
-  // Listen for region-select-start event (Ctrl+Alt+A hotkey) - show region selection overlay
-  // Receives frozen screenshot with path and monitor offset for coordinate conversion
+  // Helper function to process a region screenshot (used by overlay window events)
+  const processRegionScreenshot = async (screenshotPath: string, openEditor: boolean) => {
+    try {
+      // Copy file to clipboard
+      try {
+        await invoke('copy_file_to_clipboard', { path: screenshotPath })
+        addLog('Region screenshot copied to clipboard!')
+      } catch (clipErr) {
+        addLog(`Clipboard failed: ${clipErr}`)
+      }
+
+      // Generate ID and add to screenshots list
+      const screenshotId = generateShortId()
+      const filename = screenshotPath.split(/[\\/]/).pop() || 'screenshot.png'
+
+      // Read file to get size and prepare for upload
+      let fileSize = 0
+      let cloudflareUrl = ''
+
+      try {
+        const bytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
+        fileSize = bytes.length
+        const screenshotBlob = new Blob([new Uint8Array(bytes)], { type: 'image/png' })
+
+        // Upload to Cloudflare if secret is configured
+        const currentUploadSecret = uploadSecretRef.current
+        if (currentUploadSecret) {
+          const formData = new FormData()
+          formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
+          formData.append('id', screenshotId)
+
+          const uploadResponse = await tauriFetch('https://screencast2.com/api/upload-screenshot', {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${currentUploadSecret}` },
+            body: formData
+          })
+
+          if (uploadResponse.ok) {
+            cloudflareUrl = `https://screencast2.com/${screenshotId}.png`
+            addLog(`Region screenshot uploaded: ${cloudflareUrl}`)
+
+            // Copy URL to clipboard (overwrite file)
+            try {
+              await invoke('copy_text_to_clipboard', { text: cloudflareUrl })
+              addLog('Cloudflare URL copied to clipboard!')
+            } catch (urlClipErr) {
+              addLog(`URL clipboard failed: ${urlClipErr}`)
+            }
+          }
+        }
+      } catch (readErr) {
+        addLog(`File read/upload failed: ${readErr}`)
+      }
+
+      const screenshotInfo: ScreenshotInfo = {
+        id: screenshotId,
+        filename,
+        path: screenshotPath,
+        date: new Date().toISOString(),
+        size: fileSize,
+        cloudflareUrl: cloudflareUrl || undefined
+      }
+
+      // Add to list and show
+      setScreenshots(prev => {
+        const updated = [screenshotInfo, ...prev]
+        localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
+        return updated
+      })
+
+      // Switch to screenshots tab
+      setMainTab('screenshots')
+
+      // If mode is 'edit', open the screenshot editor
+      if (openEditor) {
+        addLog('Opening editor for region screenshot (Ctrl+Alt+Z mode)')
+        setEditingScreenshot(screenshotInfo)
+      }
+
+      // Show tray success
+      invoke('show_tray_success', { handle: null }).catch(() => {})
+
+    } catch (e) {
+      addLog(`Region capture processing failed: ${e}`)
+      playSound('start') // Error sound
+    }
+  }
+
+  // Listen for region-capture-complete event (Ctrl+Alt+A) - separate overlay window completed
+  // Receives the final cropped screenshot path from Rust
   useEffect(() => {
-    interface RegionSelectScreenshot { path: string; monitor_x: number; monitor_y: number }
-    const unlisten = listen<RegionSelectScreenshot>('region-select-start', async (event) => {
-      const { path, monitor_x, monitor_y } = event.payload
-      addLog('Region selection hotkey triggered (Ctrl+Alt+A)')
-      addLog(`Frozen screenshot: ${path} (monitor offset: ${monitor_x}, ${monitor_y})`)
-      playSound('start')
-      setFrozenScreenshotInfo({ path, monitorX: monitor_x, monitorY: monitor_y })
-      setRegionSelectMode('save') // Ctrl+Alt+A = save directly
-      setRegionSelectActive(true)
+    interface RegionCaptureResult { path: string; mode: string }
+    const unlisten = listen<RegionCaptureResult>('region-capture-complete', async (event) => {
+      const { path: screenshotPath } = event.payload
+      addLog('Region capture complete (Ctrl+Alt+A)')
+      addLog(`Cropped screenshot: ${screenshotPath}`)
+      playSound('stop')
+
+      // Process the captured screenshot (copy to clipboard, upload, add to list)
+      await processRegionScreenshot(screenshotPath, false)
     })
     return () => { unlisten.then(fn => fn()) }
   }, [])
 
-  // Listen for region-select-and-edit event (Ctrl+Alt+Z hotkey) - region selection + open editor
+  // Listen for region-capture-and-edit event (Ctrl+Alt+Z) - separate overlay window completed, open editor
   useEffect(() => {
-    interface RegionSelectScreenshot { path: string; monitor_x: number; monitor_y: number }
-    const unlisten = listen<RegionSelectScreenshot>('region-select-and-edit', async (event) => {
-      const { path, monitor_x, monitor_y } = event.payload
-      addLog('Region selection + edit hotkey triggered (Ctrl+Alt+Z)')
-      addLog(`Frozen screenshot: ${path} (monitor offset: ${monitor_x}, ${monitor_y})`)
-      playSound('start')
-      setFrozenScreenshotInfo({ path, monitorX: monitor_x, monitorY: monitor_y })
-      setRegionSelectMode('edit') // Ctrl+Alt+Z = open editor after capture
-      setRegionSelectActive(true)
+    interface RegionCaptureResult { path: string; mode: string }
+    const unlisten = listen<RegionCaptureResult>('region-capture-and-edit', async (event) => {
+      const { path: screenshotPath } = event.payload
+      addLog('Region capture + edit complete (Ctrl+Alt+Z)')
+      addLog(`Cropped screenshot: ${screenshotPath}`)
+      playSound('stop')
+
+      // Process the captured screenshot and open editor
+      await processRegionScreenshot(screenshotPath, true)
     })
     return () => { unlisten.then(fn => fn()) }
   }, [])
@@ -8869,7 +8803,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               />
             ) : selectedScreenshot.cloudflareUrl ? (
               <img
-                src={selectedScreenshot.cloudflareUrl}
+                src={`${selectedScreenshot.cloudflareUrl}${selectedScreenshot.lastModified ? `?v=${selectedScreenshot.lastModified}` : ''}`}
                 alt={selectedScreenshot.title || selectedScreenshot.filename}
                 style={{
                   maxWidth: '100%',
@@ -9031,7 +8965,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 <button
                   style={styles.sidebarActionButton}
                   onClick={() => {
-                    window.open(selectedScreenshot.cloudflareUrl, '_blank')
+                    openUrl(selectedScreenshot.cloudflareUrl!)
                   }}
                   title="Open in New Tab (Enter)"
                 >
@@ -9246,7 +9180,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       />
                     ) : screenshot.cloudflareUrl ? (
                       <img
-                        src={screenshot.cloudflareUrl}
+                        src={`${screenshot.cloudflareUrl}${screenshot.lastModified ? `?v=${screenshot.lastModified}` : ''}`}
                         alt={screenshot.filename}
                         style={{
                           width: '100%',
@@ -11079,7 +11013,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                 style={{...styles.actionIconButton, color: '#F6821F'}}
                                 onClick={(e) => {
                                   e.stopPropagation()
-                                  window.open(video.cloudflareUrl, '_blank')
+                                  openUrl(video.cloudflareUrl!)
                                 }}
                                 title="Open in Cloudflare"
                               >
@@ -11203,7 +11137,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           />
                         ) : screenshot.cloudflareUrl ? (
                           <img
-                            src={screenshot.cloudflareUrl}
+                            src={`${screenshot.cloudflareUrl}${screenshot.lastModified ? `?v=${screenshot.lastModified}` : ''}`}
                             alt={screenshot.filename}
                             style={{
                               width: '100%',
@@ -11251,7 +11185,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             style={{...styles.actionIconButton, color: '#F6821F'}}
                             onClick={(e) => {
                               e.stopPropagation()
-                              window.open(screenshot.cloudflareUrl, '_blank')
+                              openUrl(screenshot.cloudflareUrl!)
                             }}
                             title="Open in Cloudflare"
                           >
@@ -11452,7 +11386,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                             />
                           ) : screenshot.cloudflareUrl ? (
                             <img
-                              src={screenshot.cloudflareUrl}
+                              src={`${screenshot.cloudflareUrl}${screenshot.lastModified ? `?v=${screenshot.lastModified}` : ''}`}
                               alt={screenshot.filename}
                               style={{
                                 width: '100%',
@@ -11527,7 +11461,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                                 style={{...styles.actionIconButton, color: '#F6821F'}}
                                 onClick={(e) => {
                                   e.stopPropagation()
-                                  window.open(screenshot.cloudflareUrl, '_blank')
+                                  openUrl(screenshot.cloudflareUrl!)
                                 }}
                                 title="Open in Cloudflare"
                               >
@@ -11670,148 +11604,8 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         </div>
       )}
 
-      {/* Region Selection Overlay (Ctrl+Alt+A) */}
-      {regionSelectActive && (
-        <RegionSelectionOverlay
-          frozenImagePath={frozenScreenshotInfo?.path || null}
-          onCapture={async (x, y, width, height) => {
-            setRegionSelectActive(false)
-            const capturedInfo = frozenScreenshotInfo // Capture info before clearing
-            setFrozenScreenshotInfo(null) // Clear the frozen screenshot info
-            addLog(`Region selected: (${x}, ${y}) ${width}x${height}`)
-
-            // Must have a frozen screenshot to crop from
-            if (!capturedInfo) {
-              addLog('Error: No frozen screenshot available')
-              return
-            }
-
-            // Use the captured offset value for coordinate conversion
-            const offsetX = capturedInfo.monitorX
-            const offsetY = capturedInfo.monitorY
-
-            try {
-              // Get save location
-              let outputDir = saveLocationRef.current
-              if (!outputDir) {
-                try {
-                  outputDir = await invoke<string>('get_default_save_dir')
-                  saveLocationRef.current = outputDir
-                } catch {
-                  outputDir = await downloadDir()
-                  saveLocationRef.current = outputDir
-                }
-              }
-
-              // Crop the frozen screenshot to the selected region
-              // Convert screen coordinates to image-relative coordinates by subtracting monitor offset
-              const imageX = x - offsetX
-              const imageY = y - offsetY
-              addLog(`Converting coords: screen(${x}, ${y}) -> image(${imageX}, ${imageY}) [offset: ${offsetX}, ${offsetY}]`)
-
-              const screenshotPath = await invoke<string>('crop_screenshot', {
-                sourcePath: capturedInfo.path,
-                outputDir,
-                x: imageX,
-                y: imageY,
-                width,
-                height
-              })
-
-              addLog(`Region captured: ${screenshotPath}`)
-              playSound('stop')
-
-              // Copy file to clipboard
-              try {
-                await invoke('copy_file_to_clipboard', { path: screenshotPath })
-                addLog('Region screenshot copied to clipboard!')
-              } catch (clipErr) {
-                addLog(`Clipboard failed: ${clipErr}`)
-              }
-
-              // Generate ID and add to screenshots list
-              const screenshotId = generateShortId()
-              const filename = screenshotPath.split(/[\\/]/).pop() || 'screenshot.png'
-
-              // Read file to get size and prepare for upload
-              let fileSize = 0
-              let cloudflareUrl = ''
-
-              try {
-                const bytes = await invoke<number[]>('read_file_bytes', { path: screenshotPath })
-                fileSize = bytes.length
-                const screenshotBlob = new Blob([new Uint8Array(bytes)], { type: 'image/png' })
-
-                // Upload to Cloudflare if secret is configured
-                const currentUploadSecret = uploadSecretRef.current
-                if (currentUploadSecret) {
-                  const formData = new FormData()
-                  formData.append('screenshot', screenshotBlob, `${screenshotId}.png`)
-                  formData.append('id', screenshotId)
-
-                  const uploadResponse = await tauriFetch('https://screencast2.com/api/upload-screenshot', {
-                    method: 'POST',
-                    headers: { 'Authorization': `Bearer ${currentUploadSecret}` },
-                    body: formData
-                  })
-
-                  if (uploadResponse.ok) {
-                    cloudflareUrl = `https://screencast2.com/${screenshotId}.png`
-                    addLog(`Region screenshot uploaded: ${cloudflareUrl}`)
-
-                    // Copy URL to clipboard (overwrite file)
-                    try {
-                      await invoke('copy_text_to_clipboard', { text: cloudflareUrl })
-                      addLog('Cloudflare URL copied to clipboard!')
-                    } catch (urlClipErr) {
-                      addLog(`URL clipboard failed: ${urlClipErr}`)
-                    }
-                  }
-                }
-              } catch (readErr) {
-                addLog(`File read/upload failed: ${readErr}`)
-              }
-
-              const screenshotInfo: ScreenshotInfo = {
-                id: screenshotId,
-                filename,
-                path: screenshotPath,
-                date: new Date().toISOString(),
-                size: fileSize,
-                cloudflareUrl: cloudflareUrl || undefined
-              }
-
-              // Add to list and show
-              setScreenshots(prev => {
-                const updated = [screenshotInfo, ...prev]
-                localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
-                return updated
-              })
-
-              // Switch to screenshots tab
-              setMainTab('screenshots')
-
-              // If mode is 'edit', open the screenshot editor
-              if (regionSelectMode === 'edit') {
-                addLog('Opening editor for region screenshot (Ctrl+Alt+Z mode)')
-                setEditingScreenshot(screenshotInfo)
-              }
-
-              // Show tray success
-              invoke('show_tray_success', { handle: null }).catch(() => {})
-
-            } catch (e) {
-              addLog(`Region capture failed: ${e}`)
-              playSound('start') // Error sound
-            }
-          }}
-          onCancel={() => {
-            setRegionSelectActive(false)
-            setFrozenScreenshotInfo(null) // Clear the frozen screenshot info
-            addLog('Region selection cancelled')
-          }}
-        />
-      )}
+      {/* Region Selection is now handled by a separate overlay window */}
+      {/* Old RegionSelectionOverlay component removed - Ctrl+Alt+A/Z use Rust-based overlay */}
 
       {/* Screenshot Image Editor Modal */}
       {editingScreenshot && (

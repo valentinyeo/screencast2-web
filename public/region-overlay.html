@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Select Region</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      cursor: crosshair;
+      user-select: none;
+      /* Transparent background - the frozen screenshot will be set via JS */
+      background-color: transparent;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+    }
+    #selection {
+      position: absolute;
+      border: 2px solid #0070f3;
+      background-color: rgba(0, 112, 243, 0.1);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+      display: none;
+    }
+    #size-indicator {
+      position: absolute;
+      bottom: -28px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.85);
+      color: #fff;
+      padding: 4px 10px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-family: 'Segoe UI Mono', 'Consolas', monospace;
+      white-space: nowrap;
+    }
+    #instructions {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(0, 0, 0, 0.85);
+      color: #fff;
+      padding: 20px 32px;
+      border-radius: 10px;
+      text-align: center;
+      font-family: 'Segoe UI', -apple-system, sans-serif;
+      pointer-events: none;
+    }
+    #instructions h2 {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    #instructions p {
+      font-size: 13px;
+      opacity: 0.8;
+    }
+  </style>
+</head>
+<body>
+  <div id="instructions">
+    <h2>Select Region</h2>
+    <p>Click and drag to select area &bull; ESC to cancel</p>
+  </div>
+  <div id="selection">
+    <div id="size-indicator"></div>
+  </div>
+
+  <script>
+    // Will be populated by Rust via window.__TAURI__.event
+    let screenshotPath = '';
+    let monitorX = 0;
+    let monitorY = 0;
+    let mode = 'save'; // 'save' or 'edit'
+
+    // Selection state
+    let isSelecting = false;
+    let startX = 0, startY = 0;
+    let currentX = 0, currentY = 0;
+
+    const selection = document.getElementById('selection');
+    const instructions = document.getElementById('instructions');
+    const sizeIndicator = document.getElementById('size-indicator');
+
+    // Initialize: Listen for the init event from Rust
+    async function init() {
+      const { listen, emit } = window.__TAURI__.event;
+      const { convertFileSrc } = window.__TAURI__.core;
+
+      // Listen for initialization data
+      await listen('overlay-init', (event) => {
+        const data = event.payload;
+        screenshotPath = data.path;
+        monitorX = data.monitor_x || 0;
+        monitorY = data.monitor_y || 0;
+        mode = data.mode || 'save';
+
+        // Set frozen screenshot as background
+        if (screenshotPath) {
+          const imageSrc = convertFileSrc(screenshotPath);
+          document.body.style.backgroundImage = `url('${imageSrc}')`;
+        }
+      });
+
+      // Listen for ESC key
+      document.addEventListener('keydown', async (e) => {
+        if (e.key === 'Escape') {
+          await emit('overlay-cancel', {});
+        }
+      });
+
+      // Mouse events
+      document.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return; // Only left click
+
+        isSelecting = true;
+        // Use screen coordinates (absolute position on the monitor)
+        startX = e.screenX;
+        startY = e.screenY;
+        currentX = startX;
+        currentY = startY;
+
+        instructions.style.display = 'none';
+        selection.style.display = 'block';
+        updateSelectionRect();
+      });
+
+      document.addEventListener('mousemove', (e) => {
+        if (!isSelecting) return;
+
+        currentX = e.screenX;
+        currentY = e.screenY;
+        updateSelectionRect();
+      });
+
+      document.addEventListener('mouseup', async (e) => {
+        if (!isSelecting) return;
+
+        isSelecting = false;
+        currentX = e.screenX;
+        currentY = e.screenY;
+
+        // Calculate region (in screen coordinates)
+        const x = Math.min(startX, currentX);
+        const y = Math.min(startY, currentY);
+        const width = Math.abs(currentX - startX);
+        const height = Math.abs(currentY - startY);
+
+        // Only capture if region has meaningful size
+        if (width > 5 && height > 5) {
+          // Convert to coordinates relative to the captured monitor
+          // The screenshot covers one monitor, so we need to adjust
+          const cropX = x - monitorX;
+          const cropY = y - monitorY;
+
+          await emit('overlay-complete', {
+            x: cropX,
+            y: cropY,
+            width: width,
+            height: height,
+            mode: mode,
+            screenshotPath: screenshotPath
+          });
+        } else {
+          await emit('overlay-cancel', {});
+        }
+      });
+
+      // Signal ready
+      await emit('overlay-ready', {});
+    }
+
+    function updateSelectionRect() {
+      // Convert screen coordinates to window coordinates for display
+      // Since the overlay window is fullscreen on the monitor, we adjust relative to window position
+      const windowX = window.screenX || window.screenLeft || 0;
+      const windowY = window.screenY || window.screenTop || 0;
+
+      const displayStartX = startX - windowX;
+      const displayStartY = startY - windowY;
+      const displayCurrentX = currentX - windowX;
+      const displayCurrentY = currentY - windowY;
+
+      const left = Math.min(displayStartX, displayCurrentX);
+      const top = Math.min(displayStartY, displayCurrentY);
+      const width = Math.abs(displayCurrentX - displayStartX);
+      const height = Math.abs(displayCurrentY - displayStartY);
+
+      selection.style.left = left + 'px';
+      selection.style.top = top + 'px';
+      selection.style.width = width + 'px';
+      selection.style.height = height + 'px';
+
+      sizeIndicator.textContent = `${Math.round(width)} × ${Math.round(height)}`;
+    }
+
+    // Wait for Tauri to be ready
+    if (window.__TAURI__) {
+      init();
+    } else {
+      document.addEventListener('DOMContentLoaded', () => {
+        // Retry after a short delay if __TAURI__ isn't ready
+        setTimeout(() => {
+          if (window.__TAURI__) {
+            init();
+          } else {
+            console.error('Tauri API not available');
+          }
+        }, 100);
+      });
+    }
+  </script>
+</body>
+</html>
