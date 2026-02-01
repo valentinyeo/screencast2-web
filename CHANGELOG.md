@@ -2,6 +2,21 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.168] - 2026-02-01
+
+### Added
+- **Separate overlay window for region selection** (SC2-109)
+  - Ctrl+Alt+A/Z now use a transparent fullscreen overlay
+  - Main app stays hidden until selection is complete (like Windows Snipping Tool)
+
+### Fixed
+- **Open in Browser button now works** (SC2-120)
+  - Replaced window.open() with Tauri openUrl() in 4 locations
+  - External URLs now properly open in system browser
+- **Edited screenshots show updated version** (SC2-121)
+  - Added cache-busting to Cloudflare URLs when displaying edited screenshots
+  - No more stale cached images after editing
+
 ## [0.1.167] - 2026-02-01
 
 ### Added

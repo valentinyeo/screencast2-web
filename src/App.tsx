@@ -236,6 +236,15 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.168',
+    date: '2026-02-01',
+    changes: [
+      { type: 'added', text: 'Separate overlay window for region selection (SC2-109)' },
+      { type: 'fixed', text: 'Open in Browser button now works (SC2-120)' },
+      { type: 'fixed', text: 'Edited screenshots show updated version (SC2-121)' },
+    ]
+  },
+  {
     version: '0.1.167',
     date: '2026-02-01',
     changes: [
