@@ -26,13 +26,35 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       });
     }
 
-    // Delete each screenshot
+    // Delete each screenshot and track verification
+    const stillExists: string[] = [];
+
     for (const id of ids) {
       // Screenshots are stored as {id}.png
       await context.env.VIDEOS.delete(`${id}.png`);
+
+      // Verify deletion
+      const stillThere = await context.env.VIDEOS.head(`${id}.png`);
+      if (stillThere) {
+        stillExists.push(`${id}.png`);
+      }
     }
 
-    return new Response(JSON.stringify({ success: true, deleted: ids.length }), {
+    if (stillExists.length > 0) {
+      return new Response(JSON.stringify({
+        error: 'Delete verification failed',
+        stillExists,
+        attempted: ids.length
+      }), {
+        status: 500,
+        headers: {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': '*'
+        }
+      });
+    }
+
+    return new Response(JSON.stringify({ success: true, deleted: ids.length, verified: true }), {
       headers: {
         'Content-Type': 'application/json',
         'Access-Control-Allow-Origin': '*'

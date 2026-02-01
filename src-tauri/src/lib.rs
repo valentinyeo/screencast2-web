@@ -3383,7 +3383,12 @@ pub fn run() {
                                     let _ = w.maximize();
                                 }
 
-                                // STEP 3: Emit event with the frozen screenshot info (path + monitor offset)
+                                // STEP 3: Wait for WebView to wake up from suspension
+                                // When app is minimized to tray, WebView may be suspended
+                                // Give it time to re-initialize before emitting event
+                                std::thread::sleep(std::time::Duration::from_millis(150));
+
+                                // STEP 4: Emit event with the frozen screenshot info (path + monitor offset)
                                 // JS will display this as the background and use monitor offset for coordinates
                                 let _ = handle.emit("region-select-start", screenshot_info);
                             }
@@ -3411,6 +3416,8 @@ pub fn run() {
                                     force_window_foreground(&w);
                                     let _ = w.maximize();
                                 }
+                                // Wait for WebView to wake up from suspension
+                                std::thread::sleep(std::time::Duration::from_millis(150));
                                 // Emit different event - JS will open editor after capture
                                 let _ = handle.emit("region-select-and-edit", screenshot_info);
                             }

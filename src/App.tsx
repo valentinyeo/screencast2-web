@@ -236,6 +236,16 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.167',
+    date: '2026-02-01',
+    changes: [
+      { type: 'added', text: 'V shortcut: Toggle Grid/List view (SC2-119)' },
+      { type: 'added', text: 'O shortcut: Open video file in default player' },
+      { type: 'changed', text: 'Removed sidebar Edit tab - use E for fullscreen editor (SC2-117)' },
+      { type: 'fixed', text: 'Delete Everywhere now verifies R2 deletion (SC2-118)' },
+    ]
+  },
+  {
     version: '0.1.166',
     date: '2026-01-31',
     changes: [
@@ -2935,20 +2945,10 @@ export default function App() {
   const [importing, setImporting] = useState(false)
   const [importProgress, setImportProgress] = useState('')
   const [debugLogs, setDebugLogs] = useState<string[]>([])
-  const [activeTab, setActiveTab] = useState<'summary' | 'transcript' | 'keyframes' | 'edit' | 'chat'>('summary')
+  const [activeTab, setActiveTab] = useState<'summary' | 'transcript' | 'keyframes' | 'chat'>('summary')
   const [videoChatMessages, setVideoChatMessages] = useState<{id: string, role: 'user' | 'assistant', content: string}[]>([])
   const [videoChatInput, setVideoChatInput] = useState('')
   const [videoChatProcessing, setVideoChatProcessing] = useState(false)
-  const [trimStart, setTrimStart] = useState<number>(0)
-  const [trimEnd, setTrimEnd] = useState<number | null>(null)
-  const [trimming, setTrimming] = useState(false)
-  // Silence detection state
-  const [silenceSegments, setSilenceSegments] = useState<{start: number, end: number, duration: number}[]>([])
-  const [detectingSilence, setDetectingSilence] = useState(false)
-  const [silenceThreshold, setSilenceThreshold] = useState(-50) // dB
-  const [silenceMinDuration, setSilenceMinDuration] = useState(1.0) // seconds
-  // Filler word detection state
-  const [fillerSegments, setFillerSegments] = useState<{start: number, end: number, text: string, fillers: string[]}[]>([])
   // Transcript-based editing state
   const [selectedTranscriptIndices, setSelectedTranscriptIndices] = useState<Set<number>>(new Set())
   const [processingTranscriptCuts, setProcessingTranscriptCuts] = useState(false)
@@ -5478,18 +5478,18 @@ export default function App() {
           })
 
           if (uploadResponse.ok) {
-            // Update cloudflareUrl with cache-busting version param
-            const versionedUrl = `https://screencast2.com/${editingScreenshot.id}.png?v=${Date.now()}`
-            addLog(`Edited screenshot uploaded to Cloudflare: ${versionedUrl}`)
+            // Keep the same clean URL (R2 overwrites existing object with same key)
+            const cleanUrl = `https://screencast2.com/${editingScreenshot.id}.png`
+            addLog(`Edited screenshot uploaded to Cloudflare: ${cleanUrl}`)
             setScreenshots(prev => {
               const updated = prev.map(s =>
-                s.id === editingScreenshot.id ? { ...s, cloudflareUrl: versionedUrl } : s
+                s.id === editingScreenshot.id ? { ...s, cloudflareUrl: cleanUrl } : s
               )
               localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
               return updated
             })
             // Copy the URL to clipboard for convenience
-            await navigator.clipboard.writeText(versionedUrl)
+            await navigator.clipboard.writeText(cleanUrl)
             addLog('Cloudflare URL copied to clipboard')
           } else {
             const errorText = await uploadResponse.text()
@@ -5592,47 +5592,6 @@ If the user asks about something not mentioned in the transcript, politely expla
       setVideoChatMessages(prev => [...prev, { id: `msg-${Date.now()}`, role: 'assistant', content: `Error: ${error}` }])
     } finally {
       setVideoChatProcessing(false)
-    }
-  }
-
-  // Trim video - used by both button and Ctrl+Enter shortcut
-  const handleTrimVideo = async () => {
-    if (!selectedVideo?.path || trimming) return
-    setTrimming(true)
-    try {
-      const outputPath = await invoke<string>('trim_video', {
-        inputPath: selectedVideo.path,
-        startSecs: trimStart,
-        endSecs: trimEnd ?? selectedVideo.duration ?? 0
-      })
-
-      // Get the file info for the new video
-      const fileSize = await invoke<number>('get_file_size', { path: outputPath })
-      const duration = await invoke<number>('get_video_duration', { path: outputPath })
-
-      // Create new video entry
-      const filename = outputPath.split(/[\\/]/).pop() || 'trimmed.mp4'
-      const newVideo: VideoInfo = {
-        id: generateShortId(),
-        filename,
-        path: outputPath,
-        date: new Date().toISOString(),
-        duration,
-        size: fileSize
-      }
-
-      // Add to video list
-      setVideos(prev => [newVideo, ...prev])
-      addLog(`Trimmed video saved: ${filename}`)
-
-      // Switch to the new video
-      setSelectedVideo(newVideo)
-      setActiveTab('summary')
-    } catch (e) {
-      addLog(`Trim failed: ${e}`)
-      alert(`Failed to trim video: ${e}`)
-    } finally {
-      setTrimming(false)
     }
   }
 
@@ -6282,9 +6241,14 @@ If the user asks about something not mentioned in the transcript, politely expla
           body: JSON.stringify({ id: video.id })
         })
         if (deleteResponse.ok) {
-          addLog('Deleted from Cloudflare')
+          const result = await deleteResponse.json()
+          if (result.verified === false) {
+            throw new Error('Cloudflare delete failed: file still exists in R2')
+          }
+          addLog('Deleted from Cloudflare (verified)')
         } else {
-          addLog(`Cloudflare delete warning: ${await deleteResponse.text()}`)
+          const errorText = await deleteResponse.text()
+          throw new Error(`Cloudflare delete failed: ${errorText}`)
         }
       }
 
@@ -6303,7 +6267,7 @@ If the user asks about something not mentioned in the transcript, politely expla
       const currentIndex = videos.findIndex(v => v.id === video.id)
       const nextVideo = videos[currentIndex + 1] || videos[currentIndex - 1]
 
-      // Remove from list (ALWAYS remove, even if file delete failed)
+      // Remove from list (only after Cloudflare delete verified or not needed)
       const updated = videos.filter(v => v.id !== video.id)
       setVideos(updated)
       localStorage.setItem('sc2-videos', JSON.stringify(updated))
@@ -6319,7 +6283,7 @@ If the user asks about something not mentioned in the transcript, politely expla
         setFocusedId(nextVideo?.id || null)
       }
 
-      addLog('Video deleted from everywhere')
+      addLog('Video deleted from everywhere (verified)')
 
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : 'Unknown error'
@@ -6366,9 +6330,14 @@ If the user asks about something not mentioned in the transcript, politely expla
           body: JSON.stringify({ ids: [screenshot.id] })
         })
         if (deleteResponse.ok) {
-          addLog('Deleted from Cloudflare')
+          const result = await deleteResponse.json()
+          if (result.verified === false || (result.stillExists && result.stillExists.length > 0)) {
+            throw new Error(`Cloudflare delete failed: files still exist in R2`)
+          }
+          addLog('Deleted from Cloudflare (verified)')
         } else {
-          addLog(`Cloudflare delete warning: ${await deleteResponse.text()}`)
+          const errorText = await deleteResponse.text()
+          throw new Error(`Cloudflare delete failed: ${errorText}`)
         }
       }
 
@@ -6387,7 +6356,7 @@ If the user asks about something not mentioned in the transcript, politely expla
       const currentIndex = screenshots.findIndex(s => s.id === screenshot.id)
       const nextScreenshot = screenshots[currentIndex + 1] || screenshots[currentIndex - 1]
 
-      // Remove from list (ALWAYS remove, even if file delete failed)
+      // Remove from list (only after Cloudflare delete verified or not needed)
       const updated = screenshots.filter(s => s.id !== screenshot.id)
       setScreenshots(updated)
       localStorage.setItem('sc2-screenshots', JSON.stringify(updated))
@@ -6401,7 +6370,7 @@ If the user asks about something not mentioned in the transcript, politely expla
         setFocusedId(nextScreenshot?.id || null)
       }
 
-      addLog('Screenshot deleted from everywhere')
+      addLog('Screenshot deleted from everywhere (verified)')
 
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : 'Unknown error'
@@ -7552,18 +7521,10 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           const target = e.target as HTMLElement
           if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
             e.preventDefault()
-            const tabs: Array<'summary' | 'transcript' | 'keyframes' | 'edit' | 'chat'> = ['summary', 'transcript', 'keyframes', 'edit', 'chat']
+            const tabs: Array<'summary' | 'transcript' | 'keyframes' | 'chat'> = ['summary', 'transcript', 'keyframes', 'chat']
             const currentIndex = tabs.indexOf(activeTab)
             const nextIndex = (currentIndex + 1) % tabs.length
             setActiveTab(tabs[nextIndex])
-          }
-        }
-
-        // Ctrl+Enter or Ctrl+S: Save/Trim video (when in edit tab)
-        if ((e.ctrlKey || e.metaKey) && (e.key === 'Enter' || e.key === 's') && !e.shiftKey && !e.altKey) {
-          if (activeTab === 'edit') {
-            e.preventDefault()
-            handleTrimVideo()
           }
         }
 
@@ -7574,6 +7535,30 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             if (selectedVideo.path) {
               e.preventDefault()
               setEditingVideo(selectedVideo)
+            }
+          }
+        }
+
+        // O: Open video file (normalized shortcut)
+        if ((e.key === 'o' || e.key === 'O') && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+          const target = e.target as HTMLElement
+          if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA' && !target.isContentEditable) {
+            if (selectedVideo.path) {
+              e.preventDefault()
+              openVideo(selectedVideo)
+            }
+          }
+        }
+
+        // F: Copy video file to clipboard (normalized shortcut)
+        if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+          const target = e.target as HTMLElement
+          if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA' && !target.isContentEditable) {
+            if (selectedVideo.path) {
+              e.preventDefault()
+              invoke('copy_file_to_clipboard', { path: selectedVideo.path })
+                .then(() => addLog('Video copied to clipboard'))
+                .catch((err) => addLog(`Failed to copy: ${err}`))
             }
           }
         }
@@ -7590,25 +7575,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         }
       }
 
-      // Ctrl+C: Copy file to clipboard (when not in input field)
-      if (e.key === 'c' && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
-        const target = e.target as HTMLElement
-        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
-          if (selectedScreenshot?.path) {
-            e.preventDefault()
-            invoke('copy_file_to_clipboard', { path: selectedScreenshot.path })
-              .then(() => addLog('Screenshot copied to clipboard'))
-              .catch((err) => addLog(`Failed to copy: ${err}`))
-          } else if (selectedVideo?.path) {
-            e.preventDefault()
-            invoke('copy_file_to_clipboard', { path: selectedVideo.path })
-              .then(() => addLog('Video copied to clipboard'))
-              .catch((err) => addLog(`Failed to copy: ${err}`))
-          }
-        }
-      }
-
-      // F: Copy file to clipboard (screenshots only - videos handled above in if(selectedVideo) block)
+      // F: Copy file to clipboard (screenshots - videos handled in if(selectedVideo) block above)
       if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
         const target = e.target as HTMLElement
         if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
@@ -7632,6 +7599,17 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             win.setFocus().catch(() => {})
             win.maximize().catch(() => {})
             setEditingScreenshot(selectedScreenshot)
+          }
+        }
+      }
+
+      // O: Open screenshot file (normalized shortcut)
+      if ((e.key === 'o' || e.key === 'O') && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        const target = e.target as HTMLElement
+        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA' && !target.isContentEditable) {
+          if (selectedScreenshot?.path) {
+            e.preventDefault()
+            invoke('open_file', { path: selectedScreenshot.path }).catch(() => {})
           }
         }
       }
@@ -7687,25 +7665,36 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [editingScreenshot])
 
-  // Main view Alt+1/Alt+2 tab switching
+  // Main view Alt+1/Alt+2 and Ctrl+1/Ctrl+2 tab switching, V for view mode toggle
   useEffect(() => {
     if (view !== 'main') return
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Alt+1: Switch to Screencasts tab
-      if (e.altKey && e.key === '1' && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+      // Ignore if focus is in an input or textarea
+      const target = e.target as HTMLElement
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return
+
+      // Alt+1 or Ctrl+1: Switch to Screencasts tab
+      if (((e.altKey && !e.ctrlKey) || (e.ctrlKey && !e.altKey)) && e.key === '1' && !e.shiftKey && !e.metaKey) {
         e.preventDefault()
         setMainTab('videos')
       }
-      // Alt+2: Switch to Screenshots tab
-      if (e.altKey && e.key === '2' && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+      // Alt+2 or Ctrl+2: Switch to Screenshots tab
+      if (((e.altKey && !e.ctrlKey) || (e.ctrlKey && !e.altKey)) && e.key === '2' && !e.shiftKey && !e.metaKey) {
         e.preventDefault()
         setMainTab('screenshots')
+      }
+      // V: Toggle between List and Grid view mode
+      if ((e.key === 'v' || e.key === 'V') && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+        e.preventDefault()
+        const newMode = viewMode === 'tile' ? 'list' : 'tile'
+        setViewMode(newMode)
+        localStorage.setItem('sc2-view-mode', newMode)
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [view])
+  }, [view, viewMode])
 
   // Shift+/ (?) to open keyboard shortcuts help - works from anywhere except text inputs
   useEffect(() => {
@@ -7794,6 +7783,20 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
         setSettingsTab(SETTINGS_TABS[prevIndex])
         focusSettingsContent()
       }
+      // ArrowDown: Move to next tab (same as j)
+      if (e.key === 'ArrowDown' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        const nextIndex = (currentIndex + 1) % SETTINGS_TABS.length
+        setSettingsTab(SETTINGS_TABS[nextIndex])
+        focusSettingsContent()
+      }
+      // ArrowUp: Move to previous tab (same as k)
+      if (e.key === 'ArrowUp' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        const prevIndex = (currentIndex - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length
+        setSettingsTab(SETTINGS_TABS[prevIndex])
+        focusSettingsContent()
+      }
       // Tab/Shift+Tab: Cycle through content elements
       if (e.key === 'Tab' && settingsContentRef.current) {
         const interactiveElements = Array.from(
@@ -7856,6 +7859,30 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
 
       // k: Move to previous item
       if (e.key === 'k' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        pendingG = false
+        if (totalItems === 0) return
+        const currentFocusedId = focusedIdRef.current
+        const currentIndex = currentFocusedId ? items.findIndex(item => item.id === currentFocusedId) : -1
+        const prevIndex = currentIndex <= 0 ? totalItems - 1 : currentIndex - 1
+        setFocusedId(items[prevIndex].id)
+        return
+      }
+
+      // ArrowDown: Move to next item (same as j)
+      if (e.key === 'ArrowDown' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        pendingG = false
+        if (totalItems === 0) return
+        const currentFocusedId = focusedIdRef.current
+        const currentIndex = currentFocusedId ? items.findIndex(item => item.id === currentFocusedId) : -1
+        const nextIndex = currentIndex < 0 || currentIndex >= totalItems - 1 ? 0 : currentIndex + 1
+        setFocusedId(items[nextIndex].id)
+        return
+      }
+
+      // ArrowUp: Move to previous item (same as k)
+      if (e.key === 'ArrowUp' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
         e.preventDefault()
         pendingG = false
         if (totalItems === 0) return
@@ -8106,18 +8133,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               title="Keyframes (Tab to cycle)"
             >
               Keyframes
-            </button>
-            <button
-              style={{...styles.sidebarTab, ...(activeTab === 'edit' ? styles.sidebarTabActive : {})}}
-              onClick={() => {
-                setActiveTab('edit')
-                // Reset trim points when switching to edit tab
-                setTrimStart(0)
-                setTrimEnd(selectedVideo?.duration ?? null)
-              }}
-              title="Edit/Trim Video"
-            >
-              Edit
             </button>
             <button
               style={{...styles.sidebarTab, ...(activeTab === 'chat' ? styles.sidebarTabActive : {})}}
@@ -8558,665 +8573,6 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
               </div>
             )}
 
-            {activeTab === 'edit' && (
-              <div>
-                <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16}}>
-                  <h3 style={{fontSize: 14, fontWeight: 600, color: '#fff', margin: 0}}>Edit Video</h3>
-                  {selectedVideo.path && (
-                    <button
-                      onClick={() => setEditingVideo(selectedVideo)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        padding: '6px 12px',
-                        background: '#0070f3',
-                        border: 'none',
-                        borderRadius: 6,
-                        color: '#fff',
-                        cursor: 'pointer',
-                        fontSize: 12,
-                        fontWeight: 500
-                      }}
-                      title="Open fullscreen editor with multi-cut support (E)"
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-                      </svg>
-                      Fullscreen Editor
-                    </button>
-                  )}
-                </div>
-
-                {selectedVideo.path ? (
-                  <div>
-                    {/* Timeline bar */}
-                    <div style={{marginBottom: 20}}>
-                      <div
-                        style={{
-                          position: 'relative',
-                          height: 32,
-                          backgroundColor: '#1a1a1a',
-                          borderRadius: 6,
-                          cursor: 'pointer',
-                          border: '1px solid #333',
-                          overflow: 'hidden'
-                        }}
-                        onClick={(e) => {
-                          const rect = e.currentTarget.getBoundingClientRect()
-                          const x = e.clientX - rect.left
-                          const percent = x / rect.width
-                          const time = percent * (selectedVideo.duration || 0)
-                          if (plyrRef.current?.plyr) {
-                            plyrRef.current.plyr.currentTime = time
-                          }
-                        }}
-                      >
-                        {/* Full track */}
-                        <div style={{
-                          position: 'absolute',
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          backgroundColor: '#222'
-                        }} />
-
-                        {/* Selected region */}
-                        <div style={{
-                          position: 'absolute',
-                          top: 0,
-                          bottom: 0,
-                          left: `${(trimStart / (selectedVideo.duration || 1)) * 100}%`,
-                          width: `${(((trimEnd ?? selectedVideo.duration ?? 0) - trimStart) / (selectedVideo.duration || 1)) * 100}%`,
-                          backgroundColor: 'rgba(0, 112, 243, 0.4)',
-                          borderLeft: '3px solid #0070f3',
-                          borderRight: '3px solid #0070f3'
-                        }} />
-
-                        {/* Start handle */}
-                        <div
-                          style={{
-                            position: 'absolute',
-                            top: 0,
-                            bottom: 0,
-                            left: `${(trimStart / (selectedVideo.duration || 1)) * 100}%`,
-                            width: 12,
-                            marginLeft: -6,
-                            backgroundColor: '#0070f3',
-                            cursor: 'ew-resize',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            borderRadius: 3
-                          }}
-                          onMouseDown={(e) => {
-                            e.stopPropagation()
-                            const startX = e.clientX
-                            const startValue = trimStart
-                            const duration = selectedVideo.duration || 1
-                            const parent = e.currentTarget.parentElement!
-                            const parentWidth = parent.getBoundingClientRect().width
-
-                            const handleMove = (moveE: MouseEvent) => {
-                              const delta = moveE.clientX - startX
-                              const deltaTime = (delta / parentWidth) * duration
-                              const newStart = Math.max(0, Math.min(startValue + deltaTime, (trimEnd ?? duration) - 0.1))
-                              setTrimStart(newStart)
-                            }
-
-                            const handleUp = () => {
-                              document.removeEventListener('mousemove', handleMove)
-                              document.removeEventListener('mouseup', handleUp)
-                            }
-
-                            document.addEventListener('mousemove', handleMove)
-                            document.addEventListener('mouseup', handleUp)
-                          }}
-                        >
-                          <div style={{width: 2, height: 12, backgroundColor: 'rgba(255,255,255,0.5)', borderRadius: 1}} />
-                        </div>
-
-                        {/* End handle */}
-                        <div
-                          style={{
-                            position: 'absolute',
-                            top: 0,
-                            bottom: 0,
-                            left: `${((trimEnd ?? selectedVideo.duration ?? 0) / (selectedVideo.duration || 1)) * 100}%`,
-                            width: 12,
-                            marginLeft: -6,
-                            backgroundColor: '#0070f3',
-                            cursor: 'ew-resize',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            borderRadius: 3
-                          }}
-                          onMouseDown={(e) => {
-                            e.stopPropagation()
-                            const startX = e.clientX
-                            const startValue = trimEnd ?? selectedVideo.duration ?? 0
-                            const duration = selectedVideo.duration || 1
-                            const parent = e.currentTarget.parentElement!
-                            const parentWidth = parent.getBoundingClientRect().width
-
-                            const handleMove = (moveE: MouseEvent) => {
-                              const delta = moveE.clientX - startX
-                              const deltaTime = (delta / parentWidth) * duration
-                              const newEnd = Math.max(trimStart + 0.1, Math.min(startValue + deltaTime, duration))
-                              setTrimEnd(newEnd)
-                            }
-
-                            const handleUp = () => {
-                              document.removeEventListener('mousemove', handleMove)
-                              document.removeEventListener('mouseup', handleUp)
-                            }
-
-                            document.addEventListener('mousemove', handleMove)
-                            document.addEventListener('mouseup', handleUp)
-                          }}
-                        >
-                          <div style={{width: 2, height: 12, backgroundColor: 'rgba(255,255,255,0.5)', borderRadius: 1}} />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Time display */}
-                    <div style={{display: 'flex', justifyContent: 'space-between', marginBottom: 16, fontSize: 12}}>
-                      <div>
-                        <span style={{color: '#666'}}>Start: </span>
-                        <span style={{color: '#0070f3', fontFamily: 'monospace'}}>{formatTimestamp(trimStart)}</span>
-                      </div>
-                      <div>
-                        <span style={{color: '#666'}}>End: </span>
-                        <span style={{color: '#0070f3', fontFamily: 'monospace'}}>{formatTimestamp(trimEnd ?? selectedVideo.duration ?? 0)}</span>
-                      </div>
-                    </div>
-
-                    {/* Quick set buttons */}
-                    <div style={{display: 'flex', gap: 8, marginBottom: 16}}>
-                      <button
-                        style={{
-                          flex: 1,
-                          padding: '8px 12px',
-                          fontSize: 12,
-                          backgroundColor: '#1a1a1a',
-                          border: '1px solid #333',
-                          borderRadius: 6,
-                          color: '#fff',
-                          cursor: 'pointer'
-                        }}
-                        onClick={() => {
-                          if (plyrRef.current?.plyr) {
-                            setTrimStart(plyrRef.current.plyr.currentTime)
-                          }
-                        }}
-                      >
-                        Set Start
-                      </button>
-                      <button
-                        style={{
-                          flex: 1,
-                          padding: '8px 12px',
-                          fontSize: 12,
-                          backgroundColor: '#1a1a1a',
-                          border: '1px solid #333',
-                          borderRadius: 6,
-                          color: '#fff',
-                          cursor: 'pointer'
-                        }}
-                        onClick={() => {
-                          if (plyrRef.current?.plyr) {
-                            setTrimEnd(plyrRef.current.plyr.currentTime)
-                          }
-                        }}
-                      >
-                        Set End
-                      </button>
-                      <button
-                        style={{
-                          padding: '8px 12px',
-                          fontSize: 12,
-                          backgroundColor: '#1a1a1a',
-                          border: '1px solid #333',
-                          borderRadius: 6,
-                          color: '#666',
-                          cursor: 'pointer'
-                        }}
-                        onClick={() => {
-                          setTrimStart(0)
-                          setTrimEnd(selectedVideo.duration ?? null)
-                        }}
-                      >
-                        Reset
-                      </button>
-                    </div>
-
-                    {/* Duration info */}
-                    <div style={{
-                      padding: 12,
-                      backgroundColor: '#0a0a0a',
-                      borderRadius: 6,
-                      marginBottom: 16,
-                      border: '1px solid #222'
-                    }}>
-                      <div style={{fontSize: 12, color: '#666', marginBottom: 4}}>Output duration</div>
-                      <div style={{fontSize: 16, fontWeight: 600, color: '#fff'}}>
-                        {formatTimestamp((trimEnd ?? selectedVideo.duration ?? 0) - trimStart)}
-                        <span style={{color: '#666', fontSize: 12, fontWeight: 400, marginLeft: 8}}>
-                          (trimming {formatTimestamp(selectedVideo.duration ? selectedVideo.duration - ((trimEnd ?? selectedVideo.duration) - trimStart) : 0)})
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Preview button */}
-                    <button
-                      style={{
-                        width: '100%',
-                        padding: '10px 14px',
-                        fontSize: 13,
-                        backgroundColor: '#1a1a1a',
-                        border: '1px solid #333',
-                        borderRadius: 6,
-                        color: '#fff',
-                        cursor: 'pointer',
-                        marginBottom: 8
-                      }}
-                      onClick={() => {
-                        if (plyrRef.current?.plyr) {
-                          plyrRef.current.plyr.currentTime = trimStart
-                          plyrRef.current.plyr.play()
-                          // Stop at end time (approximate)
-                          const checkEnd = setInterval(() => {
-                            if (plyrRef.current?.plyr && plyrRef.current.plyr.currentTime >= (trimEnd ?? selectedVideo.duration ?? 0)) {
-                              plyrRef.current.plyr.pause()
-                              clearInterval(checkEnd)
-                            }
-                          }, 100)
-                          // Clear interval after max duration
-                          setTimeout(() => clearInterval(checkEnd), ((trimEnd ?? selectedVideo.duration ?? 0) - trimStart + 1) * 1000)
-                        }
-                      }}
-                    >
-                      Preview Selection
-                    </button>
-
-                    {/* Trim button */}
-                    <button
-                      style={{
-                        width: '100%',
-                        padding: '12px 14px',
-                        fontSize: 13,
-                        fontWeight: 600,
-                        backgroundColor: trimming ? '#333' : '#0070f3',
-                        border: 'none',
-                        borderRadius: 6,
-                        color: '#fff',
-                        cursor: trimming ? 'not-allowed' : 'pointer',
-                        opacity: trimming ? 0.7 : 1
-                      }}
-                      disabled={trimming}
-                      onClick={handleTrimVideo}
-                      title="Trim Video (Ctrl+Enter)"
-                    >
-                      {trimming ? 'Trimming...' : 'Trim Video'} <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Ctrl+Enter)</span>
-                    </button>
-
-                    {/* Silence Detection Section */}
-                    <div style={{marginTop: 24, paddingTop: 20, borderTop: '1px solid #222'}}>
-                      <h4 style={{fontSize: 13, fontWeight: 600, color: '#fff', margin: '0 0 12px 0'}}>Silence Detection</h4>
-
-                      {/* Settings */}
-                      <div style={{display: 'flex', gap: 12, marginBottom: 12}}>
-                        <div style={{flex: 1}}>
-                          <label style={{fontSize: 11, color: '#666', display: 'block', marginBottom: 4}}>Threshold (dB)</label>
-                          <input
-                            type="number"
-                            value={silenceThreshold}
-                            onChange={(e) => setSilenceThreshold(parseFloat(e.target.value) || -50)}
-                            style={{
-                              width: '100%',
-                              padding: '6px 8px',
-                              fontSize: 12,
-                              backgroundColor: '#1a1a1a',
-                              border: '1px solid #333',
-                              borderRadius: 4,
-                              color: '#fff'
-                            }}
-                            min="-80"
-                            max="-10"
-                            step="5"
-                          />
-                        </div>
-                        <div style={{flex: 1}}>
-                          <label style={{fontSize: 11, color: '#666', display: 'block', marginBottom: 4}}>Min Duration (s)</label>
-                          <input
-                            type="number"
-                            value={silenceMinDuration}
-                            onChange={(e) => setSilenceMinDuration(parseFloat(e.target.value) || 0.5)}
-                            style={{
-                              width: '100%',
-                              padding: '6px 8px',
-                              fontSize: 12,
-                              backgroundColor: '#1a1a1a',
-                              border: '1px solid #333',
-                              borderRadius: 4,
-                              color: '#fff'
-                            }}
-                            min="0.3"
-                            max="10"
-                            step="0.1"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Detect button */}
-                      <button
-                        style={{
-                          width: '100%',
-                          padding: '10px 14px',
-                          fontSize: 13,
-                          backgroundColor: detectingSilence ? '#333' : '#1a1a1a',
-                          border: '1px solid #333',
-                          borderRadius: 6,
-                          color: '#fff',
-                          cursor: detectingSilence ? 'not-allowed' : 'pointer',
-                          marginBottom: 12
-                        }}
-                        disabled={detectingSilence}
-                        onClick={async () => {
-                          if (!selectedVideo?.path) return
-                          setDetectingSilence(true)
-                          setSilenceSegments([])
-                          try {
-                            addLog(`Detecting silence (threshold: ${silenceThreshold}dB, min: ${silenceMinDuration}s)...`)
-                            const result = await invoke<string>('detect_silence', {
-                              inputPath: selectedVideo.path,
-                              thresholdDb: silenceThreshold,
-                              minDuration: silenceMinDuration
-                            })
-                            const segments = JSON.parse(result)
-                            setSilenceSegments(segments)
-                            addLog(`Found ${segments.length} silence segment(s)`)
-                          } catch (e) {
-                            addLog(`Silence detection failed: ${e}`)
-                            alert(`Failed to detect silence: ${e}`)
-                          } finally {
-                            setDetectingSilence(false)
-                          }
-                        }}
-                      >
-                        {detectingSilence ? 'Detecting...' : 'Detect Silence'}
-                      </button>
-
-                      {/* Results */}
-                      {silenceSegments.length > 0 && (
-                        <div>
-                          <div style={{
-                            fontSize: 11,
-                            color: '#666',
-                            marginBottom: 8
-                          }}>
-                            Found {silenceSegments.length} silence segment(s) totaling {formatTimestamp(silenceSegments.reduce((sum, s) => sum + s.duration, 0))}
-                          </div>
-
-                          {/* Segment list */}
-                          <div style={{
-                            maxHeight: 150,
-                            overflowY: 'auto',
-                            backgroundColor: '#0a0a0a',
-                            borderRadius: 6,
-                            border: '1px solid #222',
-                            marginBottom: 12
-                          }}>
-                            {silenceSegments.map((seg, i) => (
-                              <div
-                                key={i}
-                                style={{
-                                  display: 'flex',
-                                  justifyContent: 'space-between',
-                                  alignItems: 'center',
-                                  padding: '8px 12px',
-                                  borderBottom: i < silenceSegments.length - 1 ? '1px solid #222' : 'none',
-                                  fontSize: 12,
-                                  cursor: 'pointer'
-                                }}
-                                onClick={() => {
-                                  // Jump to silence start
-                                  if (plyrRef.current?.plyr) {
-                                    plyrRef.current.plyr.currentTime = seg.start
-                                  }
-                                }}
-                                title="Click to jump to this segment"
-                              >
-                                <span style={{color: '#888'}}>
-                                  {formatTimestamp(seg.start)} → {formatTimestamp(seg.end)}
-                                </span>
-                                <span style={{color: '#666'}}>
-                                  {seg.duration.toFixed(1)}s
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-
-                          {/* Remove silence button */}
-                          <button
-                            style={{
-                              width: '100%',
-                              padding: '12px 14px',
-                              fontSize: 13,
-                              fontWeight: 600,
-                              backgroundColor: trimming ? '#333' : '#dc2626',
-                              border: 'none',
-                              borderRadius: 6,
-                              color: '#fff',
-                              cursor: trimming ? 'not-allowed' : 'pointer'
-                            }}
-                            disabled={trimming}
-                            onClick={async () => {
-                              if (!selectedVideo?.path) return
-                              setTrimming(true)
-                              try {
-                                addLog(`Removing ${silenceSegments.length} silence segments...`)
-                                const cutsJson = JSON.stringify(silenceSegments.map(s => ({
-                                  start: s.start,
-                                  end: s.end
-                                })))
-                                const outputPath = await invoke<string>('multi_cut_video', {
-                                  inputPath: selectedVideo.path,
-                                  cutsJson
-                                })
-                                addLog(`Silence removed! Output: ${outputPath}`)
-
-                                // Add new video to list
-                                const newVideo: VideoInfo = {
-                                  id: Date.now().toString(),
-                                  filename: outputPath.split(/[/\\]/).pop() || 'edited.mp4',
-                                  path: outputPath,
-                                  date: new Date().toISOString(),
-                                  duration: 0,
-                                  size: 0
-                                }
-                                setVideos(prev => [newVideo, ...prev])
-                                setSilenceSegments([])
-                                alert(`Silence removed! New file saved as:\n${outputPath}`)
-                              } catch (e) {
-                                addLog(`Failed to remove silence: ${e}`)
-                                alert(`Failed to remove silence: ${e}`)
-                              } finally {
-                                setTrimming(false)
-                              }
-                            }}
-                          >
-                            {trimming ? 'Processing...' : `Remove All Silence (${silenceSegments.length} cuts)`}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Filler Word Detection Section */}
-                    {selectedVideo.transcriptSegments && selectedVideo.transcriptSegments.length > 0 && (
-                      <div style={{marginTop: 24, paddingTop: 20, borderTop: '1px solid #222'}}>
-                        <h4 style={{fontSize: 13, fontWeight: 600, color: '#fff', margin: '0 0 12px 0'}}>Filler Word Detection</h4>
-                        <p style={{fontSize: 11, color: '#666', marginBottom: 12}}>
-                          Detect "um", "uh", "like", "you know" and other filler words in your transcript.
-                        </p>
-
-                        {/* Detect button */}
-                        <button
-                          style={{
-                            width: '100%',
-                            padding: '10px 14px',
-                            fontSize: 13,
-                            backgroundColor: '#1a1a1a',
-                            border: '1px solid #333',
-                            borderRadius: 6,
-                            color: '#fff',
-                            cursor: 'pointer',
-                            marginBottom: 12
-                          }}
-                          onClick={() => {
-                            const fillerPattern = /\b(um+|uh+|hmm+|like|you know|basically|actually|literally|so+|right|okay|well|i mean|kind of|sort of)\b/gi
-                            const detected: {start: number, end: number, text: string, fillers: string[]}[] = []
-                            selectedVideo.transcriptSegments?.forEach(seg => {
-                              const matches = seg.text.match(fillerPattern)
-                              if (matches && matches.length > 0) {
-                                const fillerRatio = matches.join('').length / seg.text.length
-                                if (fillerRatio > 0.15 || matches.length >= 2) {
-                                  detected.push({
-                                    start: seg.start,
-                                    end: seg.end,
-                                    text: seg.text,
-                                    fillers: [...new Set(matches.map(m => m.toLowerCase()))]
-                                  })
-                                }
-                              }
-                            })
-                            setFillerSegments(detected)
-                            addLog(`Found ${detected.length} segments with filler words`)
-                          }}
-                        >
-                          Detect Filler Words
-                        </button>
-
-                        {fillerSegments.length > 0 && (
-                          <div>
-                            <div style={{fontSize: 11, color: '#666', marginBottom: 8}}>
-                              Found {fillerSegments.length} segment(s) with filler words
-                            </div>
-                            <div style={{maxHeight: 150, overflowY: 'auto', backgroundColor: '#0a0a0a', borderRadius: 6, border: '1px solid #222', marginBottom: 12}}>
-                              {fillerSegments.map((seg, i) => (
-                                <div key={i} style={{padding: '8px 12px', borderBottom: i < fillerSegments.length - 1 ? '1px solid #222' : 'none', fontSize: 12, cursor: 'pointer'}}
-                                  onClick={() => { if (plyrRef.current?.plyr) plyrRef.current.plyr.currentTime = seg.start }}
-                                  title="Click to jump to this segment">
-                                  <div style={{display: 'flex', justifyContent: 'space-between', marginBottom: 4}}>
-                                    <span style={{color: '#888'}}>{formatTimestamp(seg.start)} → {formatTimestamp(seg.end)}</span>
-                                    <span style={{color: '#f7b955', fontSize: 10}}>{seg.fillers.join(', ')}</span>
-                                  </div>
-                                  <div style={{color: '#666', fontSize: 11, fontStyle: 'italic'}}>"{seg.text.slice(0, 60)}{seg.text.length > 60 ? '...' : ''}"</div>
-                                </div>
-                              ))}
-                            </div>
-                            <button
-                              style={{width: '100%', padding: '12px 14px', fontSize: 13, fontWeight: 600, backgroundColor: trimming ? '#333' : '#f7b955', border: 'none', borderRadius: 6, color: '#000', cursor: trimming ? 'not-allowed' : 'pointer'}}
-                              disabled={trimming}
-                              onClick={async () => {
-                                if (!selectedVideo?.path) {
-                                  alert('No video file path available')
-                                  return
-                                }
-                                setTrimming(true)
-                                try {
-                                  const cuts = fillerSegments.map(s => ({ start: s.start, end: s.end }))
-                                  addLog(`Removing ${cuts.length} filler segments from video...`)
-                                  const cutsJson = JSON.stringify(cuts)
-                                  const outputPath = await invoke<string>('multi_cut_video', { inputPath: selectedVideo.path, cutsJson })
-                                  addLog(`Filler removal complete: ${outputPath}`)
-
-                                  let duration = 0
-                                  let size = 0
-                                  try {
-                                    duration = await invoke<number>('get_video_duration', { path: outputPath })
-                                    size = await invoke<number>('get_file_size', { path: outputPath })
-                                  } catch (infoErr) {
-                                    addLog(`Warning: Could not get video info: ${infoErr}`)
-                                  }
-
-                                  const newVideo: VideoInfo = {
-                                    id: generateShortId(),
-                                    filename: outputPath.split(/[/\\]/).pop() || 'edited.mp4',
-                                    path: outputPath,
-                                    date: new Date().toISOString(),
-                                    duration,
-                                    size
-                                  }
-                                  setVideos(prev => {
-                                    const updated = [newVideo, ...prev]
-                                    localStorage.setItem('sc2-videos', JSON.stringify(updated))
-                                    return updated
-                                  })
-                                  setFillerSegments([])
-                                  alert(`Filler words removed!\n${outputPath}`)
-                                } catch (e) {
-                                  addLog(`Filler removal failed: ${e}`)
-                                  alert(`Failed to remove filler segments: ${e}`)
-                                }
-                                finally { setTrimming(false) }
-                              }}
-                            >
-                              {trimming ? 'Processing...' : `Remove Filler Segments (${fillerSegments.length} cuts)`}
-                            </button>
-                          </div>
-                        )}
-
-                        {(silenceSegments.length > 0 || fillerSegments.length > 0) && (
-                          <button
-                            style={{width: '100%', padding: '12px 14px', fontSize: 13, fontWeight: 600, marginTop: 12, backgroundColor: trimming ? '#333' : '#0070f3', border: 'none', borderRadius: 6, color: '#fff', cursor: trimming ? 'not-allowed' : 'pointer'}}
-                            disabled={trimming}
-                            onClick={async () => {
-                              if (!selectedVideo?.path) {
-                                alert('No video file path available')
-                                return
-                              }
-                              setTrimming(true)
-                              try {
-                                const allCuts = [...silenceSegments.map(s => ({ start: s.start, end: s.end })), ...fillerSegments.map(s => ({ start: s.start, end: s.end }))].sort((a, b) => a.start - b.start)
-                                const merged: {start: number, end: number}[] = []
-                                for (const cut of allCuts) {
-                                  if (merged.length === 0 || cut.start > merged[merged.length - 1].end) merged.push({ ...cut })
-                                  else merged[merged.length - 1].end = Math.max(merged[merged.length - 1].end, cut.end)
-                                }
-                                addLog(`AI Cleanup: removing ${merged.length} merged segments...`)
-                                const cutsJson = JSON.stringify(merged)
-                                const outputPath = await invoke<string>('multi_cut_video', { inputPath: selectedVideo.path, cutsJson })
-                                addLog(`AI Cleanup complete: ${outputPath}`)
-                                let duration = 0, size = 0
-                                try { duration = await invoke<number>('get_video_duration', { path: outputPath }); size = await invoke<number>('get_file_size', { path: outputPath }) } catch {}
-                                const newVideo: VideoInfo = { id: generateShortId(), filename: outputPath.split(/[/\\]/).pop() || 'edited.mp4', path: outputPath, date: new Date().toISOString(), duration, size }
-                                setVideos(prev => { const updated = [newVideo, ...prev]; localStorage.setItem('sc2-videos', JSON.stringify(updated)); return updated })
-                                setSilenceSegments([])
-                                setFillerSegments([])
-                                alert(`AI Cleanup complete! Removed ${merged.length} segments.\n${outputPath}`)
-                              } catch (e) { addLog(`AI Cleanup failed: ${e}`); alert(`AI Cleanup failed: ${e}`) }
-                              finally { setTrimming(false) }
-                            }}
-                          >
-                            {trimming ? 'Processing...' : `AI Cleanup (${silenceSegments.length + fillerSegments.length} total cuts)`}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div style={styles.emptyState}>
-                    <div style={styles.emptyText}>Local file not available</div>
-                    <div style={styles.emptyHint}>Trimming requires the original video file</div>
-                  </div>
-                )}
-              </div>
-            )}
-
             {activeTab === 'chat' && (
               <div style={{display: 'flex', flexDirection: 'column', height: '100%'}}>
                 {selectedVideo.transcript ? (
@@ -9336,9 +8692,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     <button
                       style={styles.sidebarActionButton}
                       onClick={() => openVideo(selectedVideo)}
-                      title="Open File (Ctrl+D)"
+                      title="Open File (O)"
                     >
-                      Open File <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Ctrl+D)</span>
+                      Open File <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(O)</span>
                     </button>
                     <button
                       style={styles.sidebarActionButton}
@@ -9351,9 +8707,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                           alert(`Failed to copy file: ${e}`)
                         }
                       }}
-                      title="Copy Video File to Clipboard (Ctrl+C)"
+                      title="Copy Video File to Clipboard (F)"
                     >
-                      Copy File <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Ctrl+C)</span>
+                      Copy File <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(F)</span>
                     </button>
                   </>
                 ) : (
@@ -9663,9 +9019,9 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                       alert(`Failed to copy file: ${e}`)
                     }
                   }}
-                  title="Copy Screenshot File to Clipboard (Ctrl+C)"
+                  title="Copy Screenshot File to Clipboard (F)"
                 >
-                  Copy File <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(Ctrl+C)</span>
+                  Copy File <span style={{opacity: 0.5, fontSize: 11, marginLeft: 4}}>(F)</span>
                 </button>
               </>
             )}
@@ -10730,21 +10086,28 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
-                      <div style={styles.settingTitle}>Alt + 1</div>
+                      <div style={styles.settingTitle}>Alt+1 / Ctrl+1</div>
                       <div style={styles.settingDesc}>Switch to Screencasts tab</div>
                     </div>
                     <span style={{ color: '#888', fontFamily: 'monospace' }}>Switch</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
-                      <div style={styles.settingTitle}>Alt + 2</div>
+                      <div style={styles.settingTitle}>Alt+2 / Ctrl+2</div>
                       <div style={styles.settingDesc}>Switch to Screenshots tab</div>
                     </div>
                     <span style={{ color: '#888', fontFamily: 'monospace' }}>Switch</span>
                   </div>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
-                      <div style={styles.settingTitle}>j / k</div>
+                      <div style={styles.settingTitle}>V</div>
+                      <div style={styles.settingDesc}>Toggle between Grid and List view</div>
+                    </div>
+                    <span style={{ color: '#888', fontFamily: 'monospace' }}>View</span>
+                  </div>
+                  <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={styles.settingTitle}>j / k / ↓ / ↑</div>
                       <div style={styles.settingDesc}>Navigate to next / previous item</div>
                     </div>
                     <span style={{ color: '#888', fontFamily: 'monospace' }}>Navigate</span>
@@ -10897,7 +10260,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <div style={{ ...styles.settingCard, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
-                      <div style={styles.settingTitle}>j / k</div>
+                      <div style={styles.settingTitle}>j / k / ↓ / ↑</div>
                       <div style={styles.settingDesc}>Navigate to next / previous settings tab</div>
                     </div>
                     <span style={{ color: '#888', fontFamily: 'monospace' }}>Navigate</span>

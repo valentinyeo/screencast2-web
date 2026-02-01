@@ -133,7 +133,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       color: #ffffff;
       line-height: 1.5;
     }
-    .container { max-width: 1100px; margin: 0 auto; padding: 24px; }
+    .container { max-width: none; margin: 0; padding: 24px 32px; }
 
     /* Header */
     .header {
@@ -683,6 +683,19 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         updateSelection();
       }
     }
+
+    // Video thumbnail hover-to-play with 1.3x speed
+    document.querySelectorAll('.tile-thumb video, .item-thumb video').forEach(video => {
+      video.playbackRate = 1.3;
+      video.addEventListener('mouseenter', () => {
+        video.playbackRate = 1.3;
+        video.play().catch(() => {});
+      });
+      video.addEventListener('mouseleave', () => {
+        video.pause();
+        video.currentTime = 0;
+      });
+    });
   </script>
 </body>
 </html>`;

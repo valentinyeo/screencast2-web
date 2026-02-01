@@ -33,7 +33,32 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     // Delete metadata
     await context.env.VIDEOS.delete(`${id}.json`);
 
-    return new Response(JSON.stringify({ success: true }), {
+    // Verify deletion - check that files no longer exist
+    const [mp4Still, webmStill, jsonStill] = await Promise.all([
+      context.env.VIDEOS.head(`${id}.mp4`),
+      context.env.VIDEOS.head(`${id}.webm`),
+      context.env.VIDEOS.head(`${id}.json`)
+    ]);
+
+    const stillExists = [];
+    if (mp4Still) stillExists.push(`${id}.mp4`);
+    if (webmStill) stillExists.push(`${id}.webm`);
+    if (jsonStill) stillExists.push(`${id}.json`);
+
+    if (stillExists.length > 0) {
+      return new Response(JSON.stringify({
+        error: 'Delete verification failed',
+        stillExists
+      }), {
+        status: 500,
+        headers: {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': '*'
+        }
+      });
+    }
+
+    return new Response(JSON.stringify({ success: true, verified: true }), {
       headers: {
         'Content-Type': 'application/json',
         'Access-Control-Allow-Origin': '*'

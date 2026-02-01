@@ -2,6 +2,33 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.167] - 2026-02-01
+
+### Added
+- **V shortcut: Toggle Grid/List view** (SC2-119)
+  - Press V in gallery to toggle between Grid and List view
+  - Resolves conflict with Ctrl+1/2 which is used for tab switching
+- **O shortcut: Open video file**
+  - Press O in video detail to open the local file in default player
+
+### Changed
+- **Removed sidebar Edit tab** (SC2-117)
+  - Video editing is now fullscreen-only via E key
+  - Cleaner UI, consistent with screenshot workflow
+- **Admin page full-width** (SC2-30)
+  - Grid view no longer constrained to 1100px max-width
+- **Admin page 1.3x playback on thumbnails** (SC2-62)
+  - Video thumbnails play at 1.3x speed on hover
+
+### Fixed
+- **Delete Everywhere now verifies R2 deletion** (SC2-118)
+  - API checks files are actually deleted before returning success
+  - Frontend throws error if Cloudflare delete fails
+  - No more silent failures leaving orphan cloud files
+- **Region selection WebView timing**
+  - Added 150ms delay for WebView to wake from suspension
+  - Fixes race condition when app was minimized to tray
+
 ## [0.1.166] - 2026-01-31
 
 ### Added
