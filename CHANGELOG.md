@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.174] - 2026-02-01
+
+### Fixed
+- **Enable withGlobalTauri for overlay window** (SC2-107)
+  - Added `withGlobalTauri: true` to tauri.conf.json build config
+  - This ensures `window.__TAURI__` is available in ALL windows including overlays
+  - Root cause: Tauri API wasn't being injected into dynamically created windows
+
 ## [0.1.173] - 2026-02-01
 
 ### Added

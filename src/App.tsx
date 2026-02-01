@@ -236,6 +236,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.174',
+    date: '2026-02-01',
+    changes: [
+      { type: 'fixed', text: 'Enable withGlobalTauri - Tauri API now available in overlay (SC2-107)' },
+    ]
+  },
+  {
     version: '0.1.173',
     date: '2026-02-01',
     changes: [
