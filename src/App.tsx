@@ -236,6 +236,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.170',
+    date: '2026-02-01',
+    changes: [
+      { type: 'fixed', text: 'Region selection now works - added IPC permissions (SC2-107)' },
+    ]
+  },
+  {
     version: '0.1.169',
     date: '2026-02-01',
     changes: [

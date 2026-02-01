@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.170] - 2026-02-01
+
+### Fixed
+- **Region selection now works** (SC2-107)
+  - Added IPC permissions for region-overlay window
+  - Overlay can now communicate with Rust backend via emit/listen
+  - Ctrl+Alt+A region selection actually captures the selected area
+
 ## [0.1.169] - 2026-02-01
 
 ### Fixed
