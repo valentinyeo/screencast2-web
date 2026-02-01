@@ -236,6 +236,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.173',
+    date: '2026-02-01',
+    changes: [
+      { type: 'added', text: 'Debug panel for region selection overlay (SC2-107)' },
+    ]
+  },
+  {
     version: '0.1.172',
     date: '2026-02-01',
     changes: [

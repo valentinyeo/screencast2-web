@@ -65,6 +65,22 @@
       font-size: 13px;
       opacity: 0.8;
     }
+    #debug {
+      position: fixed;
+      bottom: 10px;
+      left: 10px;
+      background: rgba(0, 0, 0, 0.9);
+      color: #0f0;
+      padding: 10px;
+      font-family: monospace;
+      font-size: 11px;
+      max-width: 600px;
+      max-height: 200px;
+      overflow: auto;
+      border-radius: 4px;
+      z-index: 9999;
+      pointer-events: none;
+    }
   </style>
 </head>
 <body>
@@ -75,14 +91,34 @@
   <div id="selection">
     <div id="size-indicator"></div>
   </div>
+  <div id="debug"></div>
 
   <script>
+    // Debug logging
+    const debugEl = document.getElementById('debug');
+    function log(msg) {
+      const time = new Date().toISOString().split('T')[1].split('.')[0];
+      debugEl.innerHTML += `[${time}] ${msg}<br>`;
+      debugEl.scrollTop = debugEl.scrollHeight;
+      console.log(msg);
+    }
+  </script>
+  <script>
+    log('Overlay starting...');
+    log('URL: ' + window.location.href);
+
     // Read init data from URL parameters (passed by Rust)
     const urlParams = new URLSearchParams(window.location.search);
     let screenshotPath = decodeURIComponent(urlParams.get('path') || '');
     let monitorX = parseInt(urlParams.get('monitor_x') || '0', 10);
     let monitorY = parseInt(urlParams.get('monitor_y') || '0', 10);
     let mode = urlParams.get('mode') || 'save';
+
+    log('URL params parsed:');
+    log('  path: ' + (screenshotPath || '(empty)'));
+    log('  monitor_x: ' + monitorX);
+    log('  monitor_y: ' + monitorY);
+    log('  mode: ' + mode);
 
     // Selection state
     let isSelecting = false;
@@ -95,24 +131,42 @@
 
     // Initialize
     async function init() {
+      log('init() called');
+      log('window.__TAURI__ exists: ' + !!window.__TAURI__);
+
+      if (!window.__TAURI__) {
+        log('ERROR: Tauri API not available!');
+        return;
+      }
+
       const { emit } = window.__TAURI__.event;
       const { convertFileSrc } = window.__TAURI__.core;
 
+      log('Tauri APIs loaded');
+
       // Set frozen screenshot as background immediately (data from URL params)
       if (screenshotPath) {
+        log('Setting background image...');
         const imageSrc = convertFileSrc(screenshotPath);
+        log('Converted path: ' + imageSrc);
         document.body.style.backgroundImage = `url('${imageSrc}')`;
+        log('Background set');
+      } else {
+        log('WARNING: No screenshot path provided!');
       }
 
       // Listen for ESC key
       document.addEventListener('keydown', async (e) => {
+        log('Key pressed: ' + e.key);
         if (e.key === 'Escape') {
+          log('ESC - cancelling');
           await emit('overlay-cancel', {});
         }
       });
 
       // Mouse events
       document.addEventListener('mousedown', (e) => {
+        log('mousedown: button=' + e.button + ' screenX=' + e.screenX + ' screenY=' + e.screenY);
         if (e.button !== 0) return; // Only left click
 
         isSelecting = true;
@@ -194,9 +248,12 @@
     }
 
     // Wait for Tauri to be ready
+    log('Checking if Tauri is ready...');
     if (window.__TAURI__) {
+      log('Tauri is ready, calling init()');
       init();
     } else {
+      log('Tauri not ready, waiting for DOMContentLoaded');
       document.addEventListener('DOMContentLoaded', () => {
         // Retry after a short delay if __TAURI__ isn't ready
         setTimeout(() => {

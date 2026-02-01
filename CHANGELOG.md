@@ -2,6 +2,13 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.173] - 2026-02-01
+
+### Added
+- **Debug panel for region selection overlay** (SC2-107)
+  - Visual debug log showing URL params, Tauri status, mouse events
+  - Helps diagnose why overlay interactions aren't working
+
 ## [0.1.172] - 2026-02-01
 
 ### Fixed
