@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.172] - 2026-02-01
+
+### Fixed
+- **Region selection - URL params approach** (SC2-107)
+  - Pass screenshot path via URL parameters instead of IPC events
+  - Eliminates event timing issues completely
+  - Background image loads immediately on page load
+
 ## [0.1.171] - 2026-02-01
 
 ### Fixed

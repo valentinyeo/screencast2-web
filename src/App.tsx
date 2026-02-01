@@ -236,6 +236,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.172',
+    date: '2026-02-01',
+    changes: [
+      { type: 'fixed', text: 'Region selection - URL params approach eliminates event issues (SC2-107)' },
+    ]
+  },
+  {
     version: '0.1.171',
     date: '2026-02-01',
     changes: [

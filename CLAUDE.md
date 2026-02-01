@@ -135,7 +135,7 @@ Use ticket comments to coordinate:
 
 ## Version Management
 
-**Current Version:** 0.1.171
+**Current Version:** 0.1.172
 
 **CRITICAL: Bump version before EVERY push!**
 

@@ -3023,11 +3023,21 @@ fn create_region_overlay(handle: &AppHandle, screenshot_info: RegionSelectScreen
         mode: mode.to_string(),
     };
 
-    // Create the overlay window - loads from frontend dist (via Vite's public folder)
+    // Encode init data as URL parameters (more reliable than events)
+    let encoded_path = urlencoding::encode(&screenshot_info.path);
+    let url_with_params = format!(
+        "region-overlay.html?path={}&monitor_x={}&monitor_y={}&mode={}",
+        encoded_path,
+        screenshot_info.monitor_x,
+        screenshot_info.monitor_y,
+        mode
+    );
+
+    // Create the overlay window with data in URL
     let overlay_window = WebviewWindowBuilder::new(
         handle,
         "region-overlay",
-        tauri::WebviewUrl::App(std::path::PathBuf::from("region-overlay.html"))
+        tauri::WebviewUrl::App(std::path::PathBuf::from(&url_with_params))
     )
     .title("Select Region")
     .inner_size(screen_width as f64, screen_height as f64)
@@ -3041,28 +3051,8 @@ fn create_region_overlay(handle: &AppHandle, screenshot_info: RegionSelectScreen
     .build()
     .map_err(|e| format!("Failed to create overlay window: {}", e))?;
 
-    // Use a channel to wait for the overlay to signal it's ready
-    let (tx, rx) = std::sync::mpsc::channel::<()>();
-    let handle_clone = handle.clone();
-
-    // Listen for overlay-ready event (JS signals when listeners are set up)
-    let listener_id = handle.listen("overlay-ready", move |_event| {
-        let _ = tx.send(());
-    });
-
-    // Wait for overlay to be ready (timeout after 2 seconds)
-    let ready = rx.recv_timeout(std::time::Duration::from_secs(2));
-
-    // Unregister the listener
-    handle_clone.unlisten(listener_id);
-
-    if ready.is_err() {
-        // Timeout - overlay didn't signal ready, but try to continue anyway
-        eprintln!("Warning: overlay-ready timeout, proceeding anyway");
-    }
-
-    // Send initialization data to the overlay
-    let _ = overlay_window.emit("overlay-init", &init_data);
+    // Give window time to render
+    std::thread::sleep(std::time::Duration::from_millis(100));
 
     // Force the overlay window to the foreground
     force_window_foreground(&overlay_window);

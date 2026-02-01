@@ -77,11 +77,12 @@
   </div>
 
   <script>
-    // Will be populated by Rust via window.__TAURI__.event
-    let screenshotPath = '';
-    let monitorX = 0;
-    let monitorY = 0;
-    let mode = 'save'; // 'save' or 'edit'
+    // Read init data from URL parameters (passed by Rust)
+    const urlParams = new URLSearchParams(window.location.search);
+    let screenshotPath = decodeURIComponent(urlParams.get('path') || '');
+    let monitorX = parseInt(urlParams.get('monitor_x') || '0', 10);
+    let monitorY = parseInt(urlParams.get('monitor_y') || '0', 10);
+    let mode = urlParams.get('mode') || 'save';
 
     // Selection state
     let isSelecting = false;
@@ -92,25 +93,16 @@
     const instructions = document.getElementById('instructions');
     const sizeIndicator = document.getElementById('size-indicator');
 
-    // Initialize: Listen for the init event from Rust
+    // Initialize
     async function init() {
-      const { listen, emit } = window.__TAURI__.event;
+      const { emit } = window.__TAURI__.event;
       const { convertFileSrc } = window.__TAURI__.core;
 
-      // Listen for initialization data
-      await listen('overlay-init', (event) => {
-        const data = event.payload;
-        screenshotPath = data.path;
-        monitorX = data.monitor_x || 0;
-        monitorY = data.monitor_y || 0;
-        mode = data.mode || 'save';
-
-        // Set frozen screenshot as background
-        if (screenshotPath) {
-          const imageSrc = convertFileSrc(screenshotPath);
-          document.body.style.backgroundImage = `url('${imageSrc}')`;
-        }
-      });
+      // Set frozen screenshot as background immediately (data from URL params)
+      if (screenshotPath) {
+        const imageSrc = convertFileSrc(screenshotPath);
+        document.body.style.backgroundImage = `url('${imageSrc}')`;
+      }
 
       // Listen for ESC key
       document.addEventListener('keydown', async (e) => {
@@ -175,9 +167,6 @@
           await emit('overlay-cancel', {});
         }
       });
-
-      // Signal ready
-      await emit('overlay-ready', {});
     }
 
     function updateSelectionRect() {
