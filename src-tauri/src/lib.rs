@@ -3023,21 +3023,18 @@ fn create_region_overlay(handle: &AppHandle, screenshot_info: RegionSelectScreen
         mode: mode.to_string(),
     };
 
-    // Encode init data as URL parameters (more reliable than events)
-    let encoded_path = urlencoding::encode(&screenshot_info.path);
-    let url_with_params = format!(
-        "region-overlay.html?path={}&monitor_x={}&monitor_y={}&mode={}",
-        encoded_path,
-        screenshot_info.monitor_x,
-        screenshot_info.monitor_y,
-        mode
-    );
+    // Read screenshot file and convert to base64
+    let screenshot_bytes = std::fs::read(&screenshot_info.path)
+        .map_err(|e| format!("Failed to read screenshot: {}", e))?;
+    use base64::Engine;
+    let base64_data = base64::engine::general_purpose::STANDARD.encode(&screenshot_bytes);
+    let data_url = format!("data:image/png;base64,{}", base64_data);
 
-    // Create the overlay window with data in URL
+    // Create the overlay window (no URL params needed, we'll inject data via eval)
     let overlay_window = WebviewWindowBuilder::new(
         handle,
         "region-overlay",
-        tauri::WebviewUrl::App(std::path::PathBuf::from(&url_with_params))
+        tauri::WebviewUrl::App(std::path::PathBuf::from("region-overlay.html"))
     )
     .title("Select Region")
     .inner_size(screen_width as f64, screen_height as f64)
@@ -3051,8 +3048,33 @@ fn create_region_overlay(handle: &AppHandle, screenshot_info: RegionSelectScreen
     .build()
     .map_err(|e| format!("Failed to create overlay window: {}", e))?;
 
-    // Give window time to render
-    std::thread::sleep(std::time::Duration::from_millis(100));
+    // Give window time to load
+    std::thread::sleep(std::time::Duration::from_millis(300));
+
+    // Inject the data directly via JavaScript eval
+    let js_code = format!(
+        r#"
+        window.OVERLAY_DATA = {{
+            screenshotPath: "{}",
+            dataUrl: "{}",
+            monitorX: {},
+            monitorY: {},
+            mode: "{}"
+        }};
+        if (typeof initOverlay === 'function') {{
+            initOverlay();
+        }} else {{
+            // Set background directly if initOverlay not ready yet
+            document.body.style.backgroundImage = 'url(' + window.OVERLAY_DATA.dataUrl + ')';
+        }}
+        "#,
+        screenshot_info.path.replace("\\", "\\\\").replace("\"", "\\\""),
+        data_url,
+        screenshot_info.monitor_x,
+        screenshot_info.monitor_y,
+        mode
+    );
+    let _ = overlay_window.eval(&js_code);
 
     // Force the overlay window to the foreground
     force_window_foreground(&overlay_window);

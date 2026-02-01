@@ -239,35 +239,7 @@ const CHANGELOG = [
     version: '0.1.174',
     date: '2026-02-01',
     changes: [
-      { type: 'fixed', text: 'Enable withGlobalTauri - Tauri API now available in overlay (SC2-107)' },
-    ]
-  },
-  {
-    version: '0.1.173',
-    date: '2026-02-01',
-    changes: [
-      { type: 'added', text: 'Debug panel for region selection overlay (SC2-107)' },
-    ]
-  },
-  {
-    version: '0.1.172',
-    date: '2026-02-01',
-    changes: [
-      { type: 'fixed', text: 'Region selection - URL params approach eliminates event issues (SC2-107)' },
-    ]
-  },
-  {
-    version: '0.1.171',
-    date: '2026-02-01',
-    changes: [
-      { type: 'fixed', text: 'Region selection timing fix - Rust waits for JS ready signal (SC2-107)' },
-    ]
-  },
-  {
-    version: '0.1.170',
-    date: '2026-02-01',
-    changes: [
-      { type: 'fixed', text: 'Region selection now works - added IPC permissions (SC2-107)' },
+      { type: 'fixed', text: 'Region selection overlay - base64 injection approach (SC2-107)' },
     ]
   },
   {

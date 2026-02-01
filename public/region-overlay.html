@@ -105,20 +105,39 @@
   </script>
   <script>
     log('Overlay starting...');
-    log('URL: ' + window.location.href);
+    log('Waiting for OVERLAY_DATA from Rust...');
 
-    // Read init data from URL parameters (passed by Rust)
-    const urlParams = new URLSearchParams(window.location.search);
-    let screenshotPath = decodeURIComponent(urlParams.get('path') || '');
-    let monitorX = parseInt(urlParams.get('monitor_x') || '0', 10);
-    let monitorY = parseInt(urlParams.get('monitor_y') || '0', 10);
-    let mode = urlParams.get('mode') || 'save';
+    // These will be set by Rust via eval()
+    let screenshotPath = '';
+    let monitorX = 0;
+    let monitorY = 0;
+    let mode = 'save';
 
-    log('URL params parsed:');
-    log('  path: ' + (screenshotPath || '(empty)'));
-    log('  monitor_x: ' + monitorX);
-    log('  monitor_y: ' + monitorY);
-    log('  mode: ' + mode);
+    // Called by Rust after injecting OVERLAY_DATA
+    function initOverlay() {
+      if (!window.OVERLAY_DATA) {
+        log('ERROR: OVERLAY_DATA not set!');
+        return;
+      }
+      log('initOverlay called!');
+      screenshotPath = window.OVERLAY_DATA.screenshotPath;
+      monitorX = window.OVERLAY_DATA.monitorX;
+      monitorY = window.OVERLAY_DATA.monitorY;
+      mode = window.OVERLAY_DATA.mode;
+
+      log('Data received:');
+      log('  path: ' + screenshotPath);
+      log('  monitorX: ' + monitorX);
+      log('  monitorY: ' + monitorY);
+      log('  mode: ' + mode);
+      log('  dataUrl length: ' + (window.OVERLAY_DATA.dataUrl ? window.OVERLAY_DATA.dataUrl.length : 0));
+
+      // Set background from injected data URL
+      if (window.OVERLAY_DATA.dataUrl) {
+        document.body.style.backgroundImage = 'url(' + window.OVERLAY_DATA.dataUrl + ')';
+        log('Background set from data URL');
+      }
+    }
 
     // Selection state
     let isSelecting = false;
@@ -129,38 +148,37 @@
     const instructions = document.getElementById('instructions');
     const sizeIndicator = document.getElementById('size-indicator');
 
-    // Initialize
-    async function init() {
+    // Emit helper - uses Tauri if available, otherwise stores in window for Rust to read
+    async function safeEmit(eventName, data) {
+      log('safeEmit: ' + eventName);
+      if (window.__TAURI__ && window.__TAURI__.event && window.__TAURI__.event.emit) {
+        try {
+          await window.__TAURI__.event.emit(eventName, data);
+          log('Emitted via Tauri');
+        } catch (e) {
+          log('Tauri emit failed: ' + e);
+          window.OVERLAY_RESULT = { event: eventName, data: data };
+        }
+      } else {
+        log('No Tauri, storing in window.OVERLAY_RESULT');
+        window.OVERLAY_RESULT = { event: eventName, data: data };
+      }
+    }
+
+    // Initialize mouse/keyboard handlers (called on page load)
+    function init() {
       log('init() called');
       log('window.__TAURI__ exists: ' + !!window.__TAURI__);
 
-      if (!window.__TAURI__) {
-        log('ERROR: Tauri API not available!');
-        return;
-      }
-
-      const { emit } = window.__TAURI__.event;
-      const { convertFileSrc } = window.__TAURI__.core;
-
-      log('Tauri APIs loaded');
-
-      // Set frozen screenshot as background immediately (data from URL params)
-      if (screenshotPath) {
-        log('Setting background image...');
-        const imageSrc = convertFileSrc(screenshotPath);
-        log('Converted path: ' + imageSrc);
-        document.body.style.backgroundImage = `url('${imageSrc}')`;
-        log('Background set');
-      } else {
-        log('WARNING: No screenshot path provided!');
-      }
+      // Background is now set by Rust via eval() + initOverlay()
+      // We just need to set up event handlers here
 
       // Listen for ESC key
       document.addEventListener('keydown', async (e) => {
         log('Key pressed: ' + e.key);
         if (e.key === 'Escape') {
           log('ESC - cancelling');
-          await emit('overlay-cancel', {});
+          await safeEmit('overlay-cancel', {});
         }
       });
 
@@ -192,6 +210,7 @@
       document.addEventListener('mouseup', async (e) => {
         if (!isSelecting) return;
 
+        log('mouseup: screenX=' + e.screenX + ' screenY=' + e.screenY);
         isSelecting = false;
         currentX = e.screenX;
         currentY = e.screenY;
@@ -202,6 +221,8 @@
         const width = Math.abs(currentX - startX);
         const height = Math.abs(currentY - startY);
 
+        log('Selection: x=' + x + ' y=' + y + ' w=' + width + ' h=' + height);
+
         // Only capture if region has meaningful size
         if (width > 5 && height > 5) {
           // Convert to coordinates relative to the captured monitor
@@ -209,7 +230,8 @@
           const cropX = x - monitorX;
           const cropY = y - monitorY;
 
-          await emit('overlay-complete', {
+          log('Cropped: x=' + cropX + ' y=' + cropY);
+          await safeEmit('overlay-complete', {
             x: cropX,
             y: cropY,
             width: width,
@@ -218,7 +240,8 @@
             screenshotPath: screenshotPath
           });
         } else {
-          await emit('overlay-cancel', {});
+          log('Selection too small, cancelling');
+          await safeEmit('overlay-cancel', {});
         }
       });
     }
@@ -247,23 +270,17 @@
       sizeIndicator.textContent = `${Math.round(width)} × ${Math.round(height)}`;
     }
 
-    // Wait for Tauri to be ready
-    log('Checking if Tauri is ready...');
-    if (window.__TAURI__) {
-      log('Tauri is ready, calling init()');
-      init();
-    } else {
-      log('Tauri not ready, waiting for DOMContentLoaded');
+    // Initialize on DOMContentLoaded (we no longer strictly require Tauri)
+    // Background will be set by Rust via eval() calling initOverlay()
+    log('Setting up DOMContentLoaded handler');
+    if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', () => {
-        // Retry after a short delay if __TAURI__ isn't ready
-        setTimeout(() => {
-          if (window.__TAURI__) {
-            init();
-          } else {
-            console.error('Tauri API not available');
-          }
-        }, 100);
+        log('DOMContentLoaded fired');
+        init();
       });
+    } else {
+      log('DOM already loaded, calling init()');
+      init();
     }
   </script>
 </body>

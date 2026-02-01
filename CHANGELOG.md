@@ -5,41 +5,12 @@ All notable changes to Screencast 2 will be documented in this file.
 ## [0.1.174] - 2026-02-01
 
 ### Fixed
-- **Enable withGlobalTauri for overlay window** (SC2-107)
-  - Added `withGlobalTauri: true` to tauri.conf.json build config
-  - This ensures `window.__TAURI__` is available in ALL windows including overlays
-  - Root cause: Tauri API wasn't being injected into dynamically created windows
-
-## [0.1.173] - 2026-02-01
-
-### Added
-- **Debug panel for region selection overlay** (SC2-107)
-  - Visual debug log showing URL params, Tauri status, mouse events
-  - Helps diagnose why overlay interactions aren't working
-
-## [0.1.172] - 2026-02-01
-
-### Fixed
-- **Region selection - URL params approach** (SC2-107)
-  - Pass screenshot path via URL parameters instead of IPC events
-  - Eliminates event timing issues completely
-  - Background image loads immediately on page load
-
-## [0.1.171] - 2026-02-01
-
-### Fixed
-- **Region selection timing fix** (SC2-107)
-  - Rust now waits for JS overlay-ready signal before emitting init data
-  - Fixes race condition where overlay-init arrived before listener was registered
-  - Transparent overlay now receives screenshot background and accepts mouse input
-
-## [0.1.170] - 2026-02-01
-
-### Fixed
-- **Region selection now works** (SC2-107)
-  - Added IPC permissions for region-overlay window
-  - Overlay can now communicate with Rust backend via emit/listen
-  - Ctrl+Alt+A region selection actually captures the selected area
+- **Region selection overlay complete rewrite** (SC2-107)
+  - Root cause: Tauri API (`window.__TAURI__`) not injected into overlay window
+  - New approach: Rust reads screenshot as base64, injects via `eval()`
+  - No longer depends on Tauri IPC for background image
+  - Debug panel shows initialization status
+  - Mouse events work without Tauri (pure JS)
 
 ## [0.1.169] - 2026-02-01
 
