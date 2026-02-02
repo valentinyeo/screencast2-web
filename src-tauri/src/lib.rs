@@ -35,16 +35,16 @@ static FFMPEG_PAUSED: AtomicBool = AtomicBool::new(false);
 static FFMPEG_PID: std::sync::OnceLock<Mutex<Option<u32>>> = std::sync::OnceLock::new();
 
 fn get_log_path() -> PathBuf {
-    // Use local app data folder for logs
+    // Use LOCAL app data folder for logs (not Roaming)
     #[cfg(target_os = "windows")]
     {
-        let app_data = std::env::var("APPDATA").unwrap_or_else(|_| {
+        let local_app_data = std::env::var("LOCALAPPDATA").unwrap_or_else(|_| {
             std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap_or_else(|_| ".".to_string()))
                 .join("AppData/Local")
                 .to_string_lossy()
                 .to_string()
         });
-        PathBuf::from(app_data).join("Screencast2").join("logs.txt")
+        PathBuf::from(local_app_data).join("Screencast2").join("logs.txt")
     }
     #[cfg(not(target_os = "windows"))]
     {
