@@ -3015,14 +3015,6 @@ fn create_region_overlay(handle: &AppHandle, screenshot_info: RegionSelectScreen
         screen_height = 1080;
     }
 
-    // Store init data for passing to the overlay
-    let init_data = OverlayInitData {
-        path: screenshot_info.path.clone(),
-        monitor_x: screenshot_info.monitor_x,
-        monitor_y: screenshot_info.monitor_y,
-        mode: mode.to_string(),
-    };
-
     // Read screenshot file and convert to base64
     let screenshot_bytes = std::fs::read(&screenshot_info.path)
         .map_err(|e| format!("Failed to read screenshot: {}", e))?;
@@ -3064,7 +3056,6 @@ fn create_region_overlay(handle: &AppHandle, screenshot_info: RegionSelectScreen
         if (typeof initOverlay === 'function') {{
             initOverlay();
         }} else {{
-            // Set background directly if initOverlay not ready yet
             document.body.style.backgroundImage = 'url(' + window.OVERLAY_DATA.dataUrl + ')';
         }}
         "#,
@@ -3078,6 +3069,68 @@ fn create_region_overlay(handle: &AppHandle, screenshot_info: RegionSelectScreen
 
     // Force the overlay window to the foreground
     force_window_foreground(&overlay_window);
+
+    // Since Tauri IPC isn't available in the overlay window, we need to poll for results
+    // The JS stores results in window.OVERLAY_RESULT which we read via eval
+    let handle_clone = handle.clone();
+
+    std::thread::spawn(move || {
+        // Poll for result every 100ms, timeout after 60 seconds
+        for _ in 0..600 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+
+            // Check if overlay window still exists
+            let overlay = match handle_clone.get_webview_window("region-overlay") {
+                Some(w) => w,
+                None => {
+                    // Window was closed externally, treat as cancel
+                    return;
+                }
+            };
+
+            // Use window title as a signal mechanism since eval() doesn't return values in Tauri 2
+            // When JS sets OVERLAY_RESULT, we trigger it to update document.title
+            let signal_js = r#"
+                (function() {
+                    if (window.OVERLAY_RESULT && !window.OVERLAY_RESULT_SIGNALED) {
+                        window.OVERLAY_RESULT_SIGNALED = true;
+                        // Store the result type in document title as a signal
+                        document.title = 'RESULT:' + window.OVERLAY_RESULT.event + ':' + JSON.stringify(window.OVERLAY_RESULT.data);
+                    }
+                })()
+            "#;
+            let _ = overlay.eval(signal_js);
+
+            // Read the window title to check for result
+            if let Ok(title) = overlay.title() {
+                if title.starts_with("RESULT:") {
+                    let parts: Vec<&str> = title.splitn(3, ':').collect();
+                    if parts.len() >= 3 {
+                        let event_name = parts[1];
+                        let data_json = parts[2];
+
+                        // Close the overlay
+                        let _ = overlay.close();
+
+                        if event_name == "overlay-complete" {
+                            // Parse the data and emit the event
+                            if let Ok(data) = serde_json::from_str::<serde_json::Value>(data_json) {
+                                let _ = handle_clone.emit("overlay-complete", data);
+                            }
+                        } else if event_name == "overlay-cancel" {
+                            let _ = handle_clone.emit("overlay-cancel", serde_json::json!({}));
+                        }
+                        return;
+                    }
+                }
+            }
+        }
+
+        // Timeout - close overlay and treat as cancel
+        if let Some(overlay) = handle_clone.get_webview_window("region-overlay") {
+            let _ = overlay.close();
+        }
+    });
 
     Ok(())
 }

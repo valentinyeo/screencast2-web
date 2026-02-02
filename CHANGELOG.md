@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.175] - 2026-02-02
+
+### Fixed
+- **Region selection completion now works** (SC2-107)
+  - Added polling mechanism to read overlay results via window title
+  - Rust polls for OVERLAY_RESULT and emits events to complete the flow
+  - Selection box draws correctly and completes on mouse release
+
 ## [0.1.174] - 2026-02-01
 
 ### Fixed

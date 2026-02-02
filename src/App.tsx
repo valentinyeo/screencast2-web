@@ -236,6 +236,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.175',
+    date: '2026-02-02',
+    changes: [
+      { type: 'fixed', text: 'Region selection completion via title polling (SC2-107)' },
+    ]
+  },
+  {
     version: '0.1.174',
     date: '2026-02-01',
     changes: [
