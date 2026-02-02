@@ -148,20 +148,25 @@
     const instructions = document.getElementById('instructions');
     const sizeIndicator = document.getElementById('size-indicator');
 
-    // Emit helper - uses Tauri if available, otherwise stores in window for Rust to read
+    // Emit helper - uses Tauri if available, otherwise signals via document.title for Rust to read
     async function safeEmit(eventName, data) {
       log('safeEmit: ' + eventName);
+      log('Data: ' + JSON.stringify(data));
+
+      // Always set the title signal - Rust polls this to detect completion
+      // Format: RESULT:event-name:json-data
+      const titleSignal = 'RESULT:' + eventName + ':' + JSON.stringify(data);
+      document.title = titleSignal;
+      log('Title set to signal Rust: ' + titleSignal.substring(0, 100) + '...');
+
+      // Also try Tauri emit as backup
       if (window.__TAURI__ && window.__TAURI__.event && window.__TAURI__.event.emit) {
         try {
           await window.__TAURI__.event.emit(eventName, data);
-          log('Emitted via Tauri');
+          log('Also emitted via Tauri');
         } catch (e) {
-          log('Tauri emit failed: ' + e);
-          window.OVERLAY_RESULT = { event: eventName, data: data };
+          log('Tauri emit failed (ok, using title): ' + e);
         }
-      } else {
-        log('No Tauri, storing in window.OVERLAY_RESULT');
-        window.OVERLAY_RESULT = { event: eventName, data: data };
       }
     }
 

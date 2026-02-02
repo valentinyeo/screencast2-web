@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.176] - 2026-02-02
+
+### Fixed
+- **Region selection: JS sets title directly** (SC2-107)
+  - safeEmit() now directly sets document.title with result data
+  - Added detailed Rust logging for debugging via Windows logs
+  - Simplified polling - removed redundant eval() call
+
 ## [0.1.175] - 2026-02-02
 
 ### Fixed

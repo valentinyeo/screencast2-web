@@ -3075,49 +3075,55 @@ fn create_region_overlay(handle: &AppHandle, screenshot_info: RegionSelectScreen
     let handle_clone = handle.clone();
 
     std::thread::spawn(move || {
+        eprintln!("Region overlay: Polling thread started");
+
         // Poll for result every 100ms, timeout after 60 seconds
-        for _ in 0..600 {
+        for poll_count in 0..600 {
             std::thread::sleep(std::time::Duration::from_millis(100));
 
             // Check if overlay window still exists
             let overlay = match handle_clone.get_webview_window("region-overlay") {
                 Some(w) => w,
                 None => {
-                    // Window was closed externally, treat as cancel
+                    eprintln!("Region overlay: Window closed externally");
                     return;
                 }
             };
 
-            // Use window title as a signal mechanism since eval() doesn't return values in Tauri 2
-            // When JS sets OVERLAY_RESULT, we trigger it to update document.title
-            let signal_js = r#"
-                (function() {
-                    if (window.OVERLAY_RESULT && !window.OVERLAY_RESULT_SIGNALED) {
-                        window.OVERLAY_RESULT_SIGNALED = true;
-                        // Store the result type in document title as a signal
-                        document.title = 'RESULT:' + window.OVERLAY_RESULT.event + ':' + JSON.stringify(window.OVERLAY_RESULT.data);
-                    }
-                })()
-            "#;
-            let _ = overlay.eval(signal_js);
-
-            // Read the window title to check for result
+            // JS sets document.title directly in safeEmit() with format: RESULT:event:json
+            // We just need to poll and read the title
             if let Ok(title) = overlay.title() {
+                // Log every 10 polls (1 second) to avoid spam
+                if poll_count % 10 == 0 {
+                    eprintln!("Region overlay: Poll #{}, title = '{}'", poll_count,
+                        if title.len() > 50 { format!("{}...", &title[..50]) } else { title.clone() });
+                }
+
                 if title.starts_with("RESULT:") {
+                    eprintln!("Region overlay: Got result signal!");
                     let parts: Vec<&str> = title.splitn(3, ':').collect();
                     if parts.len() >= 3 {
                         let event_name = parts[1];
                         let data_json = parts[2];
+                        eprintln!("Region overlay: event={}, data_len={}", event_name, data_json.len());
 
-                        // Close the overlay
+                        // Close the overlay first
                         let _ = overlay.close();
+                        eprintln!("Region overlay: Closed overlay window");
 
                         if event_name == "overlay-complete" {
                             // Parse the data and emit the event
-                            if let Ok(data) = serde_json::from_str::<serde_json::Value>(data_json) {
-                                let _ = handle_clone.emit("overlay-complete", data);
+                            match serde_json::from_str::<serde_json::Value>(data_json) {
+                                Ok(data) => {
+                                    eprintln!("Region overlay: Emitting overlay-complete");
+                                    let _ = handle_clone.emit("overlay-complete", data);
+                                }
+                                Err(e) => {
+                                    eprintln!("Region overlay: Failed to parse JSON: {}", e);
+                                }
                             }
                         } else if event_name == "overlay-cancel" {
+                            eprintln!("Region overlay: Emitting overlay-cancel");
                             let _ = handle_clone.emit("overlay-cancel", serde_json::json!({}));
                         }
                         return;
@@ -3127,6 +3133,7 @@ fn create_region_overlay(handle: &AppHandle, screenshot_info: RegionSelectScreen
         }
 
         // Timeout - close overlay and treat as cancel
+        eprintln!("Region overlay: Timeout after 60 seconds");
         if let Some(overlay) = handle_clone.get_webview_window("region-overlay") {
             let _ = overlay.close();
         }
