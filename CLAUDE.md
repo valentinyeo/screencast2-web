@@ -188,6 +188,8 @@ Do NOT suggest `cargo build` or `cargo check` - Rust is not installed locally.
    })
    ```
 
+**IMPORTANT:** The exe filename is `screencast2.exe` (lowercase, no space) - NOT `Screencast 2.exe`!
+
 This is fully automatic - no manual steps needed!
 
 **DO NOT use base64 encoding or local_write_file for large files - it will crash the session!**
@@ -198,19 +200,25 @@ Run `/swap` to replace the exe locally.
 
 ---
 
-## Local Helper MCP Reference
+## Windows MCP Reference
 
 **Available when Claude Code runs on VPS (check: `uname -s` returns "Linux")**
 
+Windows MCP (Model Context Protocol) allows remote control of the Windows laptop from VPS Claude sessions.
+
+**MCP tool prefix:** `mcp__local-helper__*` (all tools prefixed with this)
+
 | Tool | Purpose |
 |------|---------|
-| `local_status` | Check if Windows agent is connected |
+| `local_status` | Check if Windows MCP is connected |
 | `local_gh_run_download` | Download GitHub Actions artifacts (for CI builds) |
 | `local_swap_exe` | Stop app, replace exe, restart (use after download) |
 | `local_gh_download` | Download GitHub Releases (for tagged versions) |
-| `local_read_file` | Read files from Windows |
+| `local_read_file` | Read files from Windows (use `tail` param for logs!) |
 | `local_list_dir` | List directories on Windows |
 | `local_write_file` | Write small text files (NOT for large binaries!) |
+| `local_get_app_info` | Get app version, status, and recent logs |
+| `local_start_app` | Launch configured Windows apps remotely |
 
 **For CI/CD builds, use `local_gh_run_download`. Never base64 encode large files!**
 
@@ -218,8 +226,9 @@ Run `/swap` to replace the exe locally.
 - `C:\Users\valen\AppData\Local` (Screencast2 install location)
 - `C:\Users\valen\Downloads`
 - `C:\Users\valen\Documents\GitHub`
+- `C:\Users\valen\.screencast2` (logs)
 
-**If not connected:** Tell user to run `local-helper.exe` from `C:\Users\valen\AppData\Local\WindowsBridge\`
+**If not connected:** Tell user to launch VPS Manager from the system tray
 
 ## Architecture
 
