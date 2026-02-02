@@ -2,6 +2,13 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.177] - 2026-02-02
+
+### Fixed
+- **Region selection: File-based logging** (SC2-107)
+  - Added log_debug() function that writes to logs.txt
+  - Logs are now readable via Local Helper MCP
+
 ## [0.1.176] - 2026-02-02
 
 ### Fixed

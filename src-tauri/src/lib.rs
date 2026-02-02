@@ -53,8 +53,8 @@ fn get_log_path() -> PathBuf {
     }
 }
 
-#[tauri::command]
-fn write_log(message: String) -> Result<(), String> {
+// Internal logging function callable from Rust
+fn log_debug(message: &str) {
     let log_path = get_log_path();
 
     // Create parent directory if it doesn't exist
@@ -66,16 +66,19 @@ fn write_log(message: String) -> Result<(), String> {
     let timestamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f").to_string();
     let log_entry = format!("[{}] {}\n", timestamp, message);
 
-    match std::fs::OpenOptions::new()
+    if let Ok(mut file) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(&log_path)
     {
-        Ok(mut file) => {
-            file.write_all(log_entry.as_bytes()).map_err(|e| e.to_string())
-        }
-        Err(e) => Err(e.to_string())
+        let _ = file.write_all(log_entry.as_bytes());
     }
+}
+
+#[tauri::command]
+fn write_log(message: String) -> Result<(), String> {
+    log_debug(&message);
+    Ok(())
 }
 
 #[tauri::command]
@@ -3075,7 +3078,7 @@ fn create_region_overlay(handle: &AppHandle, screenshot_info: RegionSelectScreen
     let handle_clone = handle.clone();
 
     std::thread::spawn(move || {
-        eprintln!("Region overlay: Polling thread started");
+        log_debug("Region overlay: Polling thread started");
 
         // Poll for result every 100ms, timeout after 60 seconds
         for poll_count in 0..600 {
@@ -3085,7 +3088,7 @@ fn create_region_overlay(handle: &AppHandle, screenshot_info: RegionSelectScreen
             let overlay = match handle_clone.get_webview_window("region-overlay") {
                 Some(w) => w,
                 None => {
-                    eprintln!("Region overlay: Window closed externally");
+                    log_debug("Region overlay: Window closed externally");
                     return;
                 }
             };
@@ -3095,35 +3098,35 @@ fn create_region_overlay(handle: &AppHandle, screenshot_info: RegionSelectScreen
             if let Ok(title) = overlay.title() {
                 // Log every 10 polls (1 second) to avoid spam
                 if poll_count % 10 == 0 {
-                    eprintln!("Region overlay: Poll #{}, title = '{}'", poll_count,
-                        if title.len() > 50 { format!("{}...", &title[..50]) } else { title.clone() });
+                    let title_preview = if title.len() > 50 { format!("{}...", &title[..50]) } else { title.clone() };
+                    log_debug(&format!("Region overlay: Poll #{}, title = '{}'", poll_count, title_preview));
                 }
 
                 if title.starts_with("RESULT:") {
-                    eprintln!("Region overlay: Got result signal!");
+                    log_debug("Region overlay: Got result signal!");
                     let parts: Vec<&str> = title.splitn(3, ':').collect();
                     if parts.len() >= 3 {
                         let event_name = parts[1];
                         let data_json = parts[2];
-                        eprintln!("Region overlay: event={}, data_len={}", event_name, data_json.len());
+                        log_debug(&format!("Region overlay: event={}, data_len={}", event_name, data_json.len()));
 
                         // Close the overlay first
                         let _ = overlay.close();
-                        eprintln!("Region overlay: Closed overlay window");
+                        log_debug("Region overlay: Closed overlay window");
 
                         if event_name == "overlay-complete" {
                             // Parse the data and emit the event
                             match serde_json::from_str::<serde_json::Value>(data_json) {
                                 Ok(data) => {
-                                    eprintln!("Region overlay: Emitting overlay-complete");
+                                    log_debug("Region overlay: Emitting overlay-complete");
                                     let _ = handle_clone.emit("overlay-complete", data);
                                 }
                                 Err(e) => {
-                                    eprintln!("Region overlay: Failed to parse JSON: {}", e);
+                                    log_debug(&format!("Region overlay: Failed to parse JSON: {}", e));
                                 }
                             }
                         } else if event_name == "overlay-cancel" {
-                            eprintln!("Region overlay: Emitting overlay-cancel");
+                            log_debug("Region overlay: Emitting overlay-cancel");
                             let _ = handle_clone.emit("overlay-cancel", serde_json::json!({}));
                         }
                         return;
@@ -3133,7 +3136,7 @@ fn create_region_overlay(handle: &AppHandle, screenshot_info: RegionSelectScreen
         }
 
         // Timeout - close overlay and treat as cancel
-        eprintln!("Region overlay: Timeout after 60 seconds");
+        log_debug("Region overlay: Timeout after 60 seconds");
         if let Some(overlay) = handle_clone.get_webview_window("region-overlay") {
             let _ = overlay.close();
         }

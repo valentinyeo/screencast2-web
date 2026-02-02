@@ -236,6 +236,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.177',
+    date: '2026-02-02',
+    changes: [
+      { type: 'fixed', text: 'Region selection: File-based logging (SC2-107)' },
+    ]
+  },
+  {
     version: '0.1.176',
     date: '2026-02-02',
     changes: [
