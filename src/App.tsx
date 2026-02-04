@@ -236,6 +236,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.179',
+    date: '2026-02-04',
+    changes: [
+      { type: 'fixed', text: 'Close to tray: Use native Windows API instead of Tauri hide()' },
+    ]
+  },
+  {
     version: '0.1.177',
     date: '2026-02-02',
     changes: [
@@ -6530,72 +6537,82 @@ If the user asks about something not mentioned in the transcript, politely expla
   // Auto-process video: transcribe and generate title
   // This reads from persistent file to avoid stale closures in onstop
   const autoProcessVideo = async (videoInfo: VideoInfo) => {
-    // Read API keys from persistent settings file
+    // Read API keys and upload secret from persistent settings file
     let storedApiKey = ''
     let storedOpenRouterKey = ''
+    let storedUploadSecretFromSettings = ''
 
     try {
       const settingsJson = await invoke<string>('read_settings')
       const settings = JSON.parse(settingsJson)
       storedApiKey = settings.apiKey || ''
       storedOpenRouterKey = settings.openRouterKey || ''
+      storedUploadSecretFromSettings = settings.uploadSecret || ''
     } catch (e) {
       // Fall back to localStorage for migration
       storedApiKey = localStorage.getItem('sc2-groq-apikey') || ''
       storedOpenRouterKey = localStorage.getItem('sc2-openrouter') || ''
+      storedUploadSecretFromSettings = localStorage.getItem('sc2-upload-secret') || ''
     }
 
-    if (!storedApiKey) {
-      addLog('Auto-transcribe skipped: No API key configured')
+    if (!storedApiKey && !storedUploadSecretFromSettings) {
+      addLog('Auto-process skipped: No API key or upload secret configured')
       return
     }
 
-    addLog(`Auto-transcribing video: ${videoInfo.filename}`)
+    addLog(`Auto-processing video: ${videoInfo.filename}`)
+
+    let transcript = ''
+    let transcriptSegments: TranscriptSegment[] = []
+    let customName = ''
+    let summary = ''
 
     try {
-      // Read video file
-      const response = await invoke<number[]>('read_file_bytes', { path: videoInfo.path })
-      const uint8Array = new Uint8Array(response)
-      const mimeType = videoInfo.filename.endsWith('.mp4') ? 'video/mp4' : 'video/webm'
-      const blob = new Blob([uint8Array], { type: mimeType })
+      // Step 1: Transcription (requires Groq API key)
+      if (storedApiKey) {
+        addLog('Transcribing video...')
+        // Read video file
+        const response = await invoke<number[]>('read_file_bytes', { path: videoInfo.path })
+        const uint8Array = new Uint8Array(response)
+        const mimeType = videoInfo.filename.endsWith('.mp4') ? 'video/mp4' : 'video/webm'
+        const blob = new Blob([uint8Array], { type: mimeType })
 
-      // Transcribe with Groq Whisper (with timestamps)
-      const formData = new FormData()
-      formData.append('file', blob, videoInfo.filename)
-      formData.append('model', 'whisper-large-v3')
-      formData.append('response_format', 'verbose_json')
-      formData.append('timestamp_granularities[]', 'segment')
+        // Transcribe with Groq Whisper (with timestamps)
+        const formData = new FormData()
+        formData.append('file', blob, videoInfo.filename)
+        formData.append('model', 'whisper-large-v3')
+        formData.append('response_format', 'verbose_json')
+        formData.append('timestamp_granularities[]', 'segment')
 
-      const transcriptResponse = await tauriFetch('https://api.groq.com/openai/v1/audio/transcriptions', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${storedApiKey}`
-        },
-        body: formData
-      })
+        const transcriptResponse = await tauriFetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${storedApiKey}`
+          },
+          body: formData
+        })
 
-      if (!transcriptResponse.ok) {
-        throw new Error(`Transcription API error: ${transcriptResponse.status}`)
+        if (!transcriptResponse.ok) {
+          addLog(`Transcription API error: ${transcriptResponse.status} - continuing with upload`)
+        } else {
+          const transcriptData = await transcriptResponse.json()
+          transcript = transcriptData.text
+          transcriptSegments = transcriptData.segments?.map((seg: any) => ({
+            start: seg.start,
+            end: seg.end,
+            text: seg.text
+          })) || []
+          addLog(`Transcription complete: ${transcript.slice(0, 100)}...`)
+        }
+      } else {
+        addLog('Transcription skipped: No Groq API key configured')
       }
 
-      const transcriptData = await transcriptResponse.json()
-      const transcript = transcriptData.text
-      const transcriptSegments: TranscriptSegment[] = transcriptData.segments?.map((seg: any) => ({
-        start: seg.start,
-        end: seg.end,
-        text: seg.text
-      })) || []
-      addLog(`Transcription complete: ${transcript.slice(0, 100)}...`)
-
-      // Generate title from transcript using AI
-      let customName = ''
+      // Step 2: Generate title from transcript using AI
       const titleKey = storedOpenRouterKey || storedApiKey
       if (titleKey && transcript.length > 10) {
         try {
           addLog('Generating title from transcript...')
-          // Use appropriate API based on which key is available
-          // OpenRouter key -> OpenRouter API
-          // Only Groq key -> Groq chat API (NOT OpenAI!)
           const titleApiUrl = storedOpenRouterKey
             ? 'https://openrouter.ai/api/v1/chat/completions'
             : 'https://api.groq.com/openai/v1/chat/completions'
@@ -6612,8 +6629,7 @@ If the user asks about something not mentioned in the transcript, politely expla
             method: 'POST',
             headers: titleHeaders,
             body: JSON.stringify({
-              // OpenRouter: use Claude Haiku, Groq: use fast Llama model
-              model: storedOpenRouterKey ? 'anthropic/claude-3.5-haiku' : 'llama-3.1-8b-instant',
+              model: storedOpenRouterKey ? 'anthropic/claude-haiku-4.5' : 'llama-3.1-8b-instant',
               messages: [
                 {
                   role: 'system',
@@ -6621,10 +6637,10 @@ If the user asks about something not mentioned in the transcript, politely expla
                 },
                 {
                   role: 'user',
-                  content: transcript.slice(0, 2000) // Limit context
+                  content: transcript.slice(0, 2000)
                 }
               ],
-              max_tokens: 50 // Increased from 30 to prevent cutoff
+              max_tokens: 50
             })
           })
 
@@ -6641,12 +6657,10 @@ If the user asks about something not mentioned in the transcript, politely expla
         }
       }
 
-      // Generate summary from transcript using AI
-      let summary = ''
+      // Step 3: Generate summary from transcript using AI
       const summaryKey = storedOpenRouterKey || storedApiKey
       if (summaryKey && transcript.length > 10) {
         addLog('Generating summary from transcript...')
-        // Use appropriate API based on which key is available
         const summaryApiUrl = storedOpenRouterKey
           ? 'https://openrouter.ai/api/v1/chat/completions'
           : 'https://api.groq.com/openai/v1/chat/completions'
@@ -6663,8 +6677,7 @@ If the user asks about something not mentioned in the transcript, politely expla
           method: 'POST',
           headers: summaryHeaders,
           body: JSON.stringify({
-            // OpenRouter: use Claude Haiku, Groq: use fast Llama model
-            model: storedOpenRouterKey ? 'anthropic/claude-3.5-haiku' : 'llama-3.1-8b-instant',
+            model: storedOpenRouterKey ? 'anthropic/claude-haiku-4.5' : 'llama-3.1-8b-instant',
             messages: [
               {
                 role: 'system',
@@ -6697,16 +6710,21 @@ If the user asks about something not mentioned in the transcript, politely expla
         }
       }
 
-      // Update video in localStorage
+      // Step 4: Update video in localStorage with any AI data we generated
       let storedVideos = JSON.parse(localStorage.getItem('sc2-videos') || '[]')
       let updatedVideos = storedVideos.map((v: VideoInfo) =>
-        v.id === videoInfo.id ? { ...v, transcript, transcriptSegments, summary, customName: customName || v.customName } : v
+        v.id === videoInfo.id ? {
+          ...v,
+          ...(transcript ? { transcript, transcriptSegments } : {}),
+          ...(summary ? { summary } : {}),
+          ...(customName ? { customName } : {})
+        } : v
       )
       localStorage.setItem('sc2-videos', JSON.stringify(updatedVideos))
       setVideos(updatedVideos)
 
-      // Auto-upload to Cloudflare if uploadSecret is set
-      const storedUploadSecret = localStorage.getItem('sc2-upload-secret')
+      // Step 5: Auto-upload to Cloudflare (independent of transcription)
+      const storedUploadSecret = storedUploadSecretFromSettings
       if (storedUploadSecret) {
         addLog('Auto-uploading to Cloudflare...')
         const maxRetries = 3
@@ -6833,7 +6851,7 @@ If the user asks about something not mentioned in the transcript, politely expla
       addLog('Auto-processing complete')
 
     } catch (error) {
-      addLog(`Auto-transcribe error: ${error}`)
+      addLog(`Auto-process error: ${error}`)
     }
   }
 
@@ -6900,7 +6918,7 @@ If the user asks about something not mentioned in the transcript, politely expla
         headers,
         body: JSON.stringify({
           // OpenRouter: use Claude Haiku, Groq: use fast Llama model
-          model: storedOpenRouterKey ? 'anthropic/claude-3.5-haiku' : 'llama-3.1-8b-instant',
+          model: storedOpenRouterKey ? 'anthropic/claude-haiku-4.5' : 'llama-3.1-8b-instant',
           messages: [
             {
               role: 'system',
@@ -7111,7 +7129,7 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           headers: summaryHeaders,
           body: JSON.stringify({
             // OpenRouter: use Claude Haiku, Groq: use fast Llama model
-            model: openRouterKey ? 'anthropic/claude-3.5-haiku' : 'llama-3.1-8b-instant',
+            model: openRouterKey ? 'anthropic/claude-haiku-4.5' : 'llama-3.1-8b-instant',
             messages: [
               {
                 role: 'system',
@@ -8065,6 +8083,26 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
             {selectedVideo.bitrate && ` @ ${Math.round(parseInt(selectedVideo.bitrate) / 1000)}kbps`}
           </div>
 
+          {/* Local Path */}
+          {selectedVideo.path && (
+            <div style={styles.cloudflareUrlBox}>
+              <span style={styles.cloudflareLabel}>Local:</span>
+              <span
+                style={{...styles.cloudflareLink, cursor: 'pointer'}}
+                onClick={() => invoke('open_folder', { path: selectedVideo.path })}
+                title="Click to open containing folder"
+              >
+                {selectedVideo.path}
+              </span>
+              <button
+                style={styles.copyUrlButton}
+                onClick={() => copyToClipboard(selectedVideo.path)}
+              >
+                Copy
+              </button>
+            </div>
+          )}
+
           {/* Cloudflare URL */}
           {selectedVideo.cloudflareUrl && (
             <div style={styles.cloudflareUrlBox}>
@@ -8932,6 +8970,26 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
           <div style={styles.videoDetailMeta}>
             {formatDate(selectedScreenshot.date)} • {formatSize(selectedScreenshot.size)}
           </div>
+
+          {/* Local Path */}
+          {selectedScreenshot.path && (
+            <div style={styles.cloudflareUrlBox}>
+              <span style={styles.cloudflareLabel}>Local:</span>
+              <span
+                style={{...styles.cloudflareLink, cursor: 'pointer'}}
+                onClick={() => invoke('open_folder', { path: selectedScreenshot.path })}
+                title="Click to open containing folder"
+              >
+                {selectedScreenshot.path}
+              </span>
+              <button
+                style={styles.copyUrlButton}
+                onClick={() => copyToClipboard(selectedScreenshot.path)}
+              >
+                Copy
+              </button>
+            </div>
+          )}
 
           {/* Cloudflare URL */}
           {selectedScreenshot.cloudflareUrl && (

@@ -2,6 +2,13 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.179] - 2026-02-04
+
+### Fixed
+- **Close to tray: Use native Windows API**
+  - Replaced Tauri's `window.hide()` with direct `ShowWindow(hwnd, SW_HIDE)` call
+  - Tauri's hide was silently failing, causing X button to do nothing
+
 ## [0.1.177] - 2026-02-02
 
 ### Fixed

@@ -3652,9 +3652,18 @@ pub fn run() {
                 // Only minimize to tray for the main window
                 // Other windows (like overlay) should close normally
                 if window.label() == "main" {
-                    // Hide window to tray instead of closing
-                    if let Err(e) = window.hide() {
-                        eprintln!("Failed to hide main window: {:?}", e);
+                    // Use native Windows API to hide - Tauri's window.hide() can silently fail
+                    #[cfg(target_os = "windows")]
+                    {
+                        use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+                        if let Ok(hwnd) = window.hwnd() {
+                            let hwnd = hwnd.0 as windows_sys::Win32::Foundation::HWND;
+                            unsafe { ShowWindow(hwnd, SW_HIDE); }
+                        }
+                    }
+                    #[cfg(not(target_os = "windows"))]
+                    {
+                        let _ = window.hide();
                     }
                     api.prevent_close();
                 }
