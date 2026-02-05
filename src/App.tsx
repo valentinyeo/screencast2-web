@@ -236,6 +236,14 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.180',
+    date: '2026-02-05',
+    changes: [
+      { type: 'added', text: 'Settings diagnostics: file path display, Open Folder button, Verify Now button (SC2-123)' },
+      { type: 'fixed', text: 'Local path display in video/screenshot detail pages (SC2-114)' },
+    ]
+  },
+  {
     version: '0.1.179',
     date: '2026-02-04',
     changes: [
@@ -2834,6 +2842,7 @@ export default function App() {
   const [ffmpegRecording, setFfmpegRecording] = useState(false)
   const [, setFfmpegOutputPath] = useState<string | null>(null)
   const [uploadSecret, setUploadSecret] = useState('')
+  const [settingsPath, setSettingsPath] = useState('')
   const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([])
   const [selectedMic, setSelectedMic] = useState<string>('default')
   const [availableWebcams, setAvailableWebcams] = useState<string[]>([])
@@ -3257,6 +3266,10 @@ export default function App() {
   useEffect(() => {
     const loadSettings = async () => {
       try {
+        // Get the settings file path for display
+        const path = await invoke<string>('get_settings_path_string')
+        setSettingsPath(path)
+
         const settingsJson = await invoke<string>('read_settings')
         const settings = JSON.parse(settingsJson)
         if (settings.apiKey) setApiKey(settings.apiKey)
@@ -3265,7 +3278,7 @@ export default function App() {
         if (settings.codec) setCodec(settings.codec)
         if (settings.bitrate) setBitrate(settings.bitrate)
         if (settings.saveLocation) setSaveLocation(settings.saveLocation)
-        addLog('Settings loaded from file')
+        addLog(`Settings loaded from file: ${path}`)
       } catch (e) {
         // Fall back to localStorage for migration
         const stored = localStorage.getItem('sc2-groq-apikey')
@@ -6541,22 +6554,38 @@ If the user asks about something not mentioned in the transcript, politely expla
     let storedApiKey = ''
     let storedOpenRouterKey = ''
     let storedUploadSecretFromSettings = ''
+    let settingsSource = 'none'
 
     try {
       const settingsJson = await invoke<string>('read_settings')
+      addLog(`[DEBUG] Settings file contents: ${settingsJson.length} chars`)
       const settings = JSON.parse(settingsJson)
       storedApiKey = settings.apiKey || ''
       storedOpenRouterKey = settings.openRouterKey || ''
       storedUploadSecretFromSettings = settings.uploadSecret || ''
+      settingsSource = 'file'
+
+      // Log which keys are present (without revealing the actual keys)
+      const hasGroq = storedApiKey.length > 0
+      const hasOpenRouter = storedOpenRouterKey.length > 0
+      const hasUploadSecret = storedUploadSecretFromSettings.length > 0
+      addLog(`[DEBUG] Settings loaded from file - Groq: ${hasGroq}, OpenRouter: ${hasOpenRouter}, UploadSecret: ${hasUploadSecret}`)
     } catch (e) {
       // Fall back to localStorage for migration
+      addLog(`[DEBUG] Settings file read failed, trying localStorage: ${e}`)
       storedApiKey = localStorage.getItem('sc2-groq-apikey') || ''
       storedOpenRouterKey = localStorage.getItem('sc2-openrouter') || ''
       storedUploadSecretFromSettings = localStorage.getItem('sc2-upload-secret') || ''
+      settingsSource = 'localStorage'
+
+      const hasGroq = storedApiKey.length > 0
+      const hasOpenRouter = storedOpenRouterKey.length > 0
+      const hasUploadSecret = storedUploadSecretFromSettings.length > 0
+      addLog(`[DEBUG] Settings loaded from localStorage - Groq: ${hasGroq}, OpenRouter: ${hasOpenRouter}, UploadSecret: ${hasUploadSecret}`)
     }
 
     if (!storedApiKey && !storedUploadSecretFromSettings) {
-      addLog('Auto-process skipped: No API key or upload secret configured')
+      addLog(`Auto-process skipped: No API key or upload secret configured (source: ${settingsSource})`)
       return
     }
 
@@ -9711,6 +9740,24 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
 
               <div style={styles.settingGroup}>
                 <h3 style={styles.groupTitle}>AI Features</h3>
+                {settingsPath && (
+                  <div style={{ ...styles.settingCard, background: theme.bgSecondary, border: `1px solid ${theme.border}` }}>
+                    <div style={styles.settingInfo}>
+                      <div style={styles.settingTitle}>Settings File Location</div>
+                      <div style={{ ...styles.settingDesc, fontFamily: 'monospace', fontSize: '11px', wordBreak: 'break-all' }}>{settingsPath}</div>
+                    </div>
+                    <button
+                      style={{ ...styles.browseButton, fontSize: '11px', padding: '4px 8px' }}
+                      onClick={() => {
+                        // Open the folder containing the settings file
+                        const folder = settingsPath.substring(0, settingsPath.lastIndexOf('\\') || settingsPath.lastIndexOf('/'))
+                        invoke('open_folder', { path: folder }).catch(() => {})
+                      }}
+                    >
+                      Open Folder
+                    </button>
+                  </div>
+                )}
                 <div style={styles.settingCard}>
                   <div style={styles.settingInfo}>
                     <div style={styles.settingTitle}>Groq Whisper API Key</div>
@@ -9762,6 +9809,45 @@ Keep topics meaningful - don't create too many small segments. Aim for 3-7 topic
                     }}
                     placeholder="sc2-..."
                   />
+                </div>
+              </div>
+
+              <div style={styles.settingGroup}>
+                <h3 style={styles.groupTitle}>Diagnostics</h3>
+                <div style={styles.settingCard}>
+                  <div style={styles.settingInfo}>
+                    <div style={styles.settingTitle}>Verify Settings</div>
+                    <div style={styles.settingDesc}>Check if API keys are saved correctly to the settings file</div>
+                  </div>
+                  <button
+                    style={styles.browseButton}
+                    onClick={async () => {
+                      try {
+                        const settingsJson = await invoke<string>('read_settings')
+                        const settings = JSON.parse(settingsJson)
+                        const hasGroq = (settings.apiKey || '').length > 0
+                        const hasOpenRouter = (settings.openRouterKey || '').length > 0
+                        const hasUploadSecret = (settings.uploadSecret || '').length > 0
+
+                        addLog(`[VERIFY] Settings file: ${settingsPath}`)
+                        addLog(`[VERIFY] File contents: ${settingsJson.length} characters`)
+                        addLog(`[VERIFY] Groq API Key: ${hasGroq ? '✓ Present' : '✗ Missing'}`)
+                        addLog(`[VERIFY] OpenRouter Key: ${hasOpenRouter ? '✓ Present' : '✗ Missing'}`)
+                        addLog(`[VERIFY] Upload Secret: ${hasUploadSecret ? '✓ Present' : '✗ Missing'}`)
+
+                        const allOk = hasGroq && hasUploadSecret
+                        if (allOk) {
+                          addLog('[VERIFY] ✓ All required settings are configured!')
+                        } else {
+                          addLog('[VERIFY] ✗ Some settings are missing - auto-processing may be skipped')
+                        }
+                      } catch (e) {
+                        addLog(`[VERIFY] ✗ Failed to read settings: ${e}`)
+                      }
+                    }}
+                  >
+                    Verify Now
+                  </button>
                 </div>
               </div>
 

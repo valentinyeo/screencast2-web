@@ -548,6 +548,11 @@ fn write_settings(settings: String) -> Result<bool, String> {
     Ok(true)
 }
 
+#[tauri::command]
+fn get_settings_path_string() -> String {
+    get_settings_path().to_string_lossy().to_string()
+}
+
 // Helper to get save location from settings, falling back to default
 fn get_save_location_from_settings() -> String {
     // Try to read settings file
@@ -3245,6 +3250,7 @@ pub fn run() {
             crop_screenshot,
             read_settings,
             write_settings,
+            get_settings_path_string,
             get_video_duration,
             compress_video,
             copy_file,

@@ -2,6 +2,21 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.180] - 2026-02-05
+
+### Added
+- **Settings diagnostics** (SC2-123)
+  - Settings file path now shown in AI Features section
+  - "Open Folder" button to navigate to settings directory
+  - "Verify Now" button to check if API keys are saved correctly
+  - Debug logging in autoProcessVideo() shows settings source and key presence
+
+### Fixed
+- **Local path display** (SC2-114)
+  - Video and screenshot detail pages now show local file path
+  - Click path to open folder in Explorer with file selected
+  - Copy button to copy path to clipboard
+
 ## [0.1.179] - 2026-02-04
 
 ### Fixed
