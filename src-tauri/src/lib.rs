@@ -1840,6 +1840,92 @@ fn get_cursor_position() -> (i32, i32) {
     }
 }
 
+// Get the logical position of the monitor containing a given point using MonitorFromPoint.
+// This handles DPI scaling correctly, unlike comparing coords against physical pixel dimensions.
+#[cfg(target_os = "windows")]
+fn get_monitor_position_for_point(px: i32, py: i32) -> Option<(i32, i32)> {
+    use std::mem::zeroed;
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct POINT {
+        x: i32,
+        y: i32,
+    }
+
+    #[repr(C)]
+    struct RECT {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+
+    #[repr(C)]
+    struct MONITORINFO {
+        cb_size: u32,
+        rc_monitor: RECT,
+        rc_work: RECT,
+        dw_flags: u32,
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn MonitorFromPoint(pt: POINT, dwFlags: u32) -> *mut std::ffi::c_void;
+        fn GetMonitorInfoW(hMonitor: *mut std::ffi::c_void, lpmi: *mut MONITORINFO) -> i32;
+    }
+
+    const MONITOR_DEFAULTTONEAREST: u32 = 2;
+
+    unsafe {
+        let pt = POINT { x: px, y: py };
+        let hmonitor = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+        if hmonitor.is_null() {
+            return None;
+        }
+
+        let mut info: MONITORINFO = zeroed();
+        info.cb_size = std::mem::size_of::<MONITORINFO>() as u32;
+        if GetMonitorInfoW(hmonitor, &mut info) == 0 {
+            return None;
+        }
+
+        // Return the monitor's top-left position in logical coordinates
+        Some((info.rc_monitor.left, info.rc_monitor.top))
+    }
+}
+
+// Find the screenshots::Screen matching the monitor that contains a given point.
+// Uses MonitorFromPoint for correct DPI-aware detection, falls back to bounds check.
+fn find_screen_for_point(screens: &[screenshots::Screen], px: i32, py: i32) -> Option<&screenshots::Screen> {
+    #[cfg(target_os = "windows")]
+    {
+        if let Some((mon_x, mon_y)) = get_monitor_position_for_point(px, py) {
+            if let Some(screen) = screens.iter().find(|s| {
+                s.display_info.x == mon_x && s.display_info.y == mon_y
+            }) {
+                return Some(screen);
+            }
+        }
+    }
+
+    // Fallback: manual bounds check (may be wrong with DPI scaling)
+    screens.iter().find(|s| {
+        let info = s.display_info;
+        let x = info.x;
+        let y = info.y;
+        let w = info.width as i32;
+        let h = info.height as i32;
+        px >= x && px < x + w && py >= y && py < y + h
+    })
+}
+
+// Convenience: find the screen under the cursor
+fn find_cursor_screen(screens: &[screenshots::Screen]) -> Option<&screenshots::Screen> {
+    let (cx, cy) = get_cursor_position();
+    find_screen_for_point(screens, cx, cy)
+}
+
 // Get default audio device for FFmpeg dshow capture
 #[cfg(target_os = "windows")]
 fn get_default_audio_device() -> Option<String> {
@@ -2445,21 +2531,13 @@ fn cleanup_orphaned_ffmpeg_on_startup() {
 fn capture_screenshot(output_dir: String) -> Result<String, String> {
     use screenshots::Screen;
 
-    // Get cursor position to determine which monitor to capture
-    let (cursor_x, cursor_y) = get_cursor_position();
-
     // Get all screens
     let screens = Screen::all().map_err(|e| format!("Failed to get screens: {}", e))?;
 
-    // Find screen containing cursor position
-    let screen = screens.iter().find(|s| {
-        let info = s.display_info;
-        let x = info.x;
-        let y = info.y;
-        let w = info.width as i32;
-        let h = info.height as i32;
-        cursor_x >= x && cursor_x < x + w && cursor_y >= y && cursor_y < y + h
-    }).or_else(|| screens.first()).ok_or("No screens found")?;
+    // Find screen containing cursor (DPI-aware via MonitorFromPoint)
+    let screen = find_cursor_screen(&screens)
+        .or_else(|| screens.first())
+        .ok_or("No screens found")?;
 
     // Capture screenshot - this is instant using native DirectX capture
     let capture = screen.capture().map_err(|e| format!("Failed to capture screen: {}", e))?;
@@ -2798,15 +2876,10 @@ fn capture_active_window(output_dir: String) -> Result<String, String> {
     // Get all screens to find which one contains the window
     let screens = Screen::all().map_err(|e| format!("Failed to get screens: {}", e))?;
 
-    // Find screen containing the window's top-left corner
-    let screen = screens.iter().find(|s| {
-        let info = s.display_info;
-        let x = info.x;
-        let y = info.y;
-        let w = info.width as i32;
-        let h = info.height as i32;
-        win_x >= x && win_x < x + w && win_y >= y && win_y < y + h
-    }).or_else(|| screens.first()).ok_or("No screens found")?;
+    // Find screen containing the window's top-left corner (DPI-aware)
+    let screen = find_screen_for_point(&screens, win_x, win_y)
+        .or_else(|| screens.first())
+        .ok_or("No screens found")?;
 
     // Capture the full screen first
     let capture = screen.capture().map_err(|e| format!("Failed to capture screen: {}", e))?;
@@ -2850,15 +2923,10 @@ fn capture_region(output_dir: String, x: i32, y: i32, width: u32, height: u32) -
     // Get all screens
     let screens = Screen::all().map_err(|e| format!("Failed to get screens: {}", e))?;
 
-    // Find screen containing the region's top-left corner
-    let screen = screens.iter().find(|s| {
-        let info = s.display_info;
-        let sx = info.x;
-        let sy = info.y;
-        let sw = info.width as i32;
-        let sh = info.height as i32;
-        x >= sx && x < sx + sw && y >= sy && y < sy + sh
-    }).or_else(|| screens.first()).ok_or("No screens found")?;
+    // Find screen containing the region's top-left corner (DPI-aware)
+    let screen = find_screen_for_point(&screens, x, y)
+        .or_else(|| screens.first())
+        .ok_or("No screens found")?;
 
     // Capture the full screen first
     let capture = screen.capture().map_err(|e| format!("Failed to capture screen: {}", e))?;
@@ -2910,21 +2978,13 @@ struct RegionSelectScreenshot {
 fn capture_screenshot_to_temp() -> Result<RegionSelectScreenshot, String> {
     use screenshots::Screen;
 
-    // Get cursor position to determine which monitor to capture
-    let (cursor_x, cursor_y) = get_cursor_position();
-
     // Get all screens
     let screens = Screen::all().map_err(|e| format!("Failed to get screens: {}", e))?;
 
-    // Find screen containing cursor position
-    let screen = screens.iter().find(|s| {
-        let info = s.display_info;
-        let x = info.x;
-        let y = info.y;
-        let w = info.width as i32;
-        let h = info.height as i32;
-        cursor_x >= x && cursor_x < x + w && cursor_y >= y && cursor_y < y + h
-    }).or_else(|| screens.first()).ok_or("No screens found")?;
+    // Find screen containing cursor (DPI-aware via MonitorFromPoint)
+    let screen = find_cursor_screen(&screens)
+        .or_else(|| screens.first())
+        .ok_or("No screens found")?;
 
     // Get monitor offset for coordinate conversion
     let monitor_x = screen.display_info.x;

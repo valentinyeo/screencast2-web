@@ -236,6 +236,13 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.181',
+    date: '2026-02-08',
+    changes: [
+      { type: 'fixed', text: 'Screenshot: Fix wrong monitor capture on multi-monitor DPI setups' },
+    ]
+  },
+  {
     version: '0.1.180',
     date: '2026-02-05',
     changes: [

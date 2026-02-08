@@ -2,6 +2,14 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.181] - 2026-02-08
+
+### Fixed
+- **Screenshot: Fix wrong monitor capture on multi-monitor setups with DPI scaling**
+  - Used Windows `MonitorFromPoint` API for DPI-aware monitor detection
+  - Old code compared logical cursor coords against physical pixel dimensions, causing wrong monitor match
+  - Affects all screenshot hotkeys: Ctrl+Alt+S, Ctrl+Alt+A, Ctrl+Alt+F, Ctrl+Alt+W, Ctrl+Alt+D
+
 ## [0.1.180] - 2026-02-05
 
 ### Added
