@@ -8,19 +8,613 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   // Check if requesting a screenshot (direct PNG file)
   if (id.endsWith('.png')) {
-    // Strip .png suffix to get the base ID for R2 lookup
     const screenshotKey = id;
-    const screenshot = await context.env.VIDEOS.get(screenshotKey);
-    if (!screenshot) {
+    const fetchDest = context.request.headers.get('Sec-Fetch-Dest');
+    const isBrowserNav = fetchDest === 'document';
+
+    // Browser navigation → HTML editor with pen widget
+    // Everything else (curl, AI tools, <img> tags) → raw PNG
+    if (!isBrowserNav) {
+      const screenshot = await context.env.VIDEOS.get(screenshotKey);
+      if (!screenshot) {
+        return new Response('Screenshot not found', { status: 404 });
+      }
+      return new Response(screenshot.body, {
+        headers: {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
+          'Vary': 'Sec-Fetch-Dest'
+        }
+      });
+    }
+
+    // Serve HTML editor page
+    const head = await context.env.VIDEOS.head(screenshotKey);
+    if (!head) {
       return new Response('Screenshot not found', { status: 404 });
     }
-    // Use shorter cache + stale-while-revalidate to support edited screenshots
-    // CDN caches for 1 hour, but serves stale content while revalidating
-    // Browser respects ?v= query param for cache busting on edits
-    return new Response(screenshot.body, {
+
+    // Serve HTML page with annotation widget
+    const screenshotHtml = `<!DOCTYPE html>
+<html lang="en" style="color-scheme: dark;">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#000">
+  <title>${id} - Screencast2</title>
+  <style>
+    @font-face {
+      font-family: 'Geist';
+      src: url('https://cdn.vercel.com/fonts/geist/GeistVF.woff2') format('woff2');
+      font-weight: 100 900;
+      font-display: swap;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; overflow: hidden; }
+    body {
+      font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0a0a0a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Image container */
+    .img-wrap {
+      position: relative;
+      max-width: 100vw;
+      max-height: 100vh;
+      line-height: 0;
+    }
+    .img-wrap img {
+      max-width: 100vw;
+      max-height: 100vh;
+      display: block;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    /* Drawing canvas overlays the image exactly */
+    #drawCanvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    /* Floating pen widget */
+    .widget {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    /* Expanded toolbar */
+    .widget-toolbar {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px;
+      background: rgba(10, 10, 10, 0.95);
+      border: 1px solid #333;
+      border-radius: 10px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .widget-toolbar.open { display: flex; }
+
+    .widget-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .w-btn {
+      padding: 6px 10px;
+      font-size: 12px;
+      font-family: inherit;
+      background: transparent;
+      border: 1px solid transparent;
+      color: #888;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: color 0.15s, border-color 0.15s, background 0.15s;
+      white-space: nowrap;
+    }
+    .w-btn:hover { color: #fff; background: rgba(255,255,255,0.06); }
+    .w-btn.active { color: #fff; border-color: #0070f3; background: rgba(0,112,243,0.12); }
+
+    .w-swatch {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: border-color 0.15s, transform 0.1s;
+    }
+    .w-swatch:hover { transform: scale(1.15); }
+    .w-swatch.active { border-color: #fff; }
+
+    .w-save {
+      padding: 6px 14px;
+      font-size: 12px;
+      font-family: inherit;
+      background: #0070f3;
+      border: none;
+      color: #fff;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.15s;
+      width: 100%;
+    }
+    .w-save:hover { background: #005cd1; }
+    .w-save:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .w-secondary {
+      padding: 6px 14px;
+      font-size: 12px;
+      font-family: inherit;
+      background: transparent;
+      border: 1px solid #333;
+      color: #888;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: color 0.15s, background 0.15s;
+      width: 100%;
+    }
+    .w-secondary:hover { color: #fff; background: rgba(255,255,255,0.06); }
+
+    /* Pen toggle button */
+    .pen-toggle {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: rgba(10, 10, 10, 0.9);
+      border: 1px solid #333;
+      color: #888;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: color 0.15s, border-color 0.15s, background 0.15s;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    .pen-toggle:hover { color: #fff; border-color: #555; }
+    .pen-toggle.has-edits { color: #0070f3; border-color: #0070f3; }
+    .pen-toggle svg { width: 20px; height: 20px; }
+
+    /* Saving overlay */
+    .saving-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.6);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+    }
+    .saving-overlay.show { display: flex; }
+    .saving-box {
+      padding: 20px 36px;
+      background: #0a0a0a;
+      border: 1px solid #333;
+      border-radius: 8px;
+      font-size: 14px;
+      color: #fff;
+      font-family: 'Geist', sans-serif;
+    }
+  </style>
+</head>
+<body>
+  <div class="img-wrap" id="imgWrap">
+    <img id="screenshot" src="/${id}?t=${Date.now()}" crossorigin="anonymous" alt="Screenshot" />
+    <canvas id="drawCanvas"></canvas>
+  </div>
+
+  <div class="widget">
+    <div class="widget-toolbar" id="toolbar">
+      <!-- Tools -->
+      <div class="widget-row">
+        <button class="w-btn active" data-tool="arrow">Arrow</button>
+        <button class="w-btn" data-tool="rect">Rect</button>
+        <button class="w-btn" data-tool="pen">Pen</button>
+        <button class="w-btn" data-tool="crop">Crop</button>
+      </div>
+      <!-- Colors -->
+      <div class="widget-row">
+        <div class="w-swatch active" data-color="#ff3333" style="background:#ff3333;" title="Red"></div>
+        <div class="w-swatch" data-color="#ffcc00" style="background:#ffcc00;" title="Yellow"></div>
+        <div class="w-swatch" data-color="#22c55e" style="background:#22c55e;" title="Green"></div>
+        <div class="w-swatch" data-color="#3b82f6" style="background:#3b82f6;" title="Blue"></div>
+        <div class="w-swatch" data-color="#ffffff" style="background:#ffffff;" title="White"></div>
+      </div>
+      <!-- Widths -->
+      <div class="widget-row">
+        <button class="w-btn" data-width="2">Thin</button>
+        <button class="w-btn active" data-width="4">Med</button>
+        <button class="w-btn" data-width="8">Thick</button>
+      </div>
+      <!-- Actions -->
+      <div class="widget-row" style="gap: 6px;">
+        <button class="w-secondary" id="undoBtn" style="flex:1;">Undo</button>
+        <button class="w-secondary" id="clearBtn" style="flex:1;">Clear</button>
+      </div>
+      <button class="w-save" id="applyCropBtn" style="display:none; background:#22c55e;">Apply Crop</button>
+      <button class="w-save" id="saveBtn">Save</button>
+    </div>
+    <div class="widget-row" style="gap: 8px; align-items: center;">
+      <button class="w-save floating-save" id="floatingSave" style="display:none; width:auto; padding:8px 18px; font-size:13px; border-radius:22px;">Save</button>
+      <button class="pen-toggle" id="penToggle" title="Annotation tools">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="saving-overlay" id="savingOverlay">
+    <div class="saving-box">Saving...</div>
+  </div>
+
+  <script>
+    const SCREENSHOT_ID = '${id}';
+    const img = document.getElementById('screenshot');
+    const canvas = document.getElementById('drawCanvas');
+    const ctx = canvas.getContext('2d');
+    const toolbar = document.getElementById('toolbar');
+    const penToggle = document.getElementById('penToggle');
+    const savingOverlay = document.getElementById('savingOverlay');
+
+    let currentTool = 'arrow';
+    let currentColor = '#ff3333';
+    let currentWidth = 4;
+    let undoStack = [];
+    const MAX_UNDO = 20;
+    let isDrawing = false;
+    let startX = 0, startY = 0;
+    let lastSnapshot = null;
+    let penPoints = [];
+    let hasEdits = false;
+    let cropRect = null; // {x, y, w, h} in canvas coords
+
+    // Size canvas to match image native resolution
+    function sizeCanvas() {
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      // Restore last state if we had one
+      if (undoStack.length > 0) {
+        ctx.putImageData(undoStack[undoStack.length - 1], 0, 0);
+      }
+    }
+
+    img.addEventListener('load', () => {
+      sizeCanvas();
+      pushUndo();
+    });
+
+    // Coordinate mapping: CSS pixel → canvas pixel
+    function getCoords(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (e.clientX - rect.left) * (canvas.width / rect.width),
+        y: (e.clientY - rect.top) * (canvas.height / rect.height)
+      };
+    }
+
+    // Undo stack
+    function pushUndo() {
+      if (undoStack.length >= MAX_UNDO) undoStack.shift();
+      undoStack.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+    }
+
+    function undo() {
+      if (undoStack.length <= 1) return;
+      undoStack.pop();
+      ctx.putImageData(undoStack[undoStack.length - 1], 0, 0);
+      hasEdits = undoStack.length > 1;
+      penToggle.classList.toggle('has-edits', hasEdits);
+      document.getElementById('floatingSave').style.display = hasEdits ? 'block' : 'none';
+    }
+
+    function clearAll() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      pushUndo();
+      hasEdits = false;
+      penToggle.classList.remove('has-edits');
+      document.getElementById('floatingSave').style.display = 'none';
+    }
+
+    // Drawing functions
+    function drawArrow(cx, x1, y1, x2, y2, color, width) {
+      const headLen = Math.max(width * 4, 16);
+      const angle = Math.atan2(y2 - y1, x2 - x1);
+      cx.strokeStyle = color;
+      cx.lineWidth = width;
+      cx.lineCap = 'round';
+      cx.lineJoin = 'round';
+      cx.beginPath();
+      cx.moveTo(x1, y1);
+      cx.lineTo(x2, y2);
+      cx.stroke();
+      cx.beginPath();
+      cx.moveTo(x2, y2);
+      cx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+      cx.moveTo(x2, y2);
+      cx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+      cx.stroke();
+    }
+
+    function drawRect(cx, x1, y1, x2, y2, color, width) {
+      cx.strokeStyle = color;
+      cx.lineWidth = width;
+      cx.lineJoin = 'round';
+      cx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+    }
+
+    // Pointer events — drawing works immediately
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      isDrawing = true;
+      const pos = getCoords(e);
+      startX = pos.x;
+      startY = pos.y;
+      lastSnapshot = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+      if (currentTool === 'pen') {
+        penPoints = [pos];
+        ctx.strokeStyle = currentColor;
+        ctx.lineWidth = currentWidth;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(pos.x, pos.y);
+      }
+      if (currentTool === 'crop') {
+        cropRect = null;
+        document.getElementById('applyCropBtn').style.display = 'none';
+      }
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!isDrawing) return;
+      const pos = getCoords(e);
+      if (currentTool === 'pen') {
+        ctx.lineTo(pos.x, pos.y);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(pos.x, pos.y);
+        penPoints.push(pos);
+      } else if (currentTool === 'crop') {
+        // Draw crop overlay
+        ctx.putImageData(lastSnapshot, 0, 0);
+        const cx = Math.min(startX, pos.x), cy = Math.min(startY, pos.y);
+        const cw = Math.abs(pos.x - startX), ch = Math.abs(pos.y - startY);
+        // Dim everything outside crop
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        // Clear the crop area to show original
+        ctx.clearRect(cx, cy, cw, ch);
+        // Restore annotations inside crop area
+        if (lastSnapshot) {
+          const tempCanvas = document.createElement('canvas');
+          tempCanvas.width = canvas.width;
+          tempCanvas.height = canvas.height;
+          const tempCtx = tempCanvas.getContext('2d');
+          tempCtx.putImageData(lastSnapshot, 0, 0);
+          ctx.drawImage(tempCanvas, cx, cy, cw, ch, cx, cy, cw, ch);
+        }
+        // Draw crop border
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(cx, cy, cw, ch);
+        ctx.setLineDash([]);
+      } else {
+        ctx.putImageData(lastSnapshot, 0, 0);
+        if (currentTool === 'arrow') drawArrow(ctx, startX, startY, pos.x, pos.y, currentColor, currentWidth);
+        else if (currentTool === 'rect') drawRect(ctx, startX, startY, pos.x, pos.y, currentColor, currentWidth);
+      }
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+      if (!isDrawing) return;
+      isDrawing = false;
+      const pos = getCoords(e);
+      const dx = pos.x - startX, dy = pos.y - startY;
+
+      if (currentTool === 'crop') {
+        if (Math.abs(dx) > 10 && Math.abs(dy) > 10) {
+          cropRect = {
+            x: Math.min(startX, pos.x),
+            y: Math.min(startY, pos.y),
+            w: Math.abs(dx),
+            h: Math.abs(dy)
+          };
+          // Show apply button and open toolbar
+          document.getElementById('applyCropBtn').style.display = 'block';
+          toolbar.classList.add('open');
+        } else {
+          // Too small, cancel
+          ctx.putImageData(lastSnapshot, 0, 0);
+        }
+        return;
+      }
+
+      if (currentTool === 'pen') {
+        ctx.beginPath();
+      }
+      if (currentTool !== 'pen' && Math.abs(dx) < 2 && Math.abs(dy) < 2) {
+        ctx.putImageData(lastSnapshot, 0, 0);
+        return;
+      }
+      pushUndo();
+      hasEdits = true;
+      penToggle.classList.add('has-edits');
+      document.getElementById('floatingSave').style.display = 'block';
+      lastSnapshot = null;
+    });
+
+    // Toggle toolbar
+    penToggle.addEventListener('click', () => {
+      toolbar.classList.toggle('open');
+    });
+
+    // Tool selection
+    document.querySelectorAll('.w-btn[data-tool]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.w-btn[data-tool]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentTool = btn.dataset.tool;
+      });
+    });
+
+    // Color selection
+    document.querySelectorAll('.w-swatch').forEach(sw => {
+      sw.addEventListener('click', () => {
+        document.querySelectorAll('.w-swatch').forEach(s => s.classList.remove('active'));
+        sw.classList.add('active');
+        currentColor = sw.dataset.color;
+      });
+    });
+
+    // Width selection
+    document.querySelectorAll('.w-btn[data-width]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.w-btn[data-width]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentWidth = parseInt(btn.dataset.width);
+      });
+    });
+
+    // Undo / Clear
+    document.getElementById('undoBtn').addEventListener('click', undo);
+    document.getElementById('clearBtn').addEventListener('click', () => {
+      if (confirm('Clear all annotations?')) clearAll();
+    });
+
+    // Apply Crop
+    document.getElementById('applyCropBtn').addEventListener('click', () => {
+      if (!cropRect) return;
+      // Composite original image + annotations
+      const comp = document.createElement('canvas');
+      comp.width = img.naturalWidth;
+      comp.height = img.naturalHeight;
+      const compCtx = comp.getContext('2d');
+      compCtx.drawImage(img, 0, 0);
+      // Draw annotations (restore pre-crop snapshot, which has the real annotations)
+      if (lastSnapshot) {
+        const annot = document.createElement('canvas');
+        annot.width = canvas.width;
+        annot.height = canvas.height;
+        annot.getContext('2d').putImageData(lastSnapshot, 0, 0);
+        compCtx.drawImage(annot, 0, 0);
+      }
+      // Crop
+      const cropped = document.createElement('canvas');
+      cropped.width = Math.round(cropRect.w);
+      cropped.height = Math.round(cropRect.h);
+      const croppedCtx = cropped.getContext('2d');
+      croppedCtx.drawImage(comp, cropRect.x, cropRect.y, cropRect.w, cropRect.h, 0, 0, cropRect.w, cropRect.h);
+      // Update image to cropped version
+      img.src = cropped.toDataURL('image/png');
+      // Reset canvas
+      canvas.width = cropped.width;
+      canvas.height = cropped.height;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      undoStack = [];
+      pushUndo();
+      // Mark as edited
+      hasEdits = true;
+      penToggle.classList.add('has-edits');
+      document.getElementById('floatingSave').style.display = 'block';
+      cropRect = null;
+      document.getElementById('applyCropBtn').style.display = 'none';
+      lastSnapshot = null;
+      // Switch back to arrow tool
+      document.querySelector('.w-btn[data-tool="arrow"]').click();
+    });
+
+    // Save
+    document.getElementById('saveBtn').addEventListener('click', save);
+    document.getElementById('floatingSave').addEventListener('click', save);
+
+    async function save() {
+      const saveBtn = document.getElementById('saveBtn');
+      const floatBtn = document.getElementById('floatingSave');
+      saveBtn.disabled = true;
+      floatBtn.disabled = true;
+      savingOverlay.classList.add('show');
+      try {
+        const out = document.createElement('canvas');
+        out.width = img.naturalWidth;
+        out.height = img.naturalHeight;
+        const outCtx = out.getContext('2d');
+        outCtx.drawImage(img, 0, 0);
+        outCtx.drawImage(canvas, 0, 0);
+        const blob = await new Promise((resolve, reject) => {
+          try {
+            out.toBlob((b) => {
+              if (b) resolve(b);
+              else reject(new Error('Canvas export failed (cross-origin?)'));
+            }, 'image/png');
+          } catch(e) { reject(e); }
+        });
+        const fd = new FormData();
+        fd.append('screenshot', blob, SCREENSHOT_ID);
+        fd.append('id', SCREENSHOT_ID);
+        const res = await fetch('/api/admin/save-screenshot', { method: 'POST', body: fd });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Save failed (' + res.status + ')');
+        // Open new tab with clean URL (for copying into Claude Code)
+        window.open('/' + SCREENSHOT_ID, '_blank');
+        // Reload editor image with cache bust
+        img.src = '/' + SCREENSHOT_ID + '?t=' + Date.now();
+        // Reset drawing canvas
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        undoStack = [];
+        pushUndo();
+        hasEdits = false;
+        penToggle.classList.remove('has-edits');
+        document.getElementById('floatingSave').style.display = 'none';
+        savingOverlay.classList.remove('show');
+        saveBtn.disabled = false;
+        floatBtn.disabled = false;
+      } catch (err) {
+        alert('Save failed: ' + err.message);
+        savingOverlay.classList.remove('show');
+        document.getElementById('saveBtn').disabled = false;
+        document.getElementById('floatingSave').disabled = false;
+      }
+    }
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey && e.key === 'z') { e.preventDefault(); undo(); }
+      if (e.ctrlKey && e.key === 's') { e.preventDefault(); save(); }
+      if (e.key === '1') document.querySelector('.w-btn[data-tool="arrow"]')?.click();
+      if (e.key === '2') document.querySelector('.w-btn[data-tool="rect"]')?.click();
+      if (e.key === '3') document.querySelector('.w-btn[data-tool="pen"]')?.click();
+      if (e.key === '4') document.querySelector('.w-btn[data-tool="crop"]')?.click();
+    });
+  </script>
+</body>
+</html>`;
+
+    return new Response(screenshotHtml, {
       headers: {
-        'Content-Type': 'image/png',
-        'Cache-Control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400'
+        'Content-Type': 'text/html;charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Vary': 'Sec-Fetch-Dest'
       }
     });
   }
@@ -43,6 +637,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     transcriptText?: string;
   }
 
+  interface Scene {
+    title: string;
+    summary: string;
+    startTime: number;
+    endTime: number;
+    transcriptText?: string;
+  }
+
   const meta = await metaObj.json() as {
     filename: string;
     transcript?: string;
@@ -50,6 +652,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     date: string;
     transcriptSegments?: TranscriptSegment[];
     keyframes?: Keyframe[];
+    scenes?: Scene[];
   };
 
   // Check if video exists
@@ -207,6 +810,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     /* Keyframe hover effect */
     .keyframe-item:hover {
       background: var(--bg-tertiary) !important;
+    }
+
+    /* Scene card hover */
+    .scene-card:hover {
+      border-color: var(--border) !important;
     }
 
     /* Timestamp button hover */
@@ -597,6 +1205,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             Transcript <span style="opacity: 0.5; font-size: 0.65rem;">(Ctrl+T)</span>
           </button>
           ` : ''}
+          <a href="/edit/video/${id}" class="download-btn" aria-label="Edit video" title="Edit Video" style="background: transparent; border-color: #333;">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+            Edit
+          </a>
         </div>
       </div>
     </main>
@@ -605,7 +1217,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       <nav class="panel-tabs" role="tablist">
         <button class="panel-tab active" role="tab" aria-selected="true" aria-controls="summary-pane" id="summary-tab" title="Summary (Tab to cycle)">Summary</button>
         <button class="panel-tab" role="tab" aria-selected="false" aria-controls="transcript-pane" id="transcript-tab" title="Transcript (Tab to cycle)">Transcript</button>
-        <button class="panel-tab" role="tab" aria-selected="false" aria-controls="keyframes-pane" id="keyframes-tab" title="Keyframes (Tab to cycle)">Keyframes</button>
+        <button class="panel-tab" role="tab" aria-selected="false" aria-controls="keyframes-pane" id="keyframes-tab" title="Scenes (Tab to cycle)">Scenes</button>
         <button class="panel-tab" role="tab" aria-selected="false" aria-controls="chat-pane" id="chat-tab" title="Chat (Tab to cycle, Ctrl+Shift+O to toggle)">Chat</button>
       </nav>
 
@@ -645,22 +1257,69 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         </div>
 
         <div class="tab-pane" id="keyframes-pane" role="tabpanel" aria-labelledby="keyframes-tab">
-          ${meta.keyframes && meta.keyframes.length > 0
-            ? `<div style="padding: 16px; display: flex; flex-direction: column; gap: 16px;">
-                ${meta.keyframes.map((kf, idx) => {
-                  const minutes = Math.floor(kf.timestamp / 60);
-                  const seconds = Math.floor(kf.timestamp % 60);
-                  const timestamp = `${minutes}:${seconds.toString().padStart(2, '0')}`;
-                  return `<div class="keyframe-item" data-time="${kf.timestamp}" style="cursor: pointer; border-radius: 8px; overflow: hidden; background: #1a1a1a; transition: background 0.1s;">
-                    <img src="${kf.imageData}" alt="Keyframe at ${timestamp}" style="width: 100%; display: block; border-bottom: 1px solid #222;">
-                    <div style="padding: 10px;">
-                      <div style="font-size: 0.75rem; color: #1e90ff; margin-bottom: 4px;">${timestamp}</div>
-                      ${kf.transcriptText ? `<div style="font-size: 0.75rem; color: #999; line-height: 1.4;">${escapeHtml(kf.transcriptText)}</div>` : ''}
+          ${meta.scenes && meta.scenes.length > 0
+            ? `<div style="position: sticky; top: 0; background: var(--bg-secondary); padding: 12px 16px; border-bottom: 1px solid var(--border-light); display: flex; justify-content: space-between; align-items: center; z-index: 10;">
+                <h3 style="font-size: 0.75rem; font-weight: 600; color: var(--fg); margin: 0; text-transform: uppercase; letter-spacing: 0.5px;">Scenes (${meta.scenes.length})</h3>
+                <div style="display: flex; gap: 6px;">
+                  <button class="download-btn" id="capture-scenes-btn" style="padding: 5px 10px; font-size: 0.7rem;" title="Capture screenshots for each scene">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    <span id="capture-scenes-text">Capture</span>
+                  </button>
+                  <button class="download-btn" id="copy-all-scenes-btn" style="padding: 5px 10px; font-size: 0.7rem;" title="Copy all scenes to clipboard">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" style="width: 12px; height: 12px;"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                    <span id="copy-all-scenes-text">Copy All</span>
+                  </button>
+                </div>
+              </div>
+              <div style="padding: 16px; display: flex; flex-direction: column; gap: 16px;">
+                ${meta.scenes.map((scene, idx) => {
+                  const startMin = Math.floor(scene.startTime / 60);
+                  const startSec = Math.floor(scene.startTime % 60);
+                  const endMin = Math.floor(scene.endTime / 60);
+                  const endSec = Math.floor(scene.endTime % 60);
+                  const startTs = `${startMin}:${startSec.toString().padStart(2, '0')}`;
+                  const endTs = `${endMin}:${endSec.toString().padStart(2, '0')}`;
+                  return `<div class="scene-card" data-scene-idx="${idx}" data-start="${scene.startTime}" data-end="${scene.endTime}" style="border-radius: 8px; overflow: hidden; background: var(--bg-tertiary); border: 1px solid var(--border-light); transition: border-color 0.2s;">
+                    <div class="scene-screenshots" data-scene-idx="${idx}" style="display: flex; gap: 2px; background: var(--bg); min-height: 60px; align-items: center; justify-content: center;">
+                      <span style="font-size: 0.7rem; color: var(--fg-tertiary);" class="scene-placeholder" data-scene-idx="${idx}">Click Capture to generate screenshots</span>
+                    </div>
+                    <div style="padding: 12px;">
+                      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                          <span style="font-size: 0.65rem; font-weight: 600; color: var(--accent); background: rgba(0,112,243,0.1); padding: 2px 6px; border-radius: 3px;">Scene ${idx + 1}</span>
+                          <button class="timestamp-btn" data-time="${scene.startTime}" style="background: transparent; border: none; color: #1e90ff; cursor: pointer; font-size: 0.75rem; padding: 0;">${startTs} - ${endTs}</button>
+                        </div>
+                        <button class="download-btn copy-scene-btn" data-scene-idx="${idx}" style="padding: 3px 8px; font-size: 0.65rem;" title="Copy this scene">
+                          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" style="width: 10px; height: 10px;"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                          Copy
+                        </button>
+                      </div>
+                      <div style="font-size: 0.8125rem; font-weight: 500; color: var(--fg); margin-bottom: 4px;">${escapeHtml(scene.title)}</div>
+                      <div style="font-size: 0.75rem; color: var(--fg-secondary); margin-bottom: 8px;">${escapeHtml(scene.summary)}</div>
+                      ${scene.transcriptText ? `<details style="font-size: 0.7rem; color: var(--fg-tertiary);">
+                        <summary style="cursor: pointer; color: var(--fg-secondary); user-select: none;">Transcript</summary>
+                        <div style="margin-top: 6px; line-height: 1.5; white-space: pre-wrap;">${escapeHtml(scene.transcriptText)}</div>
+                      </details>` : ''}
                     </div>
                   </div>`;
                 }).join('')}
               </div>`
-            : `<div class="empty-state">No keyframes available for this video.</div>`
+            : meta.keyframes && meta.keyframes.length > 0
+              ? `<div style="padding: 16px; display: flex; flex-direction: column; gap: 16px;">
+                  ${meta.keyframes.map((kf, idx) => {
+                    const minutes = Math.floor(kf.timestamp / 60);
+                    const seconds = Math.floor(kf.timestamp % 60);
+                    const timestamp = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+                    return `<div class="keyframe-item" data-time="${kf.timestamp}" style="cursor: pointer; border-radius: 8px; overflow: hidden; background: #1a1a1a; transition: background 0.1s;">
+                      <img src="${kf.imageData}" alt="Keyframe at ${timestamp}" style="width: 100%; display: block; border-bottom: 1px solid #222;">
+                      <div style="padding: 10px;">
+                        <div style="font-size: 0.75rem; color: #1e90ff; margin-bottom: 4px;">${timestamp}</div>
+                        ${kf.transcriptText ? `<div style="font-size: 0.75rem; color: #999; line-height: 1.4;">${escapeHtml(kf.transcriptText)}</div>` : ''}
+                      </div>
+                    </div>`;
+                  }).join('')}
+                </div>`
+              : `<div class="empty-state">No scenes detected yet. Process the video to generate scene detection.</div>`
           }
         </div>
 
@@ -975,6 +1634,151 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
+      });
+    }
+
+    // Scene data and interactions
+    const scenes = ${meta.scenes ? JSON.stringify(meta.scenes) : '[]'};
+
+    // Scene card click handlers — seek to scene start
+    document.querySelectorAll('.scene-card').forEach(card => {
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('button') || e.target.closest('a') || e.target.closest('details')) return;
+        const startTime = parseFloat(card.getAttribute('data-start'));
+        if (player && !isNaN(startTime)) {
+          player.currentTime = startTime;
+          player.play();
+        }
+      });
+      card.style.cursor = 'pointer';
+    });
+
+    // Copy single scene
+    document.querySelectorAll('.copy-scene-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = parseInt(btn.getAttribute('data-scene-idx'));
+        const scene = scenes[idx];
+        if (!scene) return;
+
+        const fmtTime = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+        const timeRange = fmtTime(scene.startTime) + ' - ' + fmtTime(scene.endTime);
+
+        let text = '## Scene ' + (idx + 1) + ': ' + scene.title + ' (' + timeRange + ')\\n';
+        text += 'Summary: ' + scene.summary + '\\n';
+        if (scene.transcriptText) text += 'Transcript: "' + scene.transcriptText + '"\\n';
+        text += 'Video: https://screencast2.com/${id}';
+
+        navigator.clipboard.writeText(text).then(() => {
+          const orig = btn.innerHTML;
+          btn.innerHTML = '<span style="color: #22c55e;">Copied!</span>';
+          setTimeout(() => { btn.innerHTML = orig; }, 1500);
+        });
+      });
+    });
+
+    // Copy all scenes
+    const copyAllBtn = document.getElementById('copy-all-scenes-btn');
+    if (copyAllBtn && scenes.length > 0) {
+      copyAllBtn.addEventListener('click', () => {
+        const fmtTime = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+        let text = '# ' + ${JSON.stringify(meta.filename)} + '\\n';
+        text += 'Video: https://screencast2.com/${id}\\n\\n';
+
+        scenes.forEach((scene, idx) => {
+          const timeRange = fmtTime(scene.startTime) + ' - ' + fmtTime(scene.endTime);
+          text += '## Scene ' + (idx + 1) + ': ' + scene.title + ' (' + timeRange + ')\\n';
+          text += 'Summary: ' + scene.summary + '\\n';
+          if (scene.transcriptText) text += 'Transcript: "' + scene.transcriptText + '"\\n';
+          text += '\\n';
+        });
+
+        navigator.clipboard.writeText(text).then(() => {
+          const textSpan = document.getElementById('copy-all-scenes-text');
+          if (textSpan) {
+            textSpan.textContent = 'Copied!';
+            setTimeout(() => { textSpan.textContent = 'Copy All'; }, 1500);
+          }
+        });
+      });
+    }
+
+    // Capture screenshots at scene timestamps using video + canvas
+    const captureBtn = document.getElementById('capture-scenes-btn');
+    if (captureBtn && scenes.length > 0) {
+      captureBtn.addEventListener('click', async () => {
+        const textSpan = document.getElementById('capture-scenes-text');
+        captureBtn.disabled = true;
+        textSpan.textContent = 'Capturing...';
+
+        const videoEl = document.querySelector('video');
+        if (!videoEl) { captureBtn.disabled = false; textSpan.textContent = 'Capture'; return; }
+
+        // Wait for video to be loaded enough to seek
+        if (videoEl.readyState < 2) {
+          await new Promise(resolve => {
+            videoEl.addEventListener('loadeddata', resolve, { once: true });
+            videoEl.load();
+          });
+        }
+
+        const wasPlaying = !videoEl.paused;
+        if (wasPlaying) videoEl.pause();
+        const origTime = videoEl.currentTime;
+
+        for (let i = 0; i < scenes.length; i++) {
+          const scene = scenes[i];
+          textSpan.textContent = 'Scene ' + (i + 1) + '/' + scenes.length;
+
+          // Capture 2 frames at 25% and 75% through the scene
+          const duration = scene.endTime - scene.startTime;
+          const times = [
+            scene.startTime + duration * 0.25,
+            scene.startTime + duration * 0.75
+          ];
+
+          const container = document.querySelector('.scene-screenshots[data-scene-idx="' + i + '"]');
+          const placeholder = container.querySelector('.scene-placeholder');
+          if (placeholder) placeholder.remove();
+          container.innerHTML = '';
+
+          for (const t of times) {
+            try {
+              videoEl.currentTime = t;
+              await new Promise(resolve => {
+                videoEl.addEventListener('seeked', resolve, { once: true });
+              });
+              await new Promise(r => setTimeout(r, 50));
+
+              const cvs = document.createElement('canvas');
+              cvs.width = videoEl.videoWidth;
+              cvs.height = videoEl.videoHeight;
+              const cctx = cvs.getContext('2d');
+              cctx.drawImage(videoEl, 0, 0);
+              const dataUrl = cvs.toDataURL('image/jpeg', 0.7);
+
+              const img = document.createElement('img');
+              img.src = dataUrl;
+              img.style.cssText = 'flex: 1; height: 80px; object-fit: cover; cursor: pointer;';
+              img.title = 'Click to seek to ' + Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+              img.addEventListener('click', (e) => {
+                e.stopPropagation();
+                player.currentTime = t;
+                player.play();
+              });
+              container.appendChild(img);
+            } catch (err) {
+              console.error('Failed to capture frame at ' + t + ':', err);
+            }
+          }
+        }
+
+        videoEl.currentTime = origTime;
+        if (wasPlaying) videoEl.play();
+
+        captureBtn.disabled = false;
+        textSpan.textContent = 'Captured!';
+        setTimeout(() => { textSpan.textContent = 'Capture'; }, 2000);
       });
     }
 

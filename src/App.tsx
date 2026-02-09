@@ -236,6 +236,16 @@ function getResolvedTheme(mode: ThemeMode): 'light' | 'dark' {
 // Changelog data
 const CHANGELOG = [
   {
+    version: '0.1.182',
+    date: '2026-02-09',
+    changes: [
+      { type: 'added', text: 'Website: Video editor — cut/trim videos in browser using ffmpeg.wasm (SC2-124)' },
+      { type: 'added', text: 'Website: Server-side AI processing — transcription, title, summary (SC2-125)' },
+      { type: 'added', text: 'Website: Smart scene detection with copy buttons (SC2-126)' },
+      { type: 'changed', text: 'Website: Admin grid — compact YouTube-style thumbnail layout (SC2-127)' },
+    ]
+  },
+  {
     version: '0.1.181',
     date: '2026-02-08',
     changes: [

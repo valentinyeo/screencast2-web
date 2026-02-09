@@ -1,6 +1,6 @@
 {
   "name": "screencast2-tauri",
-  "version": "0.1.181",
+  "version": "0.1.182",
   "description": "Lightweight screen recorder",
   "type": "module",
   "scripts": {

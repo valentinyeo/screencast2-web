@@ -1,6 +1,8 @@
 interface Env {
   VIDEOS: R2Bucket;
   UPLOAD_SECRET: string;
+  GROQ_API_KEY: string;
+  OPENROUTER: string;
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
@@ -29,13 +31,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
 
     // Determine file extension
-    const ext = video.name.endsWith('.mp4') ? 'mp4' : 'webm';
+    const ext = video.name.endsWith('.mp4') ? 'mp4' : video.name.endsWith('.png') ? 'png' : 'webm';
 
-    // Upload video
+    // Upload video/screenshot
+    const contentType = ext === 'png' ? 'image/png' : video.type || `video/${ext}`;
     await context.env.VIDEOS.put(`${id}.${ext}`, video.stream(), {
-      httpMetadata: {
-        contentType: video.type || `video/${ext}`
-      }
+      httpMetadata: { contentType }
     });
 
     // Upload metadata if provided
@@ -48,6 +49,30 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
 
     const url = `https://screencast2.com/${id}`;
+
+    // Check if metadata already has transcript — if so, skip server-side processing
+    let hasTranscript = false;
+    if (metadata) {
+      try {
+        const parsed = JSON.parse(metadata);
+        hasTranscript = !!parsed.transcript;
+      } catch {}
+    }
+
+    // Trigger server-side AI processing in background if no transcript exists
+    if (!hasTranscript && (context.env.GROQ_API_KEY || context.env.OPENROUTER)) {
+      const processUrl = new URL('/api/process', context.request.url).toString();
+      context.waitUntil(
+        fetch(processUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${context.env.UPLOAD_SECRET}`
+          },
+          body: JSON.stringify({ id })
+        }).catch(err => console.error('Background processing failed:', err))
+      );
+    }
 
     return new Response(JSON.stringify({ success: true, url, id }), {
       headers: {

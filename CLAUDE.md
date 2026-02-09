@@ -135,7 +135,7 @@ Use ticket comments to coordinate:
 
 ## Version Management
 
-**Current Version:** 0.1.181
+**Current Version:** 0.1.182
 
 **CRITICAL: Bump version before EVERY push!**
 
@@ -232,43 +232,62 @@ Windows MCP (Model Context Protocol) allows remote control of the Windows laptop
 
 ## Architecture
 
-**Tauri 2.x desktop app**: Rust backend + React frontend
+**Two-part system**: Go desktop app (Windows) + Cloudflare Pages website
+
+### Desktop App (Go) — `../screencast2-go/`
+
+**IMPORTANT: The Tauri/Rust app is archived. The desktop app is now a Go app in a separate repo.**
+
+- **Repo**: `/home/valentin/projects/screencast2-go/`
+- **Version**: 1.0.0
+- **Language**: Go with Fyne systray, golang.design/x/hotkey
+- **Builds**: `build.ps1` on Windows (Go must be installed locally)
 
 ```
-src/
-  App.tsx           # Main UI, recording logic, all views (single-file React app)
-  main.tsx          # React entry point
+screencast2-go/
+  main.go           # Entry point: systray, hotkey registration, menu handlers
+  version.go        # Version constant
+  capture/
+    screenshot.go   # Screen capture (GDI), save, upload, open browser
+    clipboard.go    # Copy image to Windows clipboard
+    window.go       # Active window capture
+    region.go       # Region selection (planned)
+  upload/
+    uploader.go     # HTTP multipart upload to Cloudflare R2
+    id.go           # Random ID generation
+  recorder/         # FFmpeg screen recording
+  browser/
+    browser.go      # Open URL in default browser (cmd /c start)
+  config/           # YAML config loader (~/.screencast2-go/config.yaml)
+```
 
-src-tauri/
-  src/lib.rs        # Rust backend: tray menu, hotkeys, file operations, FFmpeg recording
-  tauri.conf.json   # App config, window settings, NSIS installer
-  capabilities/     # Plugin permissions (fs, shell, dialog, shortcuts)
-  Cargo.toml        # Rust dependencies
+**Hotkeys**: Ctrl+Alt+S (screenshot), Ctrl+Alt+W (window), Ctrl+Alt+R (recording), Ctrl+Alt+F (clipboard)
 
-pages/              # Cloudflare Pages for video sharing
-  functions/        # Serverless functions
-    api/upload.ts   # R2 upload endpoint
-    [id].ts         # Video page renderer
+**Screenshot flow**: Capture → save temp PNG → upload to `/api/upload-screenshot` → get URL → copy to clipboard → open in browser
+
+### Website (Cloudflare Pages) — `pages/`
+
+```
+pages/              # Cloudflare Pages for video/screenshot sharing
+  functions/        # Serverless functions (Cloudflare Workers)
+    [id].ts         # Video page + screenshot editor (content-negotiated)
     video/[id].ts   # Video stream endpoint
+    api/
+      upload.ts           # Video upload to R2
+      upload-screenshot.ts # Screenshot upload to R2
+      admin/
+        save-screenshot.ts # Save annotated screenshot back to R2
+    edit/[id].ts    # Standalone screenshot editor (legacy)
+    admin.ts        # Admin dashboard
 ```
 
-### Frontend-Backend Communication
+### Screenshot URL Content Negotiation
 
-- **Tauri commands** in `lib.rs` exposed via `#[tauri::command]` macro
-- Called from React using `invoke('command_name', { args })`
-- **Events** emitted from Rust with `app.emit("event-name", payload)`
-- Listened in React with `listen('event-name', callback)`
+`screencast2.com/{id}.png` serves different content based on the requester:
+- **Browser navigation** (`Sec-Fetch-Dest: document`) → HTML page with annotation widget (pen icon, arrow/rect/crop tools)
+- **Everything else** (curl, AI tools, `<img>` tags) → raw PNG file
 
-### Two Recording Modes
-
-1. **Browser-based** (Ctrl+Shift+R): Uses `getDisplayMedia()` + `MediaRecorder` in React
-   - Supports pause/resume, screen picker, mic audio
-   - Encodes to WebM (AV1/VP9) or MP4 (H.264)
-
-2. **FFmpeg-based** (Ctrl+Alt+R): Rust spawns FFmpeg process with gdigrab
-   - Instant full-screen capture, no picker dialog
-   - Smaller files using CRF encoding (H.264 CRF 28, VP9 CRF 35)
-   - No pause support, no audio capture currently
+This means the same URL works for both humans (editor) and machines (raw image).
 
 ### Video Sharing (Cloudflare R2)
 
@@ -280,30 +299,17 @@ pages/              # Cloudflare Pages for video sharing
 - **Deploy**: `cd pages && CLOUDFLARE_ACCOUNT_ID=7865043d9ae730882b77f3d5d670c158 npx wrangler pages deploy public --project-name screencast2 --branch main`
 - **Note**: Wrangler deployment URLs (like `fc500eb8.screencast2.pages.dev`) are temporary preview URLs - use `screencast2.com` for production
 
-## Key Commands (Rust)
+## Global Hotkeys (Go app)
 
-| Command | Purpose |
-|---------|---------|
-| `set_recording_state` | Sync recording state to tray menu |
-| `start_ffmpeg_recording` | Start FFmpeg screen capture |
-| `stop_ffmpeg_recording` | Stop FFmpeg and return output path |
-| `check_ffmpeg` / `install_ffmpeg` | FFmpeg detection and winget install |
-| `open_folder` / `open_file` | Explorer/default player operations |
-| `read_file_bytes` / `delete_file` | File I/O for uploads |
-| `copy_file_to_clipboard` | Windows clipboard (CF_HDROP) for pasting |
-| `fix_video_seeking` | FFmpeg remux to add Cues metadata |
+- **Ctrl+Alt+S**: Full screen screenshot (upload + open in browser)
+- **Ctrl+Alt+W**: Active window screenshot
+- **Ctrl+Alt+R**: Start/stop FFmpeg recording
+- **Ctrl+Alt+F**: Screenshot to clipboard (no upload)
 
 ## State Management
 
-- Recording state: `AtomicBool` in Rust + React state
-- Video list: localStorage (`sc2-videos`)
-- Settings: localStorage (`sc2-codec`, `sc2-bitrate`, `sc2-savelocation`, etc.)
-- API keys: localStorage (`sc2-apikey`, `sc2-openrouter`, `sc2-upload-secret`)
-
-## Global Hotkeys
-
-- **Ctrl+Shift+R**: Toggle browser-based recording (with screen picker)
-- **Ctrl+Alt+R**: Quick full-screen FFmpeg recording (no picker)
+- Go app config: `~/.screencast2-go/config.yaml` (upload secret, API URL, output dir)
+- Website state: Cloudflare R2 (videos, screenshots, metadata JSON)
 
 ## Screencast2 MCP Server
 

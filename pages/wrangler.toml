@@ -4,7 +4,10 @@ name = "screencast2"
 compatibility_date = "2024-01-01"
 pages_build_output_dir = "public"
 
-# UPLOAD_SECRET is set in Cloudflare Pages dashboard (not in repo for security)
+# Secrets set in Cloudflare Pages dashboard (not in repo for security):
+# UPLOAD_SECRET - Auth token for upload and process APIs
+# GROQ_API_KEY - Groq Whisper API key for transcription
+# OPENROUTER - OpenRouter API key for title/summary generation
 
 [[r2_buckets]]
 binding = "VIDEOS"

@@ -1,5 +1,6 @@
 interface Env {
   VIDEOS: R2Bucket;
+  UPLOAD_SECRET: string;
 }
 
 interface VideoMeta {
@@ -248,7 +249,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       border: 1px solid #333;
     }
     .badge.transcript { background: #0f2a1d; color: #22c55e; border-color: #166534; }
+    .badge.no-transcript { background: #2a1a0f; color: #f59e0b; border-color: #92400e; }
     .badge.ext { text-transform: uppercase; color: #666; }
+    .btn.process { color: #0070f3; }
+    .btn.process:hover { background: #001a3a; border-color: #003d7a; }
+    .btn.processing { color: #f59e0b; cursor: wait; }
 
     .btn {
       padding: 8px 16px;
@@ -293,10 +298,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       margin-bottom: 0;
     }
 
-    /* Tile view grid */
+    /* Tile view grid — compact YouTube/Loom style */
     .tile-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      grid-template-columns: repeat(auto-fill, 240px);
       gap: 16px;
     }
     .tile {
@@ -306,6 +311,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       overflow: hidden;
       cursor: pointer;
       transition: border-color 0.2s;
+      position: relative;
     }
     .tile:hover {
       border-color: #444;
@@ -333,32 +339,32 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .tile-thumb-icon { color: #444; font-size: 24px; }
     .tile-badge {
       position: absolute;
-      bottom: 8px;
-      right: 8px;
+      bottom: 6px;
+      right: 6px;
       background: rgba(0,0,0,0.8);
-      padding: 4px 8px;
+      padding: 2px 6px;
       border-radius: 4px;
       color: #fff;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 500;
     }
     .tile-ext-badge {
       position: absolute;
-      top: 8px;
-      right: 8px;
+      top: 6px;
+      right: 6px;
       background: rgba(0,0,0,0.8);
-      padding: 4px 8px;
+      padding: 2px 6px;
       border-radius: 4px;
       color: #666;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 500;
       text-transform: uppercase;
     }
     .tile-info {
-      padding: 12px 16px 16px;
+      padding: 8px 12px 10px;
     }
     .tile-name {
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 500;
       color: #fff;
       white-space: nowrap;
@@ -369,20 +375,23 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
     .tile-name:hover { color: #0070f3; }
     .tile-meta {
-      font-size: 12px;
+      font-size: 11px;
       color: #666;
-      margin-top: 4px;
+      margin-top: 2px;
     }
     .tile-actions {
+      display: none;
+      gap: 4px;
+      margin-top: 8px;
+    }
+    .tile:hover .tile-actions {
       display: flex;
-      gap: 8px;
-      margin-top: 12px;
     }
     .tile-actions .btn {
       flex: 1;
       text-align: center;
-      padding: 6px 12px;
-      font-size: 12px;
+      padding: 4px 8px;
+      font-size: 11px;
     }
 
     /* View mode toggle */
@@ -402,6 +411,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   <div class="container">
     <div class="header">
       <h1>Screencast2</h1>
+      <button class="btn process" onclick="processAllUnprocessed()">Process All Unprocessed</button>
     </div>
 
     <div class="stats">
@@ -450,9 +460,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             <div class="meta">${formatDate(v.date)} · ${formatSize(v.size)}</div>
           </div>
           <div class="actions">
-            ${v.hasTranscript ? '<span class="badge transcript">Transcript</span>' : ''}
+            ${v.hasTranscript ? '<span class="badge transcript">Transcript</span>' : '<span class="badge no-transcript">No AI</span>'}
             <span class="badge ext">${v.ext}</span>
+            <button class="btn process" onclick="processVideo('${v.id}', ${v.hasTranscript}, event)" title="${v.hasTranscript ? 'Reprocess with AI' : 'Generate transcript, title & summary'}">${v.hasTranscript ? 'Reprocess' : 'Process'}</button>
             <button class="btn" onclick="window.open('/${v.id}', '_blank'); event.stopPropagation()">Open</button>
+            <button class="btn" onclick="window.location.href='/edit/video/${v.id}'; event.stopPropagation()">Edit</button>
             <button class="btn" onclick="copyUrl('${v.id}')">Link</button>
             <button class="btn delete" onclick="deleteVideo('${v.id}', '${v.ext}', event)">Delete</button>
           </div>
@@ -462,17 +474,19 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       <!-- Tile View -->
       <div class="tile-grid view-tile">
         ${videos.map(v => `
-        <div class="tile" data-id="${v.id}" onclick="window.open('/${v.id}', '_blank')">
+        <div class="tile" data-id="${v.id}" onclick="window.location.href='/${v.id}'">
           <div class="tile-thumb">
             <video src="/video/${v.id}" muted preload="metadata"></video>
             <span class="tile-badge">${formatSize(v.size)}</span>
             <span class="tile-ext-badge">${v.ext}</span>
           </div>
           <div class="tile-info">
-            <a href="/${v.id}" target="_blank" class="tile-name" onclick="event.stopPropagation()">${v.filename}</a>
-            <div class="tile-meta">${formatDate(v.date)}${v.hasTranscript ? ' · Transcribed' : ''}</div>
+            <a href="/${v.id}" class="tile-name" onclick="event.stopPropagation()">${v.filename}</a>
+            <div class="tile-meta">${formatDate(v.date)}${v.hasTranscript ? ' · Transcribed' : ' · No AI'}</div>
             <div class="tile-actions">
-              <button class="btn" onclick="event.stopPropagation(); window.open('/${v.id}', '_blank')">Open</button>
+              <button class="btn process" onclick="event.stopPropagation(); processVideo('${v.id}', ${v.hasTranscript}, event)">${v.hasTranscript ? 'Reprocess' : 'Process'}</button>
+              <button class="btn" onclick="event.stopPropagation(); window.location.href='/${v.id}'">Open</button>
+              <button class="btn" onclick="event.stopPropagation(); window.location.href='/edit/video/${v.id}'">Edit</button>
               <button class="btn" onclick="event.stopPropagation(); copyUrl('${v.id}')">Link</button>
               <button class="btn delete" onclick="event.stopPropagation(); deleteVideo('${v.id}', '${v.ext}', event)">Delete</button>
             </div>
@@ -508,6 +522,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           </div>
           <div class="actions">
             <button class="btn" onclick="window.open('/${s.id}', '_blank'); event.stopPropagation()">Open</button>
+            <button class="btn" onclick="window.location.href='/edit/${s.id}'; event.stopPropagation()">Edit</button>
             <button class="btn" onclick="copyUrl('${s.id}')">Link</button>
             <button class="btn delete" onclick="deleteScreenshot('${s.id}', event)">Delete</button>
           </div>
@@ -517,15 +532,16 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       <!-- Tile View -->
       <div class="tile-grid view-tile">
         ${screenshots.map(s => `
-        <div class="tile" data-screenshot-id="${s.id}" onclick="window.open('/${s.id}', '_blank')">
+        <div class="tile" data-screenshot-id="${s.id}" onclick="window.location.href='/${s.id}'">
           <div class="tile-thumb">
             <img src="/${s.id}" alt="${s.filename}" loading="lazy">
           </div>
           <div class="tile-info">
-            <a href="/${s.id}" target="_blank" class="tile-name" onclick="event.stopPropagation()">${s.filename}</a>
+            <a href="/${s.id}" class="tile-name" onclick="event.stopPropagation()">${s.filename}</a>
             <div class="tile-meta">${formatDate(s.date)} · ${formatSize(s.size)}</div>
             <div class="tile-actions">
-              <button class="btn" onclick="event.stopPropagation(); window.open('/${s.id}', '_blank')">Open</button>
+              <button class="btn" onclick="event.stopPropagation(); window.location.href='/${s.id}'">Open</button>
+              <button class="btn" onclick="event.stopPropagation(); window.location.href='/edit/${s.id}'">Edit</button>
               <button class="btn" onclick="event.stopPropagation(); copyUrl('${s.id}')">Link</button>
               <button class="btn delete" onclick="event.stopPropagation(); deleteScreenshot('${s.id}', event)">Delete</button>
             </div>
@@ -538,9 +554,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   </div>
 
   <script>
-    // Load saved view mode from localStorage
+    const UPLOAD_SECRET = ${JSON.stringify(context.env.UPLOAD_SECRET || '')};
+
+    // Load saved view mode from localStorage; default to grid on desktop
     const savedViewMode = localStorage.getItem('admin-view-mode');
-    if (savedViewMode === 'tile') {
+    const defaultTile = savedViewMode === 'tile' || (savedViewMode === null && window.innerWidth > 768);
+    if (defaultTile) {
       document.body.classList.add('tile-mode');
       document.getElementById('view-toggle').textContent = 'List';
     }
@@ -682,6 +701,116 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         btn.disabled = false;
         updateSelection();
       }
+    }
+
+    async function processVideo(id, hasTranscript, e) {
+      const btn = e ? e.target : document.activeElement;
+      const originalText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Processing...';
+      btn.classList.add('processing');
+
+      try {
+        const res = await fetch('/api/process', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + UPLOAD_SECRET
+          },
+          body: JSON.stringify({ id, force: hasTranscript })
+        });
+
+        const data = await res.json();
+
+        if (res.ok && data.success) {
+          btn.textContent = 'Done!';
+          btn.classList.remove('processing');
+          btn.style.color = '#22c55e';
+          // Update the badge if transcript was generated
+          if (data.updates && data.updates.transcript) {
+            const item = btn.closest('[data-id]');
+            if (item) {
+              const badge = item.querySelector('.badge.no-transcript');
+              if (badge) {
+                badge.textContent = 'Transcript';
+                badge.className = 'badge transcript';
+              }
+            }
+          }
+          setTimeout(() => {
+            btn.textContent = 'Reprocess';
+            btn.style.color = '';
+            btn.disabled = false;
+            btn.classList.remove('processing');
+          }, 2000);
+        } else {
+          btn.textContent = 'Failed';
+          btn.style.color = '#ff4444';
+          console.error('Process failed:', data.error);
+          setTimeout(() => {
+            btn.textContent = originalText;
+            btn.style.color = '';
+            btn.disabled = false;
+            btn.classList.remove('processing');
+          }, 2000);
+        }
+      } catch (err) {
+        btn.textContent = 'Error';
+        btn.style.color = '#ff4444';
+        console.error('Process error:', err);
+        setTimeout(() => {
+          btn.textContent = originalText;
+          btn.style.color = '';
+          btn.disabled = false;
+          btn.classList.remove('processing');
+        }, 2000);
+      }
+    }
+
+    async function processAllUnprocessed() {
+      const btn = event.target;
+      btn.disabled = true;
+      btn.textContent = 'Processing...';
+
+      // Find all items with "No AI" badge
+      const unprocessedBtns = document.querySelectorAll('.badge.no-transcript');
+      const ids = [];
+      unprocessedBtns.forEach(badge => {
+        const item = badge.closest('[data-id]');
+        if (item) ids.push(item.dataset.id);
+      });
+
+      if (ids.length === 0) {
+        btn.textContent = 'All processed!';
+        setTimeout(() => {
+          btn.textContent = 'Process All Unprocessed';
+          btn.disabled = false;
+        }, 2000);
+        return;
+      }
+
+      let processed = 0;
+      for (const id of ids) {
+        btn.textContent = 'Processing ' + (processed + 1) + '/' + ids.length + '...';
+        try {
+          const res = await fetch('/api/process', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ' + UPLOAD_SECRET
+            },
+            body: JSON.stringify({ id })
+          });
+          if (res.ok) processed++;
+        } catch (err) {
+          console.error('Failed to process ' + id + ':', err);
+        }
+      }
+
+      btn.textContent = processed + '/' + ids.length + ' done!';
+      setTimeout(() => {
+        location.reload();
+      }, 1500);
     }
 
     // Video thumbnail hover-to-play with 1.3x speed

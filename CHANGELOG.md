@@ -2,6 +2,27 @@
 
 All notable changes to Screencast 2 will be documented in this file.
 
+## [0.1.182] - 2026-02-09
+
+### Added
+- **Website: Video editor** — browser-based video cutting/trimming using ffmpeg.wasm (SC2-124)
+  - Mark cut zones on timeline, preview with cuts skipped, save back to R2
+  - Keyboard shortcuts: I/O (mark), Space (play/pause), Ctrl+Z (undo), Ctrl+S (save)
+  - Edit buttons added to video page and admin dashboard
+- **Website: Server-side AI processing** — transcription, title, and summary generation (SC2-125)
+  - New `/api/process` endpoint using Groq Whisper + OpenRouter (Gemini 3 Flash)
+  - Auto-triggers on upload when no local transcript exists
+  - Process/Reprocess buttons in admin dashboard
+- **Website: Smart scene detection** — AI-powered scene segmentation with copy buttons (SC2-126)
+  - Scenes tab on video page with title, summary, transcript per scene
+  - Copy button per scene for structured AI-ready bundles
+  - Client-side screenshot capture at scene keyframes
+
+### Changed
+- **Website: Admin grid layout** — compact YouTube/Loom-style thumbnail grid (SC2-127)
+  - Fixed 240px card width, hover-only action buttons
+  - Same-tab navigation, auto-detect grid view on desktop
+
 ## [0.1.181] - 2026-02-08
 
 ### Fixed
