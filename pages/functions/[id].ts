@@ -9,12 +9,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   // Check if requesting a screenshot (direct PNG file)
   if (id.endsWith('.png')) {
     const screenshotKey = id;
-    const fetchDest = context.request.headers.get('Sec-Fetch-Dest');
-    const isBrowserNav = fetchDest === 'document';
+    const url = new URL(context.request.url);
 
-    // Browser navigation → HTML editor with pen widget
-    // Everything else (curl, AI tools, <img> tags) → raw PNG
-    if (!isBrowserNav) {
+    // Default: raw PNG (works for AI tools, curl, embedding)
+    // ?edit: HTML editor with annotation widget
+    if (!url.searchParams.has('edit')) {
       const screenshot = await context.env.VIDEOS.get(screenshotKey);
       if (!screenshot) {
         return new Response('Screenshot not found', { status: 404 });
@@ -22,13 +21,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return new Response(screenshot.body, {
         headers: {
           'Content-Type': 'image/png',
-          'Cache-Control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
-          'Vary': 'Sec-Fetch-Dest'
+          'Cache-Control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400'
         }
       });
     }
 
-    // Serve HTML editor page
+    // ?edit → Serve HTML editor page
     const head = await context.env.VIDEOS.head(screenshotKey);
     if (!head) {
       return new Response('Screenshot not found', { status: 404 });
@@ -613,8 +611,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     return new Response(screenshotHtml, {
       headers: {
         'Content-Type': 'text/html;charset=utf-8',
-        'Cache-Control': 'no-store',
-        'Vary': 'Sec-Fetch-Dest'
+        'Cache-Control': 'no-store'
       }
     });
   }
