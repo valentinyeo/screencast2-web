@@ -8,6 +8,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Users capture screenshots/videos with the desktop app (`screencast2-go`, separate repo), which uploads them here. This repo handles viewing, editing, AI processing, and sharing.
 
+**⚠️ Desktop app changes (hotkeys, capture, upload, recording) belong in `/home/valentin/projects/screencast2-go/`, NOT this repo. If a task is about the desktop app, alert the user they're in the wrong repo.**
+
 **Production URL:** https://screencast2.com
 
 ## 🎨 Design System
