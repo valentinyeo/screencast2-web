@@ -600,6 +600,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return d.innerHTML;
     }
 
+    function stripHtml(s) {
+      var d = document.createElement('div');
+      d.innerHTML = s;
+      return d.textContent || '';
+    }
+
     // Render video cards
     function renderVideoCard(v) {
       return '<div class="card" onclick="window.location.href=\\'/'+esc(v.id)+'\\'">' +
@@ -617,7 +623,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         '</div>' +
         '<div class="card-info">' +
           '<div class="card-title">'+(v.title ? esc(v.title) : (v.hasJson ? esc(v.id) : '<span style="color:var(--warning);animation:pulse 1.5s infinite">Generating...</span>'))+'</div>' +
-          (v.summary ? '<div class="card-summary">'+esc(v.summary)+'</div>' : '') +
+          (v.summary ? '<div class="card-summary">'+esc(stripHtml(v.summary))+'</div>' : '') +
           '<div class="card-meta"><span>'+formatDate(v.date)+'</span><span>'+formatSize(v.size)+'</span></div>' +
         '</div>' +
       '</div>';
@@ -638,7 +644,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         '</div>' +
         '<div class="card-info">' +
           '<div class="card-title">'+(s.title ? esc(s.title) : esc(s.id))+'</div>' +
-          (s.summary ? '<div class="card-summary">'+esc(s.summary)+'</div>' : '') +
+          (s.summary ? '<div class="card-summary">'+esc(stripHtml(s.summary))+'</div>' : '') +
           '<div class="card-meta"><span>'+formatDate(s.date)+'</span><span>'+formatSize(s.size)+'</span></div>' +
         '</div>' +
       '</div>';
