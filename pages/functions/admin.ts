@@ -578,7 +578,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return '<div class="card" data-screenshot-id="'+esc(s.id)+'" onclick="window.location.href=\\'/'+esc(s.id)+'\\'">' +
         '<input type="checkbox" class="card-select screenshot-checkbox" value="'+esc(s.id)+'" onclick="event.stopPropagation()" onchange="updateSelection()">' +
         '<div class="card-thumb">' +
-          '<img src="/'+esc(s.id)+'" alt="'+esc(s.id)+'" loading="lazy">' +
+          '<img src="/'+esc(s.id)+'?v='+encodeURIComponent(s.date)+'" alt="'+(s.title ? esc(s.title) : esc(s.id))+'" loading="lazy">' +
           '<span class="card-duration">'+formatSize(s.size)+'</span>' +
           '<div class="card-actions" onclick="event.stopPropagation()">' +
             '<button class="card-action" onclick="window.location.href=\\'/edit/'+esc(s.id)+'\\'" title="Edit">&#9998;</button>' +
@@ -646,11 +646,21 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     else document.getElementById('screenshots-grid').innerHTML = '<div class="empty">No screenshots uploaded yet</div>';
     renderTopics();
 
+    // Restore tab from URL hash (e.g. after browser Back navigation)
+    if (location.hash === '#screenshots') {
+      const screenshotsTab = document.querySelector('.tab:nth-child(2)');
+      if (screenshotsTab) switchTab('screenshots', screenshotsTab);
+    } else if (location.hash === '#topics') {
+      const topicsTab = document.querySelector('.tab:nth-child(3)');
+      if (topicsTab) switchTab('topics', topicsTab);
+    }
+
     function switchTab(tab, el) {
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
       document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
       el.classList.add('active');
       document.getElementById(tab + '-section').classList.add('active');
+      location.hash = tab === 'videos' ? '' : '#' + tab;
     }
 
     function copyUrl(id) {
