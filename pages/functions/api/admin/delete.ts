@@ -1,3 +1,5 @@
+import { removeFromTopicsIndex } from '../../_topics-utils';
+
 interface Env {
   VIDEOS: R2Bucket;
 }
@@ -12,6 +14,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         headers: { 'Content-Type': 'application/json' }
       });
     }
+
+    // Remove from topics index
+    await removeFromTopicsIndex(context.env.VIDEOS, id).catch(() => {});
 
     // Delete video file
     await context.env.VIDEOS.delete(`${id}.${ext || 'webm'}`);

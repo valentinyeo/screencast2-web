@@ -1,3 +1,5 @@
+import { TopicAssignment, slugify, readTopicsIndex, updateTopicsIndex } from '../_topics-utils';
+
 interface Env {
   VIDEOS: R2Bucket;
   UPLOAD_SECRET: string;
@@ -19,12 +21,12 @@ interface VideoMeta {
   transcriptSegments?: Array<{ start: number; end: number; text: string }>;
   summary?: string;
   scenes?: Scene[];
-  topics?: any[];
+  topics?: TopicAssignment[];
   date?: string;
 }
 
 // Process a video or screenshot: transcribe, generate title, generate summary
-async function processMedia(env: Env, id: string): Promise<{ success: boolean; error?: string; updates?: Record<string, any> }> {
+async function processMedia(env: Env, id: string, options?: { classifyOnly?: boolean }): Promise<{ success: boolean; error?: string; updates?: Record<string, any> }> {
   // Find the media file in R2
   let mediaObj: R2ObjectBody | null = null;
   let ext = '';
@@ -54,127 +56,19 @@ async function processMedia(env: Env, id: string): Promise<{ success: boolean; e
 
   const updates: Record<string, any> = {};
 
-  if (isScreenshot) {
-    // Screenshot: use vision model to generate title and description
-    if (!env.OPENROUTER) {
-      return { success: false, error: 'OPENROUTER API key not configured' };
-    }
-
-    try {
-      const imageBytes = await mediaObj.arrayBuffer();
-      const base64 = arrayBufferToBase64(imageBytes);
-
-      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${env.OPENROUTER}`,
-          'HTTP-Referer': 'https://screencast2.com',
-          'X-Title': 'Screencast 2'
-        },
-        body: JSON.stringify({
-          model: 'google/gemini-3-flash-preview',
-          messages: [
-            {
-              role: 'user',
-              content: [
-                {
-                  type: 'image_url',
-                  image_url: { url: `data:image/png;base64,${base64}` }
-                },
-                {
-                  type: 'text',
-                  text: 'Generate a JSON object with two fields: "title" (3-6 word descriptive title for this screenshot) and "description" (1-2 sentence description of what the screenshot shows). Return ONLY valid JSON, no markdown.'
-                }
-              ]
-            }
-          ],
-          max_tokens: 200
-        })
-      });
-
-      if (response.ok) {
-        const data = await response.json() as any;
-        const content = data.choices[0]?.message?.content?.trim() || '';
-        try {
-          // Try to parse JSON from the response (handle markdown code blocks)
-          const jsonStr = content.replace(/```json?\n?/g, '').replace(/```/g, '').trim();
-          const parsed = JSON.parse(jsonStr);
-          updates.filename = parsed.title || meta.filename;
-          updates.summary = parsed.description ? `<p>${parsed.description}</p>` : meta.summary;
-        } catch {
-          // If JSON parsing fails, use the raw content as title
-          updates.filename = content.slice(0, 100);
-        }
+  // If classifyOnly, skip to topic classification
+  if (!options?.classifyOnly) {
+    if (isScreenshot) {
+      // Screenshot: use vision model to generate title and description
+      if (!env.OPENROUTER) {
+        return { success: false, error: 'OPENROUTER API key not configured' };
       }
-    } catch (e) {
-      console.error('Screenshot processing error:', e);
-      return { success: false, error: `Screenshot processing failed: ${e}` };
-    }
-  } else {
-    // Video: transcribe → title → summary
 
-    // Step 1: Transcription via Groq Whisper
-    let transcript = meta.transcript || '';
-    let transcriptSegments = meta.transcriptSegments || [];
-
-    if (!transcript && env.GROQ_API_KEY) {
       try {
-        const videoBytes = await mediaObj.arrayBuffer();
-        const videoSizeMB = videoBytes.byteLength / (1024 * 1024);
+        const imageBytes = await mediaObj.arrayBuffer();
+        const base64 = arrayBufferToBase64(imageBytes);
 
-        if (videoSizeMB > 25) {
-          console.log(`Video ${id} is ${videoSizeMB.toFixed(1)}MB, exceeds Groq 25MB limit`);
-          // For large files, we still try - Groq may accept slightly over
-          // TODO: Add fallback to OpenAI Whisper or audio extraction for very large files
-        }
-
-        const mimeType = ext === 'mp4' ? 'video/mp4' : 'video/webm';
-        const file = new File([videoBytes], `video.${ext}`, { type: mimeType });
-
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('model', 'whisper-large-v3');
-        formData.append('response_format', 'verbose_json');
-        formData.append('timestamp_granularities[]', 'segment');
-
-        const transcriptResponse = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${env.GROQ_API_KEY}`
-          },
-          body: formData
-        });
-
-        if (transcriptResponse.ok) {
-          const transcriptData = await transcriptResponse.json() as any;
-          transcript = transcriptData.text || '';
-          transcriptSegments = (transcriptData.segments || []).map((seg: any) => ({
-            start: seg.start,
-            end: seg.end,
-            text: seg.text
-          }));
-          updates.transcript = transcript;
-          updates.transcriptSegments = transcriptSegments;
-        } else {
-          const errText = await transcriptResponse.text();
-          console.error(`Groq Whisper error for ${id}: ${transcriptResponse.status} - ${errText}`);
-        }
-      } catch (e) {
-        console.error(`Transcription error for ${id}:`, e);
-      }
-    } else if (transcript) {
-      console.log(`Video ${id} already has transcript, skipping transcription`);
-    } else if (!env.GROQ_API_KEY) {
-      console.error('GROQ_API_KEY not configured, cannot transcribe');
-    }
-
-    // Step 2: Generate title from transcript
-    // Skip if filename already looks like an AI-generated title (contains spaces = human-readable)
-    const hasGoodTitle = meta.filename && meta.filename.includes(' ') && !meta.filename.startsWith('SC2-');
-    if (transcript.length > 10 && !hasGoodTitle && env.OPENROUTER) {
-      try {
-        const titleResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -186,47 +80,155 @@ async function processMedia(env: Env, id: string): Promise<{ success: boolean; e
             model: 'google/gemini-3-flash-preview',
             messages: [
               {
-                role: 'system',
-                content: 'Generate a short, descriptive title (3-6 words) for this video based on its transcript. Return ONLY the title, no quotes or explanation.'
-              },
-              {
                 role: 'user',
-                content: transcript.slice(0, 2000)
+                content: [
+                  {
+                    type: 'image_url',
+                    image_url: { url: `data:image/png;base64,${base64}` }
+                  },
+                  {
+                    type: 'text',
+                    text: 'Generate a JSON object with two fields: "title" (3-6 word descriptive title for this screenshot) and "description" (1-2 sentence description of what the screenshot shows). Return ONLY valid JSON, no markdown.'
+                  }
+                ]
               }
             ],
-            max_tokens: 50
+            max_tokens: 200
           })
         });
 
-        if (titleResponse.ok) {
-          const titleData = await titleResponse.json() as any;
-          const title = titleData.choices[0]?.message?.content?.trim();
-          if (title) {
-            updates.filename = title;
+        if (response.ok) {
+          const data = await response.json() as any;
+          const content = data.choices[0]?.message?.content?.trim() || '';
+          try {
+            // Try to parse JSON from the response (handle markdown code blocks)
+            const jsonStr = content.replace(/```json?\n?/g, '').replace(/```/g, '').trim();
+            const parsed = JSON.parse(jsonStr);
+            updates.filename = parsed.title || meta.filename;
+            updates.summary = parsed.description ? `<p>${parsed.description}</p>` : meta.summary;
+          } catch {
+            // If JSON parsing fails, use the raw content as title
+            updates.filename = content.slice(0, 100);
           }
         }
       } catch (e) {
-        console.error(`Title generation error for ${id}:`, e);
+        console.error('Screenshot processing error:', e);
+        return { success: false, error: `Screenshot processing failed: ${e}` };
       }
-    }
+    } else {
+      // Video: transcribe → title → summary
 
-    // Step 3: Generate summary from transcript
-    if (transcript.length > 10 && !meta.summary && env.OPENROUTER) {
-      try {
-        const summaryResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${env.OPENROUTER}`,
-            'HTTP-Referer': 'https://screencast2.com',
-            'X-Title': 'Screencast 2'
-          },
-          body: JSON.stringify({
-            model: 'google/gemini-3-flash-preview',
-            messages: [
-              {
-                role: 'system',
-                content: `Summarize this video transcript following these strict rules:
+      // Step 1: Transcription via Groq Whisper
+      let transcript = meta.transcript || '';
+      let transcriptSegments = meta.transcriptSegments || [];
+
+      if (!transcript && env.GROQ_API_KEY) {
+        try {
+          const videoBytes = await mediaObj.arrayBuffer();
+          const videoSizeMB = videoBytes.byteLength / (1024 * 1024);
+
+          if (videoSizeMB > 25) {
+            console.log(`Video ${id} is ${videoSizeMB.toFixed(1)}MB, exceeds Groq 25MB limit`);
+          }
+
+          const mimeType = ext === 'mp4' ? 'video/mp4' : 'video/webm';
+          const file = new File([videoBytes], `video.${ext}`, { type: mimeType });
+
+          const formData = new FormData();
+          formData.append('file', file);
+          formData.append('model', 'whisper-large-v3');
+          formData.append('response_format', 'verbose_json');
+          formData.append('timestamp_granularities[]', 'segment');
+
+          const transcriptResponse = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${env.GROQ_API_KEY}`
+            },
+            body: formData
+          });
+
+          if (transcriptResponse.ok) {
+            const transcriptData = await transcriptResponse.json() as any;
+            transcript = transcriptData.text || '';
+            transcriptSegments = (transcriptData.segments || []).map((seg: any) => ({
+              start: seg.start,
+              end: seg.end,
+              text: seg.text
+            }));
+            updates.transcript = transcript;
+            updates.transcriptSegments = transcriptSegments;
+          } else {
+            const errText = await transcriptResponse.text();
+            console.error(`Groq Whisper error for ${id}: ${transcriptResponse.status} - ${errText}`);
+          }
+        } catch (e) {
+          console.error(`Transcription error for ${id}:`, e);
+        }
+      } else if (transcript) {
+        console.log(`Video ${id} already has transcript, skipping transcription`);
+      } else if (!env.GROQ_API_KEY) {
+        console.error('GROQ_API_KEY not configured, cannot transcribe');
+      }
+
+      // Step 2: Generate title from transcript
+      // Skip if filename already looks like an AI-generated title (contains spaces = human-readable)
+      const hasGoodTitle = meta.filename && meta.filename.includes(' ') && !meta.filename.startsWith('SC2-');
+      if (transcript.length > 10 && !hasGoodTitle && env.OPENROUTER) {
+        try {
+          const titleResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${env.OPENROUTER}`,
+              'HTTP-Referer': 'https://screencast2.com',
+              'X-Title': 'Screencast 2'
+            },
+            body: JSON.stringify({
+              model: 'google/gemini-3-flash-preview',
+              messages: [
+                {
+                  role: 'system',
+                  content: 'Generate a short, descriptive title (3-6 words) for this video based on its transcript. Return ONLY the title, no quotes or explanation.'
+                },
+                {
+                  role: 'user',
+                  content: transcript.slice(0, 2000)
+                }
+              ],
+              max_tokens: 50
+            })
+          });
+
+          if (titleResponse.ok) {
+            const titleData = await titleResponse.json() as any;
+            const title = titleData.choices[0]?.message?.content?.trim();
+            if (title) {
+              updates.filename = title;
+            }
+          }
+        } catch (e) {
+          console.error(`Title generation error for ${id}:`, e);
+        }
+      }
+
+      // Step 3: Generate summary from transcript
+      if (transcript.length > 10 && !meta.summary && env.OPENROUTER) {
+        try {
+          const summaryResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${env.OPENROUTER}`,
+              'HTTP-Referer': 'https://screencast2.com',
+              'X-Title': 'Screencast 2'
+            },
+            body: JSON.stringify({
+              model: 'google/gemini-3-flash-preview',
+              messages: [
+                {
+                  role: 'system',
+                  content: `Summarize this video transcript following these strict rules:
 - Format as HTML (no markdown, no code blocks)
 - Maximum 2 sentences per paragraph
 - Maximum 20 words per sentence where possible
@@ -238,51 +240,51 @@ async function processMedia(env: Env, id: string): Promise<{ success: boolean; e
 - NEVER use these words: delve, embark, enlightening, esteemed, shed light, craft, imagine, realm, game-changer, unlock, discover, revolutionize, landscape, navigate, utilize, leverage, testament, robust, streamline, enhance, optimize, facilitate, empower, innovative, cutting-edge, state-of-the-art, paradigm, synergy, holistic, comprehensive, dynamic, proactive, strategic
 - Keep it brief and scannable
 - Preserve the human voice and context`
-              },
-              {
-                role: 'user',
-                content: transcript
-              }
-            ],
-            max_tokens: 300
-          })
-        });
+                },
+                {
+                  role: 'user',
+                  content: transcript
+                }
+              ],
+              max_tokens: 300
+            })
+          });
 
-        if (summaryResponse.ok) {
-          const summaryData = await summaryResponse.json() as any;
-          const summary = summaryData.choices[0]?.message?.content?.trim();
-          if (summary) {
-            updates.summary = summary;
+          if (summaryResponse.ok) {
+            const summaryData = await summaryResponse.json() as any;
+            const summary = summaryData.choices[0]?.message?.content?.trim();
+            if (summary) {
+              updates.summary = summary;
+            }
           }
+        } catch (e) {
+          console.error(`Summary generation error for ${id}:`, e);
         }
-      } catch (e) {
-        console.error(`Summary generation error for ${id}:`, e);
       }
-    }
 
-    // Step 4: Scene detection from transcript segments
-    if (transcriptSegments.length > 1 && !meta.scenes && env.OPENROUTER) {
-      try {
-        const segmentsForAI = transcriptSegments.map(seg => ({
-          start: seg.start,
-          end: seg.end,
-          text: seg.text
-        }));
+      // Step 4: Scene detection from transcript segments
+      if (transcriptSegments.length > 1 && !meta.scenes && env.OPENROUTER) {
+        try {
+          const segmentsForAI = transcriptSegments.map(seg => ({
+            start: seg.start,
+            end: seg.end,
+            text: seg.text
+          }));
 
-        const sceneResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${env.OPENROUTER}`,
-            'HTTP-Referer': 'https://screencast2.com',
-            'X-Title': 'Screencast 2'
-          },
-          body: JSON.stringify({
-            model: 'google/gemini-3-flash-preview',
-            messages: [
-              {
-                role: 'system',
-                content: `You are a video scene analyzer. Given timestamped transcript segments, identify distinct scenes where the topic, activity, or visual context changes.
+          const sceneResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${env.OPENROUTER}`,
+              'HTTP-Referer': 'https://screencast2.com',
+              'X-Title': 'Screencast 2'
+            },
+            body: JSON.stringify({
+              model: 'google/gemini-3-flash-preview',
+              messages: [
+                {
+                  role: 'system',
+                  content: `You are a video scene analyzer. Given timestamped transcript segments, identify distinct scenes where the topic, activity, or visual context changes.
 
 Rules:
 - Return a JSON array of scenes
@@ -296,51 +298,147 @@ Rules:
 
 Example output:
 [{"title":"Setting Up the Project","summary":"Creating a new React project with TypeScript configuration.","startTime":0,"endTime":45},{"title":"Adding Components","summary":"Building the header and navigation components.","startTime":45,"endTime":120}]`
-              },
-              {
-                role: 'user',
-                content: JSON.stringify(segmentsForAI)
-              }
-            ],
-            max_tokens: 1000
-          })
-        });
+                },
+                {
+                  role: 'user',
+                  content: JSON.stringify(segmentsForAI)
+                }
+              ],
+              max_tokens: 1000
+            })
+          });
 
-        if (sceneResponse.ok) {
-          const sceneData = await sceneResponse.json() as any;
-          const content = sceneData.choices[0]?.message?.content?.trim() || '';
-          try {
-            const jsonStr = content.replace(/```json?\n?/g, '').replace(/```/g, '').trim();
-            const scenes = JSON.parse(jsonStr);
-            if (Array.isArray(scenes) && scenes.length > 0) {
-              // Add transcript text from segments for each scene
-              const enrichedScenes = scenes.map((scene: any) => {
-                const sceneSegments = transcriptSegments.filter(
-                  seg => seg.start >= scene.startTime && seg.start < scene.endTime
-                );
-                return {
-                  ...scene,
-                  transcriptText: sceneSegments.map(s => s.text).join(' ').trim()
-                };
-              });
-              updates.scenes = enrichedScenes;
+          if (sceneResponse.ok) {
+            const sceneData = await sceneResponse.json() as any;
+            const content = sceneData.choices[0]?.message?.content?.trim() || '';
+            try {
+              const jsonStr = content.replace(/```json?\n?/g, '').replace(/```/g, '').trim();
+              const scenes = JSON.parse(jsonStr);
+              if (Array.isArray(scenes) && scenes.length > 0) {
+                // Add transcript text from segments for each scene
+                const enrichedScenes = scenes.map((scene: any) => {
+                  const sceneSegments = transcriptSegments.filter(
+                    seg => seg.start >= scene.startTime && seg.start < scene.endTime
+                  );
+                  return {
+                    ...scene,
+                    transcriptText: sceneSegments.map(s => s.text).join(' ').trim()
+                  };
+                });
+                updates.scenes = enrichedScenes;
+              }
+            } catch {
+              console.error(`Scene detection JSON parse error for ${id}`);
             }
-          } catch {
-            console.error(`Scene detection JSON parse error for ${id}`);
           }
+        } catch (e) {
+          console.error(`Scene detection error for ${id}:`, e);
         }
-      } catch (e) {
-        console.error(`Scene detection error for ${id}:`, e);
       }
     }
   }
 
-  // Step 5: Write updated metadata back to R2
+  // Step 5: Topic classification
+  if (!meta.topics && env.OPENROUTER) {
+    try {
+      // Get existing topic labels for reuse
+      const topicsIndex = await readTopicsIndex(env.VIDEOS);
+      const existingLabels = Object.values(topicsIndex.topics).map(t => t.label);
+
+      // Build content summary for classification
+      const title = updates.filename || meta.filename || '';
+      const summary = (updates.summary || meta.summary || '').replace(/<[^>]+>/g, '');
+      const transcript = meta.transcript || updates.transcript || '';
+
+      let contentForClassification = '';
+      if (title) contentForClassification += `Title: ${title}\n`;
+      if (summary) contentForClassification += `Summary: ${summary}\n`;
+      if (isScreenshot) {
+        contentForClassification += `Type: Screenshot\n`;
+      } else if (transcript) {
+        contentForClassification += `Transcript excerpt: ${transcript.slice(0, 500)}\n`;
+      }
+
+      if (contentForClassification.length > 20) {
+        const existingLabelsStr = existingLabels.length > 0
+          ? `\n\nExisting topics (REUSE these when applicable, using the exact same label): ${existingLabels.join(', ')}`
+          : '';
+
+        const classifyResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${env.OPENROUTER}`,
+            'HTTP-Referer': 'https://screencast2.com',
+            'X-Title': 'Screencast 2'
+          },
+          body: JSON.stringify({
+            model: 'google/gemini-3-flash-preview',
+            messages: [
+              {
+                role: 'system',
+                content: `Classify this screencast/screenshot into 1-3 topics. Return a JSON array of objects with "label" (human-readable, Title Case, 1-3 words) and "confidence" (0.0-1.0).
+
+Rules:
+- Use broad, reusable categories (e.g., "React", "CSS", "DevOps", "Figma Design", "API Development")
+- Do NOT create overly specific topics (bad: "React Hook Form Validation", good: "React")
+- ALWAYS reuse existing topics when they fit, using the EXACT same label
+- Only add a new topic if nothing existing fits
+- Confidence must be >= 0.6 to include
+- Return ONLY valid JSON array, no markdown${existingLabelsStr}`
+              },
+              {
+                role: 'user',
+                content: contentForClassification
+              }
+            ],
+            max_tokens: 200
+          })
+        });
+
+        if (classifyResponse.ok) {
+          const classifyData = await classifyResponse.json() as any;
+          const content = classifyData.choices[0]?.message?.content?.trim() || '';
+          try {
+            const jsonStr = content.replace(/```json?\n?/g, '').replace(/```/g, '').trim();
+            const parsed = JSON.parse(jsonStr);
+            if (Array.isArray(parsed)) {
+              const validTopics: TopicAssignment[] = parsed
+                .filter((t: any) => t.label && t.confidence >= 0.6)
+                .slice(0, 3)
+                .map((t: any) => ({
+                  slug: slugify(t.label),
+                  label: t.label.trim(),
+                  confidence: Math.round(t.confidence * 100) / 100,
+                }));
+              if (validTopics.length > 0) {
+                updates.topics = validTopics;
+              }
+            }
+          } catch {
+            console.error(`Topic classification JSON parse error for ${id}`);
+          }
+        }
+      }
+    } catch (e) {
+      console.error(`Topic classification error for ${id}:`, e);
+    }
+  }
+
+  // Step 6: Write updated metadata back to R2
   if (Object.keys(updates).length > 0) {
     const updatedMeta = { ...meta, ...updates };
     await env.VIDEOS.put(`${id}.json`, JSON.stringify(updatedMeta), {
       httpMetadata: { contentType: 'application/json' }
     });
+
+    // Update topics index if topics were classified
+    if (updates.topics && updates.topics.length > 0) {
+      const title = updates.filename || meta.filename || id;
+      const type: 'video' | 'screenshot' = isScreenshot ? 'screenshot' : 'video';
+      const date = meta.date || new Date().toISOString();
+      await updateTopicsIndex(env.VIDEOS, id, updates.topics, title, type, date);
+    }
   }
 
   return { success: true, updates };
@@ -369,7 +467,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    const body = await context.request.json() as { id: string; force?: boolean };
+    const body = await context.request.json() as { id: string; force?: boolean; classifyOnly?: boolean };
 
     if (!body.id) {
       return new Response(JSON.stringify({ error: 'Missing id' }), {
@@ -393,7 +491,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       } catch {}
     }
 
-    const result = await processMedia(context.env, body.id);
+    const result = await processMedia(context.env, body.id, { classifyOnly: body.classifyOnly });
 
     return new Response(JSON.stringify(result), {
       headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }

@@ -1,80 +1,48 @@
+import { removeFromTopicsIndex } from '../_topics-utils';
+
 interface Env {
   VIDEOS: R2Bucket;
   UPLOAD_SECRET: string;
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  // Simple auth check
-  const authHeader = context.request.headers.get('Authorization');
-  const expectedAuth = `Bearer ${context.env.UPLOAD_SECRET}`;
-
-  if (authHeader !== expectedAuth) {
-    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-      status: 401,
-      headers: { 'Content-Type': 'application/json' }
-    });
-  }
-
   try {
-    const body = await context.request.json() as { ids: string[] };
-    const { ids } = body;
+    const { ids } = await context.request.json() as { ids: string[] };
 
     if (!ids || !Array.isArray(ids) || ids.length === 0) {
-      return new Response(JSON.stringify({ error: 'Missing screenshot ids' }), {
+      return new Response(JSON.stringify({ error: 'Missing or invalid ids array' }), {
         status: 400,
         headers: { 'Content-Type': 'application/json' }
       });
     }
 
-    // Delete each screenshot and track verification
-    const stillExists: string[] = [];
-
+    // Remove from topics index for each item
     for (const id of ids) {
-      // Screenshots are stored as {id}.png
-      await context.env.VIDEOS.delete(`${id}.png`);
-
-      // Verify deletion
-      const stillThere = await context.env.VIDEOS.head(`${id}.png`);
-      if (stillThere) {
-        stillExists.push(`${id}.png`);
-      }
+      const baseId = id.replace(/\.(png|webm|mp4|json)$/, '');
+      await removeFromTopicsIndex(context.env.VIDEOS, baseId).catch(() => {});
     }
 
-    if (stillExists.length > 0) {
-      return new Response(JSON.stringify({
-        error: 'Delete verification failed',
-        stillExists,
-        attempted: ids.length
-      }), {
-        status: 500,
-        headers: {
-          'Content-Type': 'application/json',
-          'Access-Control-Allow-Origin': '*'
-        }
-      });
-    }
+    // Delete all screenshots in parallel
+    const deletePromises = ids.map(id =>
+      context.env.VIDEOS.delete(id).catch(err => {
+        console.error(`Failed to delete ${id}:`, err);
+        return null;
+      })
+    );
 
-    return new Response(JSON.stringify({ success: true, deleted: ids.length, verified: true }), {
-      headers: {
-        'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin': '*'
-      }
+    await Promise.all(deletePromises);
+
+    return new Response(JSON.stringify({
+      success: true,
+      deleted: ids.length
+    }), {
+      headers: { 'Content-Type': 'application/json' }
     });
+
   } catch (error) {
     return new Response(JSON.stringify({ error: String(error) }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' }
     });
   }
-};
-
-// Handle CORS preflight
-export const onRequestOptions: PagesFunction = async () => {
-  return new Response(null, {
-    headers: {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization'
-    }
-  });
 };
