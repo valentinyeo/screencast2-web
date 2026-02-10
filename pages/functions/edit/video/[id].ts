@@ -553,6 +553,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   <div class="timeline-container">
     <div class="timeline-controls">
       <button class="btn" id="playPauseBtn" title="Play/Pause (Space)">Play</button>
+      <button class="btn" id="removeSilencesBtn" title="Auto-detect and cut silent sections">Remove Silences</button>
       <span class="timeline-hint" id="timelineHintText">Drag on timeline to select sections to cut</span>
       <button class="btn danger" id="clearCutsBtn" title="Clear all cuts">Clear All</button>
       <button class="btn btn-icon" id="shortcutsBtn" title="Keyboard shortcuts (?)">?</button>
@@ -629,6 +630,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const waveformCanvas = document.getElementById('waveformCanvas');
     const timelineRuler = document.getElementById('timelineRuler');
     const processingLog = document.getElementById('processingLog');
+    const removeSilencesBtn = document.getElementById('removeSilencesBtn');
 
     let cuts = []; // Array of { start, end } in seconds
     let cutStartTime = null; // Pending cut start (I/O fallback)
@@ -1171,6 +1173,107 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         console.warn('Waveform generation failed:', err);
       }
     }
+
+    // --- Remove silences ---
+    async function detectSilences() {
+      if (!duration || duration < 1) return;
+      removeSilencesBtn.disabled = true;
+      removeSilencesBtn.textContent = 'Analyzing...';
+
+      try {
+        // Fetch and decode audio
+        const response = await fetch('/video/' + VIDEO_ID);
+        const arrayBuffer = await response.arrayBuffer();
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+        const channelData = audioBuffer.getChannelData(0);
+        const sampleRate = audioBuffer.sampleRate;
+
+        // Parameters
+        const windowSec = 0.05; // 50ms analysis windows
+        const silenceThreshold = 0.01; // amplitude threshold (~ -40dB)
+        const minSilenceDuration = 0.5; // minimum silence to cut (seconds)
+        const padding = 0.15; // keep 150ms padding around speech
+
+        const windowSamples = Math.floor(sampleRate * windowSec);
+        const numWindows = Math.floor(channelData.length / windowSamples);
+
+        // Calculate RMS energy per window
+        const silentWindows = [];
+        for (let i = 0; i < numWindows; i++) {
+          const offset = i * windowSamples;
+          let sumSq = 0;
+          for (let j = 0; j < windowSamples; j++) {
+            const s = channelData[offset + j] || 0;
+            sumSq += s * s;
+          }
+          const rms = Math.sqrt(sumSq / windowSamples);
+          silentWindows.push(rms < silenceThreshold);
+        }
+
+        // Group consecutive silent windows into regions
+        const silentRegions = [];
+        let regionStart = null;
+        for (let i = 0; i < numWindows; i++) {
+          if (silentWindows[i]) {
+            if (regionStart === null) regionStart = i * windowSec;
+          } else {
+            if (regionStart !== null) {
+              const regionEnd = i * windowSec;
+              if (regionEnd - regionStart >= minSilenceDuration) {
+                silentRegions.push({
+                  start: Math.max(0, regionStart + padding),
+                  end: Math.min(duration, regionEnd - padding)
+                });
+              }
+              regionStart = null;
+            }
+          }
+        }
+        // Handle trailing silence
+        if (regionStart !== null) {
+          const regionEnd = numWindows * windowSec;
+          if (regionEnd - regionStart >= minSilenceDuration) {
+            silentRegions.push({
+              start: Math.max(0, regionStart + padding),
+              end: Math.min(duration, regionEnd - padding)
+            });
+          }
+        }
+
+        audioCtx.close();
+
+        // Filter out regions that became too short after padding
+        const validRegions = silentRegions.filter(r => r.end - r.start >= 0.3);
+
+        if (validRegions.length === 0) {
+          alert('No significant silences detected.');
+          return;
+        }
+
+        // Add each silence as a cut
+        for (const region of validRegions) {
+          addCut(region.start, region.end);
+        }
+
+        saveBtn.disabled = cuts.length === 0;
+
+      } catch (err) {
+        console.error('Silence detection failed:', err);
+        alert('Silence detection failed: ' + err.message);
+      } finally {
+        removeSilencesBtn.disabled = false;
+        removeSilencesBtn.textContent = 'Remove Silences';
+      }
+    }
+
+    removeSilencesBtn.addEventListener('click', () => {
+      if (FILE_SIZE_MB > 150) {
+        alert('File too large for audio analysis (' + FILE_SIZE_MB + ' MB). Maximum is 150 MB.');
+        return;
+      }
+      detectSilences();
+    });
 
     // Save: process with ffmpeg.wasm
     saveBtn.addEventListener('click', async () => {
