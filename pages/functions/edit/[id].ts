@@ -219,6 +219,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     <div class="toolbar-group">
       <button class="action-btn" id="undoBtn" title="Undo (Ctrl+Z)">Undo</button>
       <button class="action-btn" id="clearBtn" title="Clear all">Clear</button>
+      <button class="action-btn" id="copyBtn" title="Copy to clipboard (Ctrl+C)">Copy</button>
     </div>
 
     <div class="spacer"></div>
@@ -333,6 +334,43 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     function clearAll() {
       drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
       pushUndo();
+    }
+
+    // Copy to clipboard
+    async function copyToClipboard() {
+      const copyBtn = document.getElementById('copyBtn');
+      try {
+        // Composite both canvases
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = bgCanvas.width;
+        outCanvas.height = bgCanvas.height;
+        const outCtx = outCanvas.getContext('2d');
+        outCtx.drawImage(bgCanvas, 0, 0);
+        outCtx.drawImage(drawCanvas, 0, 0);
+
+        const blob = await new Promise((resolve, reject) => {
+          outCanvas.toBlob(b => b ? resolve(b) : reject(new Error('Failed to create blob')), 'image/png');
+        });
+
+        await navigator.clipboard.write([
+          new ClipboardItem({ 'image/png': blob })
+        ]);
+
+        // Visual feedback
+        const origText = copyBtn.textContent;
+        copyBtn.textContent = 'Copied!';
+        copyBtn.style.color = '#22c55e';
+        copyBtn.style.borderColor = '#22c55e';
+        setTimeout(() => {
+          copyBtn.textContent = origText;
+          copyBtn.style.color = '';
+          copyBtn.style.borderColor = '';
+        }, 2000);
+      } catch (err) {
+        // Fallback: show error in status bar
+        setStatus('Copy failed: ' + err.message);
+        setTimeout(() => status.classList.add('hidden'), 3000);
+      }
     }
 
     // Drawing tools
@@ -467,6 +505,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     document.getElementById('clearBtn').addEventListener('click', () => {
       if (confirm('Clear all annotations?')) clearAll();
     });
+    document.getElementById('copyBtn').addEventListener('click', copyToClipboard);
     document.getElementById('cancelBtn').addEventListener('click', () => {
       window.location.href = '/admin';
     });
@@ -518,6 +557,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       if (e.ctrlKey && e.key === 'z') {
         e.preventDefault();
         undo();
+      }
+      if (e.ctrlKey && e.key === 'c') {
+        e.preventDefault();
+        copyToClipboard();
       }
       if (e.ctrlKey && e.key === 's') {
         e.preventDefault();
