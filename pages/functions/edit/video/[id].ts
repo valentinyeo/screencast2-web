@@ -1019,7 +1019,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         const channelData = audioBuffer.getChannelData(0);
         const samplesPerPixel = Math.floor(channelData.length / width);
 
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+        ctx.fillStyle = 'rgba(0, 112, 243, 0.7)';
 
         for (let x = 0; x < width; x++) {
           const offset = x * samplesPerPixel;
