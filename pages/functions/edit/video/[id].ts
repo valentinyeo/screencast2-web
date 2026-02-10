@@ -1051,10 +1051,25 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
       try {
         // Dynamic import of ffmpeg.wasm
-        const { FFmpeg } = await import('https://esm.sh/@ffmpeg/ffmpeg@0.12.10');
         const { fetchFile, toBlobURL } = await import('https://esm.sh/@ffmpeg/util@0.12.1');
 
+        // Create blob URL for the ffmpeg worker (avoids cross-origin Worker restriction)
+        const workerBlobURL = await toBlobURL(
+          'https://esm.sh/@ffmpeg/ffmpeg@0.12.10/es2022/worker.js',
+          'text/javascript'
+        );
+
+        // Temporarily override Worker to use blob URL for cross-origin compatibility
+        const _W = Worker;
+        Worker = class extends _W {
+          constructor(u, o) {
+            super(u instanceof URL && u.href.includes('ffmpeg') ? workerBlobURL : u, o);
+          }
+        };
+
+        const { FFmpeg } = await import('https://esm.sh/@ffmpeg/ffmpeg@0.12.10');
         const ffmpeg = new FFmpeg();
+        Worker = _W; // Restore original Worker
 
         ffmpeg.on('progress', ({ progress }) => {
           const pct = Math.min(90, 20 + progress * 70);
