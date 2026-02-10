@@ -472,6 +472,28 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .topic-count small { font-size: 11px; color: var(--fg-tertiary); font-weight: 400; text-transform: uppercase; letter-spacing: 0.5px; margin-left: 4px; }
     .topic-items-list { list-style: none; font-size: 12px; color: var(--fg-tertiary); }
     .topic-items-list li { padding: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Drag-and-drop overlay */
+    .drop-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 112, 243, 0.1);
+      border: 3px dashed var(--accent);
+      z-index: 200;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .drop-overlay.active { display: flex; }
+    .drop-overlay-text {
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--bg);
+      padding: 16px 32px;
+      border-radius: 8px;
+    }
   </style>
 </head>
 <body>
@@ -479,6 +501,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     <div class="header">
       <h1>Screencast2</h1>
       <div class="header-actions">
+        <button class="btn-primary" onclick="document.getElementById('file-input').click()">Upload</button>
+        <input type="file" id="file-input" multiple accept="video/webm,video/mp4,.webm,.mp4,image/png,.png,image/jpeg,.jpg,.jpeg" style="display:none" onchange="handleFiles(this.files)">
         <a href="/hubs" class="header-nav">Topics</a>
       </div>
     </div>
@@ -549,6 +573,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       </div>
       <div class="topics-grid" id="topics-grid"></div>
     </div>
+  </div>
+
+  <div class="drop-overlay" id="drop-overlay">
+    <div class="drop-overlay-text">Drop files to upload</div>
   </div>
 
   <div class="log-drawer" id="log-drawer">
@@ -1017,6 +1045,151 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       btn.textContent = processed + '/' + unprocessed.length + ' done';
       setTimeout(() => location.reload(), 2000);
     }
+
+    // Upload: ID generation
+    function generateId() {
+      const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+      const arr = crypto.getRandomValues(new Uint8Array(5));
+      return Array.from(arr, b => chars[b % chars.length]).join('');
+    }
+
+    // Upload: handle files (sequential upload with progress)
+    async function handleFiles(fileList) {
+      if (!fileList || fileList.length === 0) return;
+      const files = Array.from(fileList);
+      // Reset file input so same files can be re-selected
+      document.getElementById('file-input').value = '';
+
+      openLogDrawer('Uploading ' + files.length + ' file' + (files.length > 1 ? 's' : ''));
+      let succeeded = 0, failed = 0;
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const ext = file.name.split('.').pop().toLowerCase();
+        const isScreenshot = ['png', 'jpg', 'jpeg'].includes(ext);
+        const isVideo = ['webm', 'mp4'].includes(ext);
+
+        if (!isScreenshot && !isVideo) {
+          addLog('Skipped ' + file.name + ' (unsupported type)', 'error');
+          failed++;
+          continue;
+        }
+
+        const id = generateId();
+        const endpoint = isVideo ? '/api/upload' : '/api/upload-screenshot';
+        const fieldName = isVideo ? 'video' : 'screenshot';
+
+        addLog('[' + (i + 1) + '/' + files.length + '] ' + file.name + ' (' + formatSize(file.size) + ') → ' + id, 'info');
+
+        try {
+          await uploadFile(file, id, endpoint, fieldName);
+          addLog('  Uploaded ' + id + ' successfully', 'success');
+          succeeded++;
+
+          // Trigger AI processing for screenshots (videos auto-trigger)
+          if (isScreenshot) {
+            addLog('  Processing ' + id + '...', 'info');
+            try {
+              const res = await fetch('/api/process', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET },
+                body: JSON.stringify({ id })
+              });
+              const data = await res.json();
+              if (res.ok && data.success && data.updates && data.updates.title) {
+                addLog('  AI: ' + data.updates.title, 'success');
+              } else {
+                addLog('  AI processing queued', 'info');
+              }
+            } catch (e) {
+              addLog('  AI processing failed: ' + e.message, 'error');
+            }
+          }
+        } catch (err) {
+          addLog('  Upload failed: ' + err.message, 'error');
+          failed++;
+        }
+      }
+
+      addLog(succeeded + ' uploaded, ' + failed + ' failed', succeeded > 0 ? 'success' : 'error');
+      finishLog();
+      if (succeeded > 0) {
+        addLog('Reloading page...', 'info');
+        setTimeout(() => location.reload(), 2000);
+      }
+    }
+
+    function uploadFile(file, id, endpoint, fieldName) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        const formData = new FormData();
+        formData.append(fieldName, file);
+        formData.append('id', id);
+
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) {
+            const pct = Math.round((e.loaded / e.total) * 100);
+            const logBody = document.getElementById('log-body');
+            const last = logBody.lastElementChild;
+            if (last && last.dataset.progress) {
+              last.textContent = '  Progress: ' + pct + '% (' + formatSize(e.loaded) + ' / ' + formatSize(e.total) + ')';
+            } else {
+              const entry = document.createElement('div');
+              entry.className = 'log-entry info';
+              entry.dataset.progress = '1';
+              entry.textContent = '  Progress: ' + pct + '%';
+              logBody.appendChild(entry);
+            }
+            logBody.scrollTop = logBody.scrollHeight;
+          }
+        };
+
+        xhr.onload = () => {
+          // Remove progress entry
+          const logBody = document.getElementById('log-body');
+          const progEntry = logBody.querySelector('[data-progress]');
+          if (progEntry) progEntry.remove();
+
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve();
+          } else {
+            reject(new Error('HTTP ' + xhr.status));
+          }
+        };
+
+        xhr.onerror = () => reject(new Error('Network error'));
+        xhr.open('POST', endpoint);
+        xhr.setRequestHeader('Authorization', 'Bearer ' + UPLOAD_SECRET);
+        xhr.send(formData);
+      });
+    }
+
+    // Drag-and-drop
+    let dragCounter = 0;
+    document.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      dragCounter++;
+      document.getElementById('drop-overlay').classList.add('active');
+    });
+    document.addEventListener('dragover', (e) => {
+      e.preventDefault();
+    });
+    document.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      dragCounter--;
+      if (dragCounter <= 0) {
+        dragCounter = 0;
+        document.getElementById('drop-overlay').classList.remove('active');
+      }
+    });
+    document.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragCounter = 0;
+      document.getElementById('drop-overlay').classList.remove('active');
+      if (e.dataTransfer.files.length > 0) {
+        handleFiles(e.dataTransfer.files);
+      }
+    });
   </script>
 </body>
 </html>`;
