@@ -232,7 +232,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     /* YouTube-style card grid */
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
       gap: 24px 16px;
     }
     .card {
@@ -451,7 +451,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
     .topics-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
       gap: 16px;
     }
     .topic-card {
@@ -479,7 +479,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       <h1>Screencast2</h1>
       <div class="header-actions">
         <a href="/hubs" class="header-nav">Topics</a>
-        <button class="btn-primary" id="process-all-btn" onclick="processAllUnprocessed()">Process All Unprocessed</button>
       </div>
     </div>
 
@@ -870,42 +869,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         finishLog();
       }
       btn.style.opacity = '';
-    }
-
-    async function processAllUnprocessed() {
-      const btn = document.getElementById('process-all-btn');
-      btn.disabled = true;
-      btn.textContent = 'Processing...';
-
-      const ids = allVideos.filter(v => !v.hasJson).map(v => v.id);
-      if (ids.length === 0) {
-        btn.textContent = 'All processed!';
-        setTimeout(() => { btn.textContent = 'Process All Unprocessed'; btn.disabled = false; }, 2000);
-        return;
-      }
-
-      openLogDrawer('Batch processing ' + ids.length + ' items');
-      addLog('Found ' + ids.length + ' unprocessed items', 'info');
-
-      let processed = 0, failed = 0;
-      for (const id of ids) {
-        btn.textContent = (processed + failed + 1) + ' / ' + ids.length;
-        addLog('Processing ' + id + '...', 'info');
-        try {
-          const res = await fetch('/api/process', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET },
-            body: JSON.stringify({ id })
-          });
-          if (res.ok) { processed++; addLog('  Done: ' + id, 'success'); }
-          else { failed++; addLog('  Failed: ' + id, 'error'); }
-        } catch (err) { failed++; addLog('  Error: ' + err.message, 'error'); }
-      }
-
-      addLog('Completed: ' + processed + ' succeeded, ' + failed + ' failed', processed === ids.length ? 'success' : 'error');
-      finishLog();
-      btn.textContent = processed + '/' + ids.length + ' done';
-      setTimeout(() => location.reload(), 2000);
     }
 
     // Topics management
