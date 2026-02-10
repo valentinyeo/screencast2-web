@@ -1052,21 +1052,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       try {
         // Dynamic import of ffmpeg.wasm
         const { fetchFile, toBlobURL } = await import('https://esm.sh/@ffmpeg/util@0.12.1');
-
-        // Create blob URL for the ffmpeg worker (avoids cross-origin Worker restriction)
-        const workerBlobURL = await toBlobURL(
-          'https://esm.sh/@ffmpeg/ffmpeg@0.12.10/es2022/worker.js',
-          'text/javascript'
-        );
-
-        // Temporarily override Worker to use blob URL for cross-origin compatibility
-        const _W = Worker;
-        Worker = class extends _W {
-          constructor(u, o) {
-            super(u instanceof URL && u.href.includes('ffmpeg') ? workerBlobURL : u, o);
-          }
-        };
-
         const { FFmpeg } = await import('https://esm.sh/@ffmpeg/ffmpeg@0.12.10');
         const ffmpeg = new FFmpeg();
 
@@ -1082,8 +1067,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         await ffmpeg.load({
           coreURL: await toBlobURL(baseURL + '/ffmpeg-core.js', 'text/javascript'),
           wasmURL: await toBlobURL(baseURL + '/ffmpeg-core.wasm', 'application/wasm'),
+          workerURL: await toBlobURL('https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/worker.js', 'text/javascript'),
         });
-        Worker = _W; // Restore original Worker after load (load() is what creates the Worker)
 
         processingStatus.textContent = 'Downloading video...';
         progressFill.style.width = '15%';
