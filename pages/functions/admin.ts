@@ -74,6 +74,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       ...s,
       title: metadataMap.get(baseId)?.title || '',
       summary: metadataMap.get(baseId)?.summary || '',
+      hasJson: metadataMap.has(baseId),
     };
   });
 
@@ -529,6 +530,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       <div class="batch-bar">
         <span id="selection-count">0 selected</span>
         <div class="batch-actions">
+          <button class="btn" id="process-screenshots-btn" onclick="processUnprocessedScreenshots()">Process Unprocessed</button>
           <button class="btn" onclick="selectAllScreenshots()">Select All</button>
           <button class="btn" onclick="deselectAllScreenshots()">Deselect All</button>
           <button class="btn delete" id="delete-selected-btn" onclick="deleteSelectedScreenshots()" disabled>Delete Selected</button>
@@ -642,7 +644,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           '</div>' +
         '</div>' +
         '<div class="card-info">' +
-          '<div class="card-title">'+(s.title ? esc(s.title) : esc(s.id))+'</div>' +
+          '<div class="card-title">'+(s.title ? esc(s.title) : (s.hasJson ? esc(s.id) : '<span style="color:var(--warning);animation:pulse 1.5s infinite">Generating...</span>'))+'</div>' +
           (s.summary ? '<div class="card-summary">'+esc(stripHtml(s.summary))+'</div>' : '') +
           '<div class="card-meta"><span>'+formatDate(s.date)+'</span><span>'+formatSize(s.size)+'</span></div>' +
         '</div>' +
@@ -962,6 +964,57 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       addLog('Completed: ' + processed + ' succeeded, ' + failed + ' failed', processed > 0 ? 'success' : 'error');
       finishLog();
       btn.textContent = processed + '/' + allUnclassified.length + ' done';
+      setTimeout(() => location.reload(), 2000);
+    }
+
+    async function processUnprocessedScreenshots() {
+      const btn = document.getElementById('process-screenshots-btn');
+      btn.disabled = true;
+      btn.textContent = 'Processing...';
+
+      const unprocessed = allScreenshots.filter(s => !s.hasJson);
+
+      if (unprocessed.length === 0) {
+        btn.textContent = 'All processed!';
+        setTimeout(() => { btn.textContent = 'Process Unprocessed'; btn.disabled = false; }, 2000);
+        return;
+      }
+
+      openLogDrawer('Processing ' + unprocessed.length + ' screenshots');
+      addLog('Found ' + unprocessed.length + ' unprocessed screenshots', 'info');
+
+      let processed = 0, failed = 0;
+      for (const s of unprocessed) {
+        const baseId = s.id.replace(/\\.png$/, '');
+        btn.textContent = (processed + failed + 1) + ' / ' + unprocessed.length;
+        addLog('Processing ' + baseId + '...', 'info');
+        try {
+          const res = await fetch('/api/process', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET },
+            body: JSON.stringify({ id: baseId })
+          });
+          const data = await res.json();
+          if (res.ok && data.success) {
+            processed++;
+            if (data.updates && data.updates.title) {
+              addLog('  Title: ' + data.updates.title, 'success');
+            } else {
+              addLog('  Done', 'success');
+            }
+          } else {
+            failed++;
+            addLog('  Failed: ' + (data.error || 'Unknown error'), 'error');
+          }
+        } catch (err) {
+          failed++;
+          addLog('  Error: ' + err.message, 'error');
+        }
+      }
+
+      addLog('Completed: ' + processed + ' succeeded, ' + failed + ' failed', processed > 0 ? 'success' : 'error');
+      finishLog();
+      btn.textContent = processed + '/' + unprocessed.length + ' done';
       setTimeout(() => location.reload(), 2000);
     }
   </script>
