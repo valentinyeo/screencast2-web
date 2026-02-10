@@ -416,7 +416,7 @@ Example output:
       if (isScreenshot) {
         contentForClassification += `Type: Screenshot\n`;
       } else if (transcript) {
-        contentForClassification += `Transcript excerpt: ${transcript.slice(0, 500)}\n`;
+        contentForClassification += `Transcript excerpt: ${transcript.slice(0, 1000)}\n`;
       }
 
       if (contentForClassification.length > 20) {
@@ -437,11 +437,20 @@ Example output:
             messages: [
               {
                 role: 'system',
-                content: `Classify this screencast/screenshot into 1-3 topics. Return a JSON array of objects with "label" (human-readable, Title Case, 1-3 words) and "confidence" (0.0-1.0).
+                content: `Identify 1-5 specific projects, products, tools, or services mentioned in or shown in this screencast/screenshot. Return a JSON array of objects with "label" (Title Case proper noun) and "confidence" (0.0-1.0).
+
+What to extract:
+- Project names (e.g., "Hypertask", "Screencast2", "inne", "Tiny Dictation")
+- Product/app names (e.g., "Figma", "VS Code", "Chrome DevTools", "Vercel")
+- Specific technologies/frameworks (e.g., "React", "Cloudflare Workers", "TypeScript", "D1 Database")
+- Service names (e.g., "GitHub Actions", "OpenRouter", "Groq", "R2 Storage")
+- Website/platform names visible in the content
+
+What to NEVER return:
+- Generic categories like "Web Development", "Software Testing", "User Experience", "Programming", "UI Design", "DevOps", "API Development", "Code Review", "Frontend", "Backend"
+- Vague descriptors — every topic must be a specific identifiable entity/proper noun
 
 Rules:
-- Use broad, reusable categories (e.g., "React", "CSS", "DevOps", "Figma Design", "API Development")
-- Do NOT create overly specific topics (bad: "React Hook Form Validation", good: "React")
 - ALWAYS reuse existing topics when they fit, using the EXACT same label
 - Only add a new topic if nothing existing fits
 - Confidence must be >= 0.6 to include
@@ -452,7 +461,7 @@ Rules:
                 content: contentForClassification
               }
             ],
-            max_tokens: 200
+            max_tokens: 300
           })
         });
 
@@ -465,7 +474,7 @@ Rules:
             if (Array.isArray(parsed)) {
               const validTopics: TopicAssignment[] = parsed
                 .filter((t: any) => t.label && t.confidence >= 0.6)
-                .slice(0, 3)
+                .slice(0, 5)
                 .map((t: any) => ({
                   slug: slugify(t.label),
                   label: t.label.trim(),
