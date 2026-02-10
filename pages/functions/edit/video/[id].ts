@@ -1052,6 +1052,20 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       try {
         // Dynamic import of ffmpeg.wasm
         const { fetchFile, toBlobURL } = await import('https://esm.sh/@ffmpeg/util@0.12.1');
+
+        // Pre-fetch worker as blob URL (avoids cross-origin Worker restriction)
+        const workerBlobURL = await toBlobURL(
+          'https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/worker.js',
+          'text/javascript'
+        );
+
+        // Override Worker constructor — FFmpeg creates a cross-origin Worker
+        // both in its constructor AND in load(), so override must span both
+        const _W = Worker;
+        Worker = class extends _W {
+          constructor(u, o) { super(workerBlobURL, o); }
+        };
+
         const { FFmpeg } = await import('https://esm.sh/@ffmpeg/ffmpeg@0.12.10');
         const ffmpeg = new FFmpeg();
 
@@ -1067,8 +1081,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         await ffmpeg.load({
           coreURL: await toBlobURL(baseURL + '/ffmpeg-core.js', 'text/javascript'),
           wasmURL: await toBlobURL(baseURL + '/ffmpeg-core.wasm', 'application/wasm'),
-          workerURL: await toBlobURL('https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/worker.js', 'text/javascript'),
         });
+        Worker = _W; // Restore after everything is loaded
 
         processingStatus.textContent = 'Downloading video...';
         progressFill.style.width = '15%';
