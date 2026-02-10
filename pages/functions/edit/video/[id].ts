@@ -1310,14 +1310,9 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
           logStep('Extracting seg_' + i + ': ' + seg.start.toFixed(2) + 's → ' + seg.end.toFixed(2) + 's');
           processingStatus.textContent = 'Extracting segment ' + (i + 1) + '/' + keptSegments.length + '...';
 
-          const ret = await ffmpeg.exec([
-            '-ss', String(seg.start),
-            '-i', inputName,
-            '-t', String(seg.end - seg.start),
-            '-c', 'copy',
-            '-avoid_negative_ts', 'make_zero',
-            segName
-          ]);
+          const segArgs = ['-i', inputName, '-ss', String(seg.start), '-t', String(seg.end - seg.start), '-c', 'copy', '-avoid_negative_ts', 'make_zero', segName];
+          logStep('ffmpeg args: ' + segArgs.join(' '));
+          const ret = await ffmpeg.exec(segArgs);
           logStep('seg_' + i + ' exec returned: ' + ret);
           try {
             const segData = await ffmpeg.readFile(segName);
@@ -1351,6 +1346,11 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
 
         const outputData = await ffmpeg.readFile(outputName);
         logStep('Output: ' + outputData.byteLength + ' bytes');
+        const ratio = ((1 - outputData.byteLength / videoData.byteLength) * 100).toFixed(1);
+        logStep('Size reduction: ' + ratio + '% (input was ' + videoData.byteLength + ' bytes)');
+        if (outputData.byteLength >= videoData.byteLength) {
+          logStep('WARNING: Output >= input! Cutting may not have worked.');
+        }
         const mimeType = VIDEO_EXT === 'mp4' ? 'video/mp4' : 'video/webm';
         const blob = new Blob([outputData.buffer], { type: mimeType });
 
