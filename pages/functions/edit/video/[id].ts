@@ -1354,24 +1354,43 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
         const mimeType = VIDEO_EXT === 'mp4' ? 'video/mp4' : 'video/webm';
         const blob = new Blob([outputData.buffer], { type: mimeType });
 
-        processingStatus.textContent = 'Uploading to server...';
+        logStep('Uploading ' + (blob.size / 1024 / 1024).toFixed(1) + ' MB to server...');
+        processingStatus.textContent = 'Uploading to server... 0%';
         progressFill.style.width = '90%';
 
-        // Upload edited video
+        // Upload edited video with progress tracking via XHR
         const formData = new FormData();
         formData.append('video', blob, 'edited.' + VIDEO_EXT);
         formData.append('id', VIDEO_ID);
         formData.append('ext', VIDEO_EXT);
 
-        const res = await fetch('/api/admin/save-video', {
-          method: 'POST',
-          body: formData
+        const uploadResult = await new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', '/api/admin/save-video');
+          let lastLoggedPct = -10;
+          xhr.upload.onprogress = (e) => {
+            if (e.lengthComputable) {
+              const pct = Math.round((e.loaded / e.total) * 100);
+              processingStatus.textContent = 'Uploading to server... ' + pct + '%';
+              progressFill.style.width = (90 + pct * 0.1) + '%';
+              if (pct - lastLoggedPct >= 10) {
+                logStep('Upload: ' + pct + '% (' + (e.loaded / 1024 / 1024).toFixed(1) + ' / ' + (e.total / 1024 / 1024).toFixed(1) + ' MB)');
+                lastLoggedPct = pct;
+              }
+            }
+          };
+          xhr.onload = () => resolve({ status: xhr.status, response: xhr.responseText });
+          xhr.onerror = () => reject(new Error('Upload network error'));
+          xhr.ontimeout = () => reject(new Error('Upload timed out'));
+          xhr.timeout = 300000; // 5 min timeout
+          xhr.send(formData);
         });
 
-        logStep('Upload response: ' + res.status);
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          throw new Error(err.error || 'Upload failed (' + res.status + ')');
+        logStep('Upload response: ' + uploadResult.status);
+        if (uploadResult.status < 200 || uploadResult.status >= 300) {
+          let errMsg = 'Upload failed (' + uploadResult.status + ')';
+          try { errMsg = JSON.parse(uploadResult.response).error || errMsg; } catch {}
+          throw new Error(errMsg);
         }
 
         progressFill.style.width = '100%';
