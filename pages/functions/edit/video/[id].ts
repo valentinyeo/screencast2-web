@@ -1310,18 +1310,19 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
           logStep('Extracting seg_' + i + ': ' + seg.start.toFixed(2) + 's → ' + seg.end.toFixed(2) + 's');
           processingStatus.textContent = 'Extracting segment ' + (i + 1) + '/' + keptSegments.length + '...';
 
-          await ffmpeg.exec([
+          const ret = await ffmpeg.exec([
             '-ss', String(seg.start),
-            '-to', String(seg.end),
             '-i', inputName,
+            '-t', String(seg.end - seg.start),
             '-c', 'copy',
             '-avoid_negative_ts', 'make_zero',
             segName
           ]);
+          logStep('seg_' + i + ' exec returned: ' + ret);
           try {
             const segData = await ffmpeg.readFile(segName);
             logStep('seg_' + i + ': ' + segData.byteLength + ' bytes');
-          } catch(e) { logStep('seg_' + i + ': could not read size'); }
+          } catch(e) { logStep('seg_' + i + ': could not read file — ffmpeg may have failed'); }
           segmentFiles.push(segName);
         }
 
