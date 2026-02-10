@@ -1231,7 +1231,7 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
         processingStatus.textContent = 'Done! Redirecting...';
 
         setTimeout(() => {
-          window.location.href = '/' + VIDEO_ID + '?v=' + Date.now();
+          window.location.href = '/' + VIDEO_ID;
         }, 1000);
 
       } catch (err) {
