@@ -232,8 +232,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     /* YouTube-style card grid */
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, 280px);
-      gap: 20px 16px;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 24px 16px;
     }
     .card {
       cursor: pointer;
@@ -290,7 +290,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .card-ai.no { background: var(--warning-bg); color: var(--warning); }
     .card-info { padding: 8px 0 0; }
     .card-title {
-      font-size: 14px;
+      font-size: 15px;
       font-weight: 500;
       color: var(--fg);
       display: -webkit-box;
@@ -451,7 +451,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
     .topics-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, 280px);
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
       gap: 16px;
     }
     .topic-card {

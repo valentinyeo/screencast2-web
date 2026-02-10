@@ -871,7 +871,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      padding: 10px 16px;
+      padding: 12px 16px;
       background: var(--bg-secondary);
       border-top: 1px solid var(--border-light);
     }
@@ -882,8 +882,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     .video-title {
-      font-size: 0.875rem;
-      font-weight: 500;
+      font-size: 1.25rem;
+      font-weight: 700;
+      line-height: 1.75rem;
       color: var(--fg);
       overflow: hidden;
       text-overflow: ellipsis;
