@@ -51,12 +51,27 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       font-weight: 100 900;
       font-display: swap;
     }
+    :root {
+      --bg: #000000;
+      --bg-secondary: #111111;
+      --bg-tertiary: #171717;
+      --border: #333333;
+      --border-hover: #555555;
+      --fg: #ffffff;
+      --fg-secondary: #a1a1a1;
+      --fg-tertiary: #777777;
+      --accent: #0070f3;
+      --accent-hover: #005cc5;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --danger: #ff4444;
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { height: 100%; overflow: hidden; }
     body {
       font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #000;
-      color: #fff;
+      background: var(--bg);
+      color: var(--fg);
       display: flex;
       flex-direction: column;
     }
@@ -68,8 +83,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       justify-content: space-between;
       padding: 0 16px;
       height: 48px;
-      background: #0a0a0a;
-      border-bottom: 1px solid #222;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border);
       flex-shrink: 0;
     }
     .toolbar-left, .toolbar-center, .toolbar-right {
@@ -84,25 +99,25 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       font-size: 12px;
       font-family: inherit;
       background: transparent;
-      border: 1px solid #333;
-      color: #888;
+      border: 1px solid var(--border);
+      color: var(--fg-secondary);
       border-radius: 6px;
       cursor: pointer;
       transition: color 0.15s, border-color 0.15s, background 0.15s;
       white-space: nowrap;
     }
-    .btn:hover { color: #fff; background: rgba(255,255,255,0.06); border-color: #555; }
-    .btn.active { color: #fff; border-color: #0070f3; background: rgba(0,112,243,0.12); }
-    .btn.primary { background: #0070f3; border-color: #0070f3; color: #fff; }
-    .btn.primary:hover { background: #005cd1; }
+    .btn:hover { color: var(--fg); background: rgba(255,255,255,0.06); border-color: var(--border-hover); }
+    .btn.active { color: var(--fg); border-color: var(--accent); background: rgba(0,112,243,0.12); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--fg); }
+    .btn.primary:hover { background: var(--accent-hover); }
     .btn.primary:disabled { opacity: 0.4; cursor: not-allowed; }
-    .btn.danger:hover { color: #ff4444; border-color: #550000; background: #1a0505; }
-    .btn-icon { padding: 6px 8px; }
-    .label { font-size: 12px; color: #666; }
+    .btn.danger:hover { color: var(--danger); border-color: #550000; background: #1a0505; }
+    .btn-icon { padding: 6px 8px; font-size: 14px; min-width: 32px; text-align: center; }
+    .label { font-size: 12px; color: var(--fg-tertiary); }
     .time-display {
       font-family: 'Geist Mono', monospace;
       font-size: 13px;
-      color: #888;
+      color: var(--fg-secondary);
       min-width: 100px;
       text-align: center;
     }
@@ -113,7 +128,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #000;
+      background: var(--bg);
       min-height: 0;
       position: relative;
     }
@@ -133,15 +148,15 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       border-radius: 6px;
       padding: 6px 12px;
       font-size: 11px;
-      color: #f59e0b;
+      color: var(--warning);
     }
 
     /* Timeline */
     .timeline-container {
       flex-shrink: 0;
       padding: 12px 16px 16px;
-      background: #0a0a0a;
-      border-top: 1px solid #222;
+      background: var(--bg-secondary);
+      border-top: 1px solid var(--border);
     }
 
     .timeline-controls {
@@ -151,15 +166,38 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       margin-bottom: 8px;
     }
 
+    .timeline-hint {
+      flex: 1;
+      font-size: 12px;
+      color: var(--fg-tertiary);
+      text-align: center;
+      transition: opacity 0.4s;
+    }
+    .timeline-hint.hidden { opacity: 0; pointer-events: none; }
+
     .timeline {
       position: relative;
-      height: 48px;
-      background: #111;
+      height: 72px;
+      background: var(--bg-tertiary);
       border-radius: 6px;
-      overflow: hidden;
-      cursor: pointer;
+      overflow: visible;
+      cursor: crosshair;
       user-select: none;
+      touch-action: manipulation;
     }
+
+    /* Thumbnail & waveform canvases */
+    .timeline-thumbnails, .timeline-waveform {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      border-radius: 6px;
+      pointer-events: none;
+    }
+    .timeline-thumbnails { opacity: 0.35; z-index: 1; }
+    .timeline-waveform { z-index: 2; }
 
     /* Progress bar */
     .timeline-progress {
@@ -170,6 +208,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       width: 0;
       background: rgba(255, 255, 255, 0.05);
       pointer-events: none;
+      border-radius: 6px 0 0 6px;
+      z-index: 3;
     }
 
     /* Playhead */
@@ -178,10 +218,44 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       top: 0;
       width: 2px;
       height: 100%;
-      background: #fff;
+      background: var(--fg);
       pointer-events: none;
       z-index: 10;
       transition: left 0.05s linear;
+    }
+
+    /* Time tooltip */
+    .timeline-tooltip {
+      position: absolute;
+      top: -30px;
+      transform: translateX(-50%);
+      padding: 3px 8px;
+      font-size: 11px;
+      font-family: 'Geist Mono', monospace;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--fg-secondary);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.15s;
+      white-space: nowrap;
+      z-index: 20;
+    }
+    .timeline:hover .timeline-tooltip,
+    .timeline.dragging .timeline-tooltip { opacity: 1; }
+
+    /* Drag preview */
+    .drag-preview {
+      position: absolute;
+      top: 0;
+      height: 100%;
+      background: rgba(255, 0, 0, 0.2);
+      border-left: 2px solid rgba(255, 0, 0, 0.5);
+      border-right: 2px solid rgba(255, 0, 0, 0.5);
+      pointer-events: none;
+      display: none;
+      z-index: 6;
     }
 
     /* Cut zones */
@@ -198,6 +272,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .cut-zone:hover {
       background: rgba(255, 0, 0, 0.35);
     }
+    .cut-zone.selected {
+      background: rgba(255, 0, 0, 0.4);
+      border-color: rgba(255, 80, 80, 0.9);
+      box-shadow: 0 0 0 1px rgba(255, 80, 80, 0.3);
+    }
     .cut-zone-label {
       position: absolute;
       top: 2px;
@@ -207,13 +286,25 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       pointer-events: none;
     }
 
-    /* Cut start marker */
+    /* Resize handles */
+    .cut-zone-handle {
+      position: absolute;
+      top: 0;
+      width: 6px;
+      height: 100%;
+      cursor: ew-resize;
+      z-index: 7;
+    }
+    .cut-zone-handle.left { left: -3px; }
+    .cut-zone-handle.right { right: -3px; }
+
+    /* Cut start marker (for I/O fallback) */
     .cut-start-marker {
       position: absolute;
       top: 0;
       width: 2px;
       height: 100%;
-      background: #ff4444;
+      background: var(--danger);
       z-index: 8;
       pointer-events: none;
     }
@@ -237,17 +328,83 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       border: 1px solid #330000;
       border-radius: 4px;
       color: #ff8888;
+      cursor: pointer;
+    }
+    .cut-chip.selected {
+      border-color: #660000;
+      background: #2a0808;
     }
     .cut-chip-remove {
       background: none;
       border: none;
-      color: #ff4444;
+      color: var(--danger);
       cursor: pointer;
       font-size: 14px;
       padding: 0 2px;
       line-height: 1;
     }
     .cut-chip-remove:hover { color: #ff6666; }
+
+    /* Onboarding hint */
+    .onboarding-hint {
+      position: absolute;
+      bottom: 160px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 8px 16px;
+      font-size: 13px;
+      color: var(--fg-secondary);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      z-index: 50;
+      transition: opacity 0.5s;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .onboarding-hint.hidden { opacity: 0; }
+
+    /* Shortcuts panel */
+    .shortcuts-panel {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      padding: 24px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      z-index: 90;
+      display: none;
+      min-width: 280px;
+    }
+    .shortcuts-panel.show { display: block; }
+    .shortcuts-panel h3 {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      color: var(--fg);
+    }
+    .shortcuts-panel table { width: 100%; border-collapse: collapse; }
+    .shortcuts-panel td {
+      padding: 4px 0;
+      font-size: 12px;
+      color: var(--fg-secondary);
+    }
+    .shortcuts-panel td:first-child {
+      font-family: 'Geist Mono', monospace;
+      color: var(--fg-tertiary);
+      padding-right: 16px;
+      white-space: nowrap;
+    }
+    .shortcuts-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 89;
+      display: none;
+    }
+    .shortcuts-backdrop.show { display: block; }
 
     /* Processing overlay */
     .overlay {
@@ -264,26 +421,33 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .overlay.show { display: flex; }
     .overlay-box {
       padding: 24px 40px;
-      background: #0a0a0a;
-      border: 1px solid #333;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
       border-radius: 8px;
       text-align: center;
     }
     .overlay-title { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
-    .overlay-status { font-size: 13px; color: #888; }
+    .overlay-status { font-size: 13px; color: var(--fg-secondary); }
     .progress-bar {
       width: 300px;
       height: 4px;
-      background: #222;
+      background: var(--bg-tertiary);
       border-radius: 2px;
       overflow: hidden;
       margin-top: 12px;
     }
     .progress-fill {
       height: 100%;
-      background: #0070f3;
+      background: var(--accent);
       width: 0%;
       transition: width 0.3s;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
     }
   </style>
 </head>
@@ -311,21 +475,44 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     ${parseFloat(fileSizeMB) > 200 ? '<div class="size-warning">Large file (' + fileSizeMB + ' MB) — editing may be slow</div>' : ''}
   </div>
 
+  <!-- Onboarding hint -->
+  <div class="onboarding-hint" id="onboardingHint">Drag on timeline to select sections to cut</div>
+
   <!-- Timeline -->
   <div class="timeline-container">
     <div class="timeline-controls">
       <button class="btn" id="playPauseBtn" title="Play/Pause (Space)">Play</button>
-      <button class="btn" id="markStartBtn" title="Mark cut start (I)">Set Start</button>
-      <button class="btn" id="markEndBtn" title="Mark cut end (O)" disabled>Set End</button>
+      <span class="timeline-hint" id="timelineHintText">Drag on timeline to select sections to cut</span>
       <button class="btn danger" id="clearCutsBtn" title="Clear all cuts">Clear All</button>
+      <button class="btn btn-icon" id="shortcutsBtn" title="Keyboard shortcuts (?)">?</button>
     </div>
     <div class="timeline" id="timeline">
+      <canvas class="timeline-thumbnails" id="thumbnailCanvas"></canvas>
+      <canvas class="timeline-waveform" id="waveformCanvas"></canvas>
       <div class="timeline-progress" id="timelineProgress"></div>
       <div class="timeline-playhead" id="playhead" style="left: 0;"></div>
       <div id="cutStartMarker" class="cut-start-marker" style="display: none;"></div>
+      <div class="drag-preview" id="dragPreview"></div>
       <div id="cutZonesContainer"></div>
+      <div class="timeline-tooltip" id="timelineTooltip">0:00</div>
     </div>
     <div class="cuts-list" id="cutsList"></div>
+  </div>
+
+  <!-- Shortcuts panel -->
+  <div class="shortcuts-backdrop" id="shortcutsBackdrop"></div>
+  <div class="shortcuts-panel" id="shortcutsPanel">
+    <h3>Keyboard Shortcuts</h3>
+    <table>
+      <tr><td>Space</td><td>Play / Pause</td></tr>
+      <tr><td>I / O</td><td>Mark start / end of cut</td></tr>
+      <tr><td>Delete</td><td>Remove selected cut</td></tr>
+      <tr><td>Ctrl+Z</td><td>Undo last cut</td></tr>
+      <tr><td>Ctrl+S</td><td>Save</td></tr>
+      <tr><td>&#x2190; &#x2192;</td><td>Seek 1s (Shift: 5s)</td></tr>
+      <tr><td>Esc</td><td>Cancel / Close panel</td></tr>
+      <tr><td>?</td><td>Toggle this panel</td></tr>
+    </table>
   </div>
 
   <!-- Processing overlay -->
@@ -342,6 +529,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   <script type="module">
     const VIDEO_ID = '${id}';
     const VIDEO_EXT = '${ext}';
+    const FILE_SIZE_MB = ${fileSizeMB};
     const video = document.getElementById('video');
     const timeline = document.getElementById('timeline');
     const playhead = document.getElementById('playhead');
@@ -351,8 +539,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const cutStartMarker = document.getElementById('cutStartMarker');
     const timeDisplay = document.getElementById('timeDisplay');
     const playPauseBtn = document.getElementById('playPauseBtn');
-    const markStartBtn = document.getElementById('markStartBtn');
-    const markEndBtn = document.getElementById('markEndBtn');
     const clearCutsBtn = document.getElementById('clearCutsBtn');
     const undoBtn = document.getElementById('undoBtn');
     const saveBtn = document.getElementById('saveBtn');
@@ -360,10 +546,41 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const processingOverlay = document.getElementById('processingOverlay');
     const processingStatus = document.getElementById('processingStatus');
     const progressFill = document.getElementById('progressFill');
+    const timelineTooltip = document.getElementById('timelineTooltip');
+    const dragPreview = document.getElementById('dragPreview');
+    const onboardingHint = document.getElementById('onboardingHint');
+    const shortcutsPanel = document.getElementById('shortcutsPanel');
+    const shortcutsBackdrop = document.getElementById('shortcutsBackdrop');
+    const shortcutsBtn = document.getElementById('shortcutsBtn');
+    const thumbnailCanvas = document.getElementById('thumbnailCanvas');
+    const waveformCanvas = document.getElementById('waveformCanvas');
 
     let cuts = []; // Array of { start, end } in seconds
-    let cutStartTime = null; // Pending cut start
+    let cutStartTime = null; // Pending cut start (I/O fallback)
     let duration = 0;
+    let selectedCutIdx = -1;
+
+    // Drag state
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartTime = 0;
+    let dragCurrentTime = 0;
+    const DRAG_THRESHOLD = 5;
+
+    // Resize state
+    let isResizing = false;
+    let resizeIdx = -1;
+    let resizeEdge = null;
+
+    // Onboarding hint auto-dismiss
+    let onboardingTimer = setTimeout(() => {
+      onboardingHint.classList.add('hidden');
+    }, 6000);
+
+    function dismissOnboarding() {
+      clearTimeout(onboardingTimer);
+      onboardingHint.classList.add('hidden');
+    }
 
     // Format time as M:SS or H:MM:SS
     function fmtTime(s) {
@@ -392,6 +609,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     video.addEventListener('loadedmetadata', () => {
       duration = video.duration;
       updateTime();
+      generateThumbnails();
+      generateWaveform();
     });
 
     video.addEventListener('timeupdate', updatePlayhead);
@@ -405,39 +624,149 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       else video.pause();
     });
 
-    // Timeline click to seek
-    timeline.addEventListener('click', (e) => {
+    // Helper: get time from mouse position on timeline
+    function getTimeFromEvent(e) {
       const rect = timeline.getBoundingClientRect();
-      const pct = (e.clientX - rect.left) / rect.width;
-      video.currentTime = pct * duration;
-      updatePlayhead();
-    });
+      const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      return pct * duration;
+    }
 
-    // Mark cut start
-    markStartBtn.addEventListener('click', () => {
-      cutStartTime = video.currentTime;
-      markEndBtn.disabled = false;
-      markStartBtn.classList.add('active');
-      // Show cut start marker on timeline
-      const pct = (cutStartTime / duration) * 100;
-      cutStartMarker.style.left = pct + '%';
-      cutStartMarker.style.display = 'block';
-    });
+    // Timeline hover tooltip
+    timeline.addEventListener('mousemove', (e) => {
+      if (isResizing) return;
+      const t = getTimeFromEvent(e);
+      timelineTooltip.textContent = fmtTime(t);
+      const rect = timeline.getBoundingClientRect();
+      const left = e.clientX - rect.left;
+      timelineTooltip.style.left = left + 'px';
 
-    // Mark cut end
-    markEndBtn.addEventListener('click', () => {
-      if (cutStartTime === null) return;
-      const endTime = video.currentTime;
-      if (endTime <= cutStartTime) {
-        alert('Cut end must be after cut start');
-        return;
+      if (isDragging) {
+        dragCurrentTime = t;
+        updateDragPreview();
       }
-      addCut(cutStartTime, endTime);
-      cutStartTime = null;
-      markEndBtn.disabled = true;
-      markStartBtn.classList.remove('active');
-      cutStartMarker.style.display = 'none';
     });
+
+    timeline.addEventListener('mouseleave', () => {
+      if (!isDragging) {
+        timelineTooltip.style.opacity = '0';
+      }
+    });
+
+    timeline.addEventListener('mouseenter', () => {
+      timelineTooltip.style.opacity = '1';
+    });
+
+    // Drag-to-select state machine
+    timeline.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      if (isResizing) return;
+      if (e.target.closest('.cut-zone')) return;
+
+      dragStartX = e.clientX;
+      dragStartTime = getTimeFromEvent(e);
+      isDragging = false;
+      dismissOnboarding();
+
+      const onMouseMove = (ev) => {
+        const dx = Math.abs(ev.clientX - dragStartX);
+        if (!isDragging && dx >= DRAG_THRESHOLD) {
+          isDragging = true;
+          timeline.classList.add('dragging');
+          dragPreview.style.display = 'block';
+        }
+        if (isDragging) {
+          dragCurrentTime = getTimeFromEvent(ev);
+          updateDragPreview();
+          timelineTooltip.textContent = fmtTime(dragCurrentTime);
+          const rect = timeline.getBoundingClientRect();
+          timelineTooltip.style.left = (ev.clientX - rect.left) + 'px';
+        }
+      };
+
+      const onMouseUp = (ev) => {
+        document.removeEventListener('mousemove', onMouseMove);
+        document.removeEventListener('mouseup', onMouseUp);
+
+        if (isDragging) {
+          isDragging = false;
+          timeline.classList.remove('dragging');
+          dragPreview.style.display = 'none';
+
+          const endTime = getTimeFromEvent(ev);
+          const start = Math.min(dragStartTime, endTime);
+          const end = Math.max(dragStartTime, endTime);
+
+          if (end - start >= 0.5) {
+            addCut(start, end);
+          }
+        } else {
+          // Short click — seek
+          const t = getTimeFromEvent(ev);
+          video.currentTime = t;
+          updatePlayhead();
+        }
+      };
+
+      document.addEventListener('mousemove', onMouseMove);
+      document.addEventListener('mouseup', onMouseUp);
+    });
+
+    function updateDragPreview() {
+      const start = Math.min(dragStartTime, dragCurrentTime);
+      const end = Math.max(dragStartTime, dragCurrentTime);
+      const leftPct = (start / duration) * 100;
+      const widthPct = ((end - start) / duration) * 100;
+      dragPreview.style.left = leftPct + '%';
+      dragPreview.style.width = widthPct + '%';
+    }
+
+    // Cut zone resize
+    function startResize(idx, edge, e) {
+      e.stopPropagation();
+      e.preventDefault();
+      isResizing = true;
+      resizeIdx = idx;
+      resizeEdge = edge;
+      selectedCutIdx = idx;
+
+      const onMouseMove = (ev) => {
+        const t = getTimeFromEvent(ev);
+        const cut = cuts[resizeIdx];
+        if (!cut) return;
+        if (resizeEdge === 'left') {
+          cut.start = Math.max(0, Math.min(t, cut.end - 0.1));
+        } else {
+          cut.end = Math.min(duration, Math.max(t, cut.start + 0.1));
+        }
+        renderCuts();
+        timelineTooltip.textContent = fmtTime(t);
+        const rect = timeline.getBoundingClientRect();
+        timelineTooltip.style.left = (ev.clientX - rect.left) + 'px';
+        timelineTooltip.style.opacity = '1';
+      };
+
+      const onMouseUp = () => {
+        document.removeEventListener('mousemove', onMouseMove);
+        document.removeEventListener('mouseup', onMouseUp);
+        isResizing = false;
+        // Re-merge after resize
+        cuts.sort((a, b) => a.start - b.start);
+        const merged = [cuts[0]];
+        for (let i = 1; i < cuts.length; i++) {
+          const prev = merged[merged.length - 1];
+          if (cuts[i].start <= prev.end) {
+            prev.end = Math.max(prev.end, cuts[i].end);
+          } else {
+            merged.push(cuts[i]);
+          }
+        }
+        cuts = merged;
+        renderCuts();
+      };
+
+      document.addEventListener('mousemove', onMouseMove);
+      document.addEventListener('mouseup', onMouseUp);
+    }
 
     function addCut(start, end) {
       // Merge overlapping cuts
@@ -455,14 +784,23 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         }
       }
       cuts = merged;
+      selectedCutIdx = -1;
       renderCuts();
       saveBtn.disabled = cuts.length === 0;
     }
 
     function removeCut(idx) {
       cuts.splice(idx, 1);
+      if (selectedCutIdx === idx) selectedCutIdx = -1;
+      else if (selectedCutIdx > idx) selectedCutIdx--;
       renderCuts();
       saveBtn.disabled = cuts.length === 0;
+    }
+
+    function selectCut(idx, e) {
+      if (e) e.stopPropagation();
+      selectedCutIdx = (selectedCutIdx === idx) ? -1 : idx;
+      renderCuts();
     }
 
     function renderCuts() {
@@ -472,30 +810,39 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         const leftPct = (cut.start / duration) * 100;
         const widthPct = ((cut.end - cut.start) / duration) * 100;
         const zone = document.createElement('div');
-        zone.className = 'cut-zone';
+        zone.className = 'cut-zone' + (idx === selectedCutIdx ? ' selected' : '');
         zone.style.left = leftPct + '%';
         zone.style.width = widthPct + '%';
-        zone.innerHTML = '<span class="cut-zone-label">Cut ' + (idx + 1) + '</span>';
-        zone.title = 'Cut: ' + fmtTime(cut.start) + ' - ' + fmtTime(cut.end) + ' (click to remove)';
-        zone.addEventListener('click', (e) => {
-          e.stopPropagation();
-          removeCut(idx);
-        });
+        zone.innerHTML = '<span class="cut-zone-label">Cut ' + (idx + 1) + '</span>' +
+          '<div class="cut-zone-handle left"></div>' +
+          '<div class="cut-zone-handle right"></div>';
+        zone.title = fmtTime(cut.start) + ' \\u2013 ' + fmtTime(cut.end);
+        zone.addEventListener('click', (e) => selectCut(idx, e));
+
+        zone.querySelector('.cut-zone-handle.left').addEventListener('mousedown', (e) => startResize(idx, 'left', e));
+        zone.querySelector('.cut-zone-handle.right').addEventListener('mousedown', (e) => startResize(idx, 'right', e));
+
         cutZonesContainer.appendChild(zone);
       });
 
       // Render cuts list chips
       cutsList.innerHTML = '';
       if (cuts.length === 0) {
-        cutsList.innerHTML = '<span style="font-size: 11px; color: #444;">No cuts — use Set Start / Set End to mark sections to remove</span>';
+        cutsList.innerHTML = '<span style="font-size: 11px; color: var(--fg-tertiary);">No cuts yet</span>';
         return;
       }
       cuts.forEach((cut, idx) => {
         const chip = document.createElement('div');
-        chip.className = 'cut-chip';
-        chip.innerHTML = 'Cut ' + (idx + 1) + ': ' + fmtTime(cut.start) + ' → ' + fmtTime(cut.end) +
+        chip.className = 'cut-chip' + (idx === selectedCutIdx ? ' selected' : '');
+        chip.innerHTML = 'Cut ' + (idx + 1) + ': ' + fmtTime(cut.start) + ' \\u2192 ' + fmtTime(cut.end) +
           ' <button class="cut-chip-remove" title="Remove this cut">&times;</button>';
-        chip.querySelector('.cut-chip-remove').addEventListener('click', () => removeCut(idx));
+        chip.addEventListener('click', (e) => {
+          if (!e.target.classList.contains('cut-chip-remove')) selectCut(idx, e);
+        });
+        chip.querySelector('.cut-chip-remove').addEventListener('click', (e) => {
+          e.stopPropagation();
+          removeCut(idx);
+        });
         cutsList.appendChild(chip);
       });
     }
@@ -506,9 +853,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       if (!confirm('Clear all ' + cuts.length + ' cut(s)?')) return;
       cuts = [];
       cutStartTime = null;
-      markEndBtn.disabled = true;
-      markStartBtn.classList.remove('active');
       cutStartMarker.style.display = 'none';
+      selectedCutIdx = -1;
       renderCuts();
       saveBtn.disabled = true;
     });
@@ -517,6 +863,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     undoBtn.addEventListener('click', () => {
       if (cuts.length === 0) return;
       cuts.pop();
+      selectedCutIdx = -1;
       renderCuts();
       saveBtn.disabled = cuts.length === 0;
     });
@@ -527,20 +874,54 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       window.location.href = '/' + VIDEO_ID;
     });
 
+    // Shortcuts panel toggle
+    function toggleShortcuts() {
+      const show = !shortcutsPanel.classList.contains('show');
+      shortcutsPanel.classList.toggle('show', show);
+      shortcutsBackdrop.classList.toggle('show', show);
+    }
+    shortcutsBtn.addEventListener('click', toggleShortcuts);
+    shortcutsBackdrop.addEventListener('click', toggleShortcuts);
+
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (shortcutsPanel.classList.contains('show')) {
+          toggleShortcuts();
+          return;
+        }
         cancelBtn.click();
+        return;
+      }
+      if (e.key === '?') {
+        toggleShortcuts();
+        return;
       }
       if (e.code === 'Space' && !e.ctrlKey) {
         e.preventDefault();
         playPauseBtn.click();
       }
+      // I/O power-user fallback
       if (e.key === 'i' || e.key === 'I') {
-        markStartBtn.click();
+        cutStartTime = video.currentTime;
+        const pct = (cutStartTime / duration) * 100;
+        cutStartMarker.style.left = pct + '%';
+        cutStartMarker.style.display = 'block';
+        dismissOnboarding();
       }
       if (e.key === 'o' || e.key === 'O') {
-        if (!markEndBtn.disabled) markEndBtn.click();
+        if (cutStartTime === null) return;
+        const endTime = video.currentTime;
+        if (endTime <= cutStartTime) return;
+        addCut(cutStartTime, endTime);
+        cutStartTime = null;
+        cutStartMarker.style.display = 'none';
+      }
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (selectedCutIdx >= 0 && selectedCutIdx < cuts.length) {
+          e.preventDefault();
+          removeCut(selectedCutIdx);
+        }
       }
       if (e.ctrlKey && e.key === 'z') {
         e.preventDefault();
@@ -570,6 +951,95 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         }
       }
     });
+
+    // --- Thumbnail generation ---
+    async function generateThumbnails() {
+      if (!duration || duration < 1) return;
+      const rect = timeline.getBoundingClientRect();
+      const width = Math.floor(rect.width) || 800;
+      const height = Math.floor(rect.height) || 72;
+      thumbnailCanvas.width = width;
+      thumbnailCanvas.height = height;
+      const ctx = thumbnailCanvas.getContext('2d');
+
+      try {
+        // Use a hidden video element for seeking without interrupting playback
+        const thumbVideo = document.createElement('video');
+        thumbVideo.preload = 'auto';
+        thumbVideo.muted = true;
+        thumbVideo.src = '/video/' + VIDEO_ID;
+
+        await new Promise((resolve, reject) => {
+          thumbVideo.addEventListener('loadeddata', resolve, { once: true });
+          thumbVideo.addEventListener('error', reject, { once: true });
+        });
+
+        const thumbAspect = thumbVideo.videoWidth / thumbVideo.videoHeight;
+        const thumbHeight = height;
+        const thumbWidth = Math.max(1, Math.floor(thumbHeight * thumbAspect));
+        const numThumbs = Math.min(Math.ceil(width / thumbWidth), 60);
+        const step = duration / numThumbs;
+
+        for (let i = 0; i < numThumbs; i++) {
+          const t = step * i + step / 2;
+          thumbVideo.currentTime = t;
+          await new Promise(r => thumbVideo.addEventListener('seeked', r, { once: true }));
+          const x = (t / duration) * width;
+          ctx.drawImage(thumbVideo, x, 0, thumbWidth, thumbHeight);
+        }
+
+        thumbVideo.src = '';
+        thumbVideo.load();
+      } catch (err) {
+        console.warn('Thumbnail generation failed:', err);
+      }
+    }
+
+    // --- Waveform generation ---
+    async function generateWaveform() {
+      if (!duration || duration < 1) return;
+      // Skip waveform for very large files (>150 MB) to avoid excessive download
+      if (FILE_SIZE_MB > 150) {
+        console.info('Skipping waveform: file too large (' + FILE_SIZE_MB + ' MB)');
+        return;
+      }
+      const rect = timeline.getBoundingClientRect();
+      const width = Math.floor(rect.width) || 800;
+      const height = Math.floor(rect.height) || 72;
+      waveformCanvas.width = width;
+      waveformCanvas.height = height;
+      const ctx = waveformCanvas.getContext('2d');
+
+      try {
+        const response = await fetch('/video/' + VIDEO_ID);
+        const arrayBuffer = await response.arrayBuffer();
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+
+        const channelData = audioBuffer.getChannelData(0);
+        const samplesPerPixel = Math.floor(channelData.length / width);
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+
+        for (let x = 0; x < width; x++) {
+          const offset = x * samplesPerPixel;
+          let max = 0;
+          // Sample a subset for performance
+          const sampleStep = Math.max(1, Math.floor(samplesPerPixel / 100));
+          for (let j = 0; j < samplesPerPixel; j += sampleStep) {
+            const abs = Math.abs(channelData[offset + j] || 0);
+            if (abs > max) max = abs;
+          }
+          const barHeight = max * height * 0.85;
+          const y = (height - barHeight) / 2;
+          ctx.fillRect(x, y, 1, barHeight);
+        }
+
+        audioCtx.close();
+      } catch (err) {
+        console.warn('Waveform generation failed:', err);
+      }
+    }
 
     // Save: process with ffmpeg.wasm
     saveBtn.addEventListener('click', async () => {
