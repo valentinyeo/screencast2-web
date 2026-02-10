@@ -540,7 +540,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   <!-- Video -->
   <div class="video-area">
-    <video id="video" preload="auto">
+    <video id="video" preload="auto" controls>
       <source src="/video/${id}" type="video/${ext}">
     </video>
     ${parseFloat(fileSizeMB) > 200 ? '<div class="size-warning">Large file (' + fileSizeMB + ' MB) — editing may be slow</div>' : ''}
