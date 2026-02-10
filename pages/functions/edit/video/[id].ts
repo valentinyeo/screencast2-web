@@ -443,6 +443,20 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       transition: width 0.3s;
     }
 
+    /* Back to Admin link */
+    .back-to-admin {
+      font-size: 13px;
+      color: var(--fg-secondary);
+      text-decoration: none;
+      padding: 8px 16px;
+      display: inline-block;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border);
+      width: 100%;
+      transition: color 0.2s;
+    }
+    .back-to-admin:hover { color: var(--fg); }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         transition-duration: 0.01ms !important;
@@ -452,6 +466,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   </style>
 </head>
 <body>
+  <!-- Back to Admin -->
+  <a href="/admin" class="back-to-admin">\u2190 Admin</a>
+
   <!-- Toolbar -->
   <div class="toolbar">
     <div class="toolbar-left">

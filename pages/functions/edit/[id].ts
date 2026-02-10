@@ -129,7 +129,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     /* Canvas area */
     .canvas-area {
-      height: calc(100vh - 48px);
+      height: calc(100vh - 48px - 37px);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -167,6 +167,17 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
     .status.hidden { opacity: 0; }
 
+    /* Admin back link */
+    .admin-back {
+      font-size: 13px;
+      color: var(--fg-secondary, #888);
+      text-decoration: none;
+      padding: 8px 16px;
+      display: inline-block;
+      transition: color 0.15s;
+    }
+    .admin-back:hover { color: #fff; }
+
     /* Saving overlay */
     .saving-overlay {
       position: fixed;
@@ -189,6 +200,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   </style>
 </head>
 <body>
+  <a href="/admin#screenshots" class="admin-back">&larr; Admin</a>
   <div class="toolbar">
     <div class="toolbar-group">
       <button class="tool-btn active" data-tool="arrow" title="Arrow (1)">Arrow</button>

@@ -222,6 +222,21 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       color: #fff;
       font-family: 'Geist', sans-serif;
     }
+    .admin-back-link {
+      position: fixed;
+      top: 16px;
+      left: 20px;
+      z-index: 100;
+      font-size: 13px;
+      color: #888;
+      text-decoration: none;
+      padding: 8px 0;
+      font-family: inherit;
+      transition: color 0.15s;
+    }
+    .admin-back-link:hover {
+      color: #fff;
+    }
     .admin-delete-btn {
       position: fixed;
       top: 16px;
@@ -241,6 +256,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   </style>
 </head>
 <body>
+  ${admin ? '<a href="/admin#screenshots" class="admin-back-link">\u2190 Admin</a>' : ''}
   <div class="img-wrap" id="imgWrap">
     <img id="screenshot" src="/${id}?t=${Date.now()}" crossorigin="anonymous" alt="Screenshot" />
     <canvas id="drawCanvas"></canvas>
@@ -1264,9 +1280,25 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       background: var(--border);
       margin: 0 2px;
     }
+    .admin-back-link {
+      position: fixed;
+      top: 12px;
+      left: 16px;
+      z-index: 100;
+      font-size: 13px;
+      color: var(--fg-secondary);
+      text-decoration: none;
+      padding: 8px 0;
+      font-family: inherit;
+      transition: color 0.15s;
+    }
+    .admin-back-link:hover {
+      color: var(--fg);
+    }
   </style>
 </head>
 <body>
+  ${admin ? '<a href="/admin" class="admin-back-link">\u2190 Admin</a>' : ''}
   <div class="layout">
     <main class="video-section">
       <div class="video-wrapper">
