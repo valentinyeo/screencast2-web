@@ -1413,7 +1413,7 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
           logStep('Extracting seg_' + i + ': ' + seg.start.toFixed(2) + 's → ' + seg.end.toFixed(2) + 's');
           processingStatus.textContent = 'Extracting segment ' + (i + 1) + '/' + keptSegments.length + '...';
 
-          const segArgs = ['-i', inputName, '-ss', String(seg.start), '-t', String(seg.end - seg.start), '-c', 'copy', '-avoid_negative_ts', 'make_zero', segName];
+          const segArgs = ['-ss', String(seg.start), '-i', inputName, '-t', String(seg.end - seg.start), '-map', '0', '-c', 'copy', '-avoid_negative_ts', 'make_zero', segName];
           logStep('ffmpeg args: ' + segArgs.join(' '));
           const ret = await ffmpeg.exec(segArgs);
           logStep('seg_' + i + ' exec returned: ' + ret);
