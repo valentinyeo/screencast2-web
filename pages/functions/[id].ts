@@ -679,12 +679,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     });
   }
 
-  // Fetch metadata
-  const metaObj = await context.env.VIDEOS.get(`${id}.json`);
-  if (!metaObj) {
-    return new Response('Video not found', { status: 404 });
-  }
-
   interface TranscriptSegment {
     start: number;
     end: number;
@@ -705,19 +699,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     transcriptText?: string;
   }
 
-  const meta = await metaObj.json() as {
-    filename: string;
-    transcript?: string;
-    summary?: string;
-    date: string;
-    transcriptSegments?: TranscriptSegment[];
-    keyframes?: Keyframe[];
-    scenes?: Scene[];
-    activeVersion?: string | null;
-    versions?: { key: string; date: string; size: number }[];
-  };
-
-  // Check if video exists
+  // Check if video exists first (don't require JSON metadata)
   const videoKey = `${id}.webm`;
   let videoHead = await context.env.VIDEOS.head(videoKey);
 
@@ -730,6 +712,30 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       videoHead = mp4Head;
     }
   }
+
+  if (!videoHead) {
+    return new Response('Video not found', { status: 404 });
+  }
+
+  // Fetch metadata (optional — video still works without it)
+  const metaObj = await context.env.VIDEOS.get(`${id}.json`);
+
+  const meta = metaObj
+    ? await metaObj.json() as {
+        filename: string;
+        transcript?: string;
+        summary?: string;
+        date: string;
+        transcriptSegments?: TranscriptSegment[];
+        keyframes?: Keyframe[];
+        scenes?: Scene[];
+        activeVersion?: string | null;
+        versions?: { key: string; date: string; size: number }[];
+      }
+    : {
+        filename: id,
+        date: videoHead.uploaded?.toISOString() || new Date().toISOString(),
+      } as any;
 
   // Format file size for display
   const formatFileSize = (bytes: number): string => {
