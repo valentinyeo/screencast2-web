@@ -1,10 +1,22 @@
 interface Env {
   VIDEOS: R2Bucket;
   OPENROUTER_KEY?: string;
+  UPLOAD_SECRET?: string;
+}
+
+function isAdmin(request: Request): boolean {
+  try {
+    const cookie = request.headers.get('cookie') || '';
+    const match = cookie.match(/CF_Authorization=([^;]+)/);
+    if (!match) return false;
+    const payload = JSON.parse(atob(match[1].split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return !!payload.email;
+  } catch { return false; }
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const id = context.params.id as string;
+  const admin = isAdmin(context.request);
 
   // Check if requesting a screenshot (direct PNG file)
   if (id.endsWith('.png')) {
@@ -210,6 +222,22 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       color: #fff;
       font-family: 'Geist', sans-serif;
     }
+    .admin-delete-btn {
+      position: fixed;
+      top: 16px;
+      right: 20px;
+      z-index: 100;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-family: inherit;
+      background: transparent;
+      border: 1px solid #333;
+      color: #888;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: color 0.15s, background 0.15s, border-color 0.15s;
+    }
+    .admin-delete-btn:hover { color: #ff4444; border-color: #ff4444; background: rgba(255,68,68,0.08); }
   </style>
 </head>
 <body>
@@ -259,12 +287,31 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     </div>
   </div>
 
+  ${admin ? `<button class="admin-delete-btn" id="adminDeleteBtn" title="Delete screenshot permanently">Delete</button>` : ''}
+
   <div class="saving-overlay" id="savingOverlay">
     <div class="saving-box">Saving...</div>
   </div>
 
   <script>
     const SCREENSHOT_ID = '${id}';
+    ${admin ? `
+    // Admin: Delete screenshot
+    document.getElementById('adminDeleteBtn').addEventListener('click', async function() {
+      if (!confirm('Delete this screenshot permanently? This cannot be undone.')) return;
+      this.textContent = 'Deleting...';
+      this.disabled = true;
+      try {
+        const res = await fetch('/api/admin/delete-screenshots', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: [SCREENSHOT_ID] })
+        });
+        if (res.ok) { window.location.href = '/admin'; }
+        else { this.textContent = 'Failed'; alert('Delete failed'); }
+      } catch(e) { this.textContent = 'Error'; alert('Error: ' + e.message); }
+    });
+    ` : ''}
     const img = document.getElementById('screenshot');
     const canvas = document.getElementById('drawCanvas');
     const ctx = canvas.getContext('2d');
@@ -611,7 +658,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     return new Response(screenshotHtml, {
       headers: {
         'Content-Type': 'text/html;charset=utf-8',
-        'Cache-Control': 'no-store'
+        'Cache-Control': admin ? 'private, no-store' : 'no-store'
       }
     });
   }
@@ -1175,6 +1222,47 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
+
+    .admin-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 10px;
+      font-size: 0.75rem;
+      font-weight: 400;
+      color: var(--fg-secondary);
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.1s, border-color 0.1s, color 0.1s;
+    }
+    .admin-btn:hover {
+      background: var(--bg-tertiary);
+      border-color: var(--border);
+      color: var(--fg);
+    }
+    .admin-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .admin-btn svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+    .admin-btn-delete:hover {
+      color: #ff4444;
+      border-color: #ff4444;
+      background: rgba(255,68,68,0.08);
+    }
+    .admin-separator {
+      width: 1px;
+      height: 20px;
+      background: var(--border);
+      margin: 0 2px;
+    }
   </style>
 </head>
 <body>
@@ -1206,6 +1294,17 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
             Edit
           </a>
+          ${admin ? `
+          <div class="admin-separator"></div>
+          <button type="button" class="admin-btn" id="process-btn" title="Process video with AI">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            ${meta.transcript ? 'Reprocess' : 'Process'}
+          </button>
+          <button type="button" class="admin-btn admin-btn-delete" id="delete-btn" title="Delete video permanently">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            Delete
+          </button>
+          ` : ''}
         </div>
       </div>
     </main>
@@ -1355,6 +1454,45 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   <script src="https://cdn.plyr.io/3.7.8/plyr.js"></script>
   <script>
+    ${admin ? `
+    const VIDEO_ID = '${id}';
+    const VIDEO_EXT = '${actualVideoKey.endsWith('.mp4') ? 'mp4' : 'webm'}';
+    const UPLOAD_SECRET = '${context.env.UPLOAD_SECRET || ''}';
+
+    async function processVideo() {
+      if (!confirm('Process this video with AI?')) return;
+      const btn = document.getElementById('process-btn');
+      btn.textContent = 'Processing...';
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/process', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET },
+          body: JSON.stringify({ id: VIDEO_ID, force: true })
+        });
+        const data = await res.json();
+        if (data.success) { btn.textContent = 'Done!'; setTimeout(() => location.reload(), 1500); }
+        else { btn.textContent = 'Failed'; alert(data.error || 'Processing failed'); }
+      } catch(e) { btn.textContent = 'Error'; alert(e.message); }
+    }
+
+    async function deleteVideo() {
+      if (!confirm('Delete this video permanently? This cannot be undone.')) return;
+      const btn = document.getElementById('delete-btn');
+      btn.textContent = 'Deleting...';
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/admin/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: VIDEO_ID, ext: VIDEO_EXT })
+        });
+        if (res.ok) { window.location.href = '/admin'; }
+        else { btn.textContent = 'Failed'; alert('Delete failed'); }
+      } catch(e) { btn.textContent = 'Error'; alert('Error: ' + e.message); }
+    }
+    ` : ''}
+
     // Initialize Plyr
     const player = new Plyr('#player', {
       controls: ['play-large', 'play', 'progress', 'current-time', 'mute', 'volume', 'settings', 'fullscreen'],
@@ -1779,6 +1917,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       });
     }
 
+    ${admin ? `
+    // Admin button event listeners
+    document.getElementById('process-btn').addEventListener('click', processVideo);
+    document.getElementById('delete-btn').addEventListener('click', deleteVideo);
+    ` : ''}
+
     // Theme toggle functionality
     const themeToggle = document.getElementById('theme-toggle');
     const sunIcon = document.getElementById('theme-icon-sun');
@@ -1824,7 +1968,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   return new Response(html, {
     headers: {
       'Content-Type': 'text/html;charset=utf-8',
-      'X-Robots-Tag': 'noindex, nofollow'
+      'X-Robots-Tag': 'noindex, nofollow',
+      'Cache-Control': admin ? 'private, no-store' : 'public, s-maxage=60, stale-while-revalidate=300'
     }
   });
 };

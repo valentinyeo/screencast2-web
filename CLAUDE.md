@@ -23,6 +23,39 @@ Key points:
 - Transitions: 200ms for color/border changes
 - Spacing: multiples of 4px (8, 12, 16, 24, 32)
 
+### CSS Variables (use these, don't hardcode colors)
+
+The admin dashboard (`admin.ts`) uses a CSS variable system. All new pages should adopt it:
+
+```css
+--bg: #000000;          --bg-secondary: #0a0a0a;    --bg-tertiary: #111111;
+--border: #222222;      --border-hover: #444444;
+--fg: #ffffff;          --fg-secondary: #888888;     --fg-tertiary: #666666;
+--accent: #0070f3;      --accent-hover: #005cc5;
+--success: #22c55e;     --warning: #f59e0b;          --danger: #ff4444;
+```
+
+### UI Patterns
+- **Dashboard stats**: Use 28px font-weight-600 numbers with 12px uppercase labels
+- **Primary CTAs**: Use `.btn-primary` (white bg, black text, Geist style) — not ghost buttons
+- **Process/batch logs**: Use the collapsible bottom log drawer pattern (slides up from bottom, monospace, color-coded entries)
+- **Content grids**: YouTube-style — fixed 280px card width (`repeat(auto-fill, 280px)`), never stretchy `1fr`. Cards: 16:9 thumbnail, title (2-line clamp), date + size meta below
+- **Thumbnails**: Always show actual content previews (video frames, image thumbs), never placeholder icons. Hover actions as circular icon buttons on the thumbnail
+- **Pagination**: Client-side, 12 items per page with "Load More" button. Embed all data as JSON, render progressively
+
+### Performance Rules
+- **Never read individual R2 objects in list views** — use `list()` metadata only (key, size, uploaded date). Check `.json` existence from the listing, don't GET each one
+- **Caching**: Admin page uses `s-maxage=30, stale-while-revalidate=60` for CDN edge caching. New uploads appear within ~30-90s
+
+### Admin Authentication (CF Access)
+
+Public pages (`[id].ts`) detect admin users via the `CF_Authorization` cookie set by Cloudflare Zero Trust:
+
+- **Admin detection**: Parse the JWT from the `CF_Authorization` cookie, check for a valid `email` claim
+- **Admin-only features**: Delete button, Process/Reprocess button (video pages), with `Cache-Control: private, no-store`
+- **Public view**: No admin controls visible, normal caching applies
+- **Auth for API calls**: Admin delete uses `/api/admin/delete` and `/api/admin/delete-screenshots`. AI processing uses `/api/process` with `UPLOAD_SECRET` Bearer token
+
 ## 📋 Task Management (Hypertask)
 
 **Board URL:** https://app.hypertask.ai/share/project?id=29e74e8f-8820-4f19-89e9-6ecd3d7bfd48
@@ -67,7 +100,7 @@ pages/
   public/
     index.html              # Landing page
   functions/                # Cloudflare Workers (serverless)
-    [id].ts                 # Video page + screenshot editor (content-negotiated)
+    [id].ts                 # Video page + screenshot editor (content-negotiated, admin controls via CF Access)
     video/[id].ts           # Video stream endpoint (range requests)
     admin.ts                # Admin dashboard
     edit/
@@ -118,18 +151,22 @@ POST `/api/process` with `{ id, force? }` — auth via `UPLOAD_SECRET` Bearer to
 
 ## Deploy
 
+Deployment is automatic via GitHub Actions. Push to `master` to deploy:
+
 ```bash
-cd pages && CLOUDFLARE_ACCOUNT_ID=7865043d9ae730882b77f3d5d670c158 npx wrangler pages deploy public --project-name screencast2 --branch main
+git push origin master
 ```
 
-Wrangler deployment URLs (like `fc500eb8.screencast2.pages.dev`) are temporary preview URLs — use `screencast2.com` for production.
+The workflow (`.github/workflows/deploy.yml`) uses `cloudflare/wrangler-action@v3` to deploy to Cloudflare Pages automatically.
+
+**Preview URLs** (like `fc500eb8.screencast2.pages.dev`) are temporary — use `screencast2.com` for production.
 
 ## Multi-Session Build Coordination
 
 **When multiple Claude sessions are working simultaneously:**
 
 1. **Worker Sessions**: Pick ticket → move to Doing → implement → move to Build → add comment. **DO NOT deploy.**
-2. **Build Coordinator Session**: Monitor Build section → deploy via wrangler → move to Done.
+2. **Build Coordinator Session**: Monitor Build section → git pull → bump version → commit → push to master (GitHub Actions auto-deploys) → move to Done.
 
 ## Screencast2 MCP Server
 

@@ -1,122 +1,62 @@
+import { readTopicsIndex } from './_topics-utils';
+
 interface Env {
   VIDEOS: R2Bucket;
   UPLOAD_SECRET: string;
 }
 
-interface VideoMeta {
-  filename: string;
-  transcript?: string;
-  summary?: string;
-  date: string;
-}
-
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  // List all objects in the bucket
+  // Single R2 list call — no individual metadata reads
   const listed = await context.env.VIDEOS.list({ limit: 1000 });
 
-  // Group by video ID and calculate stats
-  const videos: Array<{
-    id: string;
-    filename: string;
-    date: string;
-    size: number;
-    hasTranscript: boolean;
-    ext: string;
-  }> = [];
-
-  const screenshots: Array<{
-    id: string;
-    filename: string;
-    date: string;
-    size: number;
-  }> = [];
-
+  const videoMap = new Map<string, { id: string; date: string; size: number; ext: string; hasJson: boolean }>();
+  const screenshots: Array<{ id: string; date: string; size: number }> = [];
   let totalSize = 0;
-  const seenIds = new Set<string>();
 
   for (const obj of listed.objects) {
     totalSize += obj.size;
 
-    // Check if this is a screenshot
     if (obj.key.endsWith('.png')) {
-      screenshots.push({
-        id: obj.key,
-        filename: obj.key,
-        date: obj.uploaded.toISOString(),
-        size: obj.size
-      });
+      screenshots.push({ id: obj.key, date: obj.uploaded.toISOString(), size: obj.size });
       continue;
     }
 
-    // Extract ID from filename (e.g., "abc12.webm" -> "abc12")
     const match = obj.key.match(/^([^.]+)\.(webm|mp4|json)$/);
     if (!match) continue;
-
     const [, id, ext] = match;
 
+    const existing = videoMap.get(id);
     if (ext === 'json') {
-      // This is metadata, try to get video info
-      if (!seenIds.has(id)) {
-        try {
-          const metaObj = await context.env.VIDEOS.get(obj.key);
-          if (metaObj) {
-            const meta = await metaObj.json() as VideoMeta;
-            videos.push({
-              id,
-              filename: meta.filename || id,
-              date: meta.date || obj.uploaded.toISOString(),
-              size: 0, // Will be updated when we see the video file
-              hasTranscript: !!meta.transcript,
-              ext: 'unknown'
-            });
-            seenIds.add(id);
-          }
-        } catch {}
-      }
+      if (existing) existing.hasJson = true;
+      else videoMap.set(id, { id, date: obj.uploaded.toISOString(), size: 0, ext: 'unknown', hasJson: true });
     } else {
-      // This is a video file
-      const existing = videos.find(v => v.id === id);
-      if (existing) {
-        existing.size = obj.size;
-        existing.ext = ext;
-      } else if (!seenIds.has(id)) {
-        videos.push({
-          id,
-          filename: id,
-          date: obj.uploaded.toISOString(),
-          size: obj.size,
-          hasTranscript: false,
-          ext
-        });
-        seenIds.add(id);
-      }
+      if (existing) { existing.size = obj.size; existing.ext = ext; existing.date = obj.uploaded.toISOString(); }
+      else videoMap.set(id, { id, date: obj.uploaded.toISOString(), size: obj.size, ext, hasJson: false });
     }
   }
 
-  // Sort by date (newest first)
-  videos.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  const videos = [...videoMap.values()].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   screenshots.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
+  // Read topics index (single R2 GET)
+  const topicsIndex = await readTopicsIndex(context.env.VIDEOS);
+  const topicsList = Object.values(topicsIndex.topics)
+    .sort((a, b) => b.count - a.count);
+
+  // Build set of classified IDs for the "Classify All" feature
+  const classifiedIds = new Set<string>();
+  for (const topic of topicsList) {
+    for (const item of topic.items) {
+      classifiedIds.add(item.id);
+    }
+  }
+
+  const usedPct = ((totalSize / (10 * 1024 * 1024 * 1024)) * 100).toFixed(1);
   const formatSize = (bytes: number) => {
     if (bytes < 1024) return bytes + ' B';
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
     if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
     return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
-  };
-
-  const formatDate = (dateStr: string) => {
-    const date = new Date(dateStr);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
-    const diffHours = Math.floor(diffMs / 3600000);
-    const diffDays = Math.floor(diffMs / 86400000);
-
-    if (diffMins < 1) return 'Just now';
-    if (diffMins < 60) return diffMins + 'm ago';
-    if (diffHours < 24) return diffHours + 'h ago';
-    if (diffDays < 7) return diffDays + 'd ago';
-    return date.toLocaleDateString();
   };
 
   const html = `<!DOCTYPE html>
@@ -127,11 +67,33 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   <meta name="robots" content="noindex, nofollow">
   <title>Admin - Screencast2</title>
   <style>
+    :root {
+      --bg: #000000;
+      --bg-secondary: #0a0a0a;
+      --bg-tertiary: #111111;
+      --border: #222222;
+      --border-hover: #444444;
+      --fg: #ffffff;
+      --fg-secondary: #888888;
+      --fg-tertiary: #666666;
+      --accent: #0070f3;
+      --accent-hover: #005cc5;
+      --success: #22c55e;
+      --success-bg: #0f2a1d;
+      --success-border: #166534;
+      --warning: #f59e0b;
+      --warning-bg: #2a1a0f;
+      --warning-border: #92400e;
+      --danger: #ff4444;
+      --danger-bg: #1a0505;
+      --danger-border: #550000;
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #000000;
-      color: #ffffff;
+      background: var(--bg);
+      color: var(--fg);
       line-height: 1.5;
     }
     .container { max-width: none; margin: 0; padding: 24px 32px; }
@@ -143,275 +105,333 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       justify-content: space-between;
       padding: 12px 0;
       margin-bottom: 24px;
-      border-bottom: 1px solid #222;
+      border-bottom: 1px solid var(--border);
     }
-    .header h1 { font-size: 18px; font-weight: 600; color: #ffffff; }
-
-    /* Stats bar - compact inline style */
-    .stats {
-      display: flex;
-      gap: 24px;
-      margin-bottom: 24px;
-      padding: 16px;
-      background: #0a0a0a;
-      border: 1px solid #222;
-      border-radius: 8px;
-    }
-    .stat {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .stat-value { font-size: 14px; font-weight: 600; color: #ffffff; font-variant-numeric: tabular-nums; }
-    .stat-label { font-size: 12px; color: #666; }
-
-    /* Tabs - underline style like the app */
-    .tabs {
-      display: flex;
-      gap: 0;
-      border-bottom: 1px solid #222;
-    }
-    .tab {
-      padding: 12px 16px;
-      background: transparent;
-      border: none;
-      border-bottom: 2px solid transparent;
-      color: #666;
-      font-size: 14px;
-      font-weight: 400;
-      cursor: pointer;
-      transition: color 0.2s, border-color 0.2s;
-      margin-bottom: -1px;
-    }
-    .tab:hover { color: #fff; }
-    .tab.active { color: #fff; border-bottom-color: #fff; font-weight: 500; }
-
-    /* List view */
-    .list { display: flex; flex-direction: column; gap: 1px; background: #222; border-radius: 8px; overflow: hidden; }
-    .item {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      padding: 12px 16px;
-      transition: background 0.2s;
+    .header h1 { font-size: 18px; font-weight: 600; }
+    .header-actions { display: flex; gap: 8px; align-items: center; }
+    .header-nav {
+      font-size: 13px;
+      color: var(--fg-secondary);
       text-decoration: none;
-      color: inherit;
-      background: #0a0a0a;
-    }
-    .item:hover { background: #111; }
-
-    /* Thumbnail */
-    .thumb {
-      width: 80px;
-      height: 45px;
-      background: #111;
-      border-radius: 6px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      overflow: hidden;
-      position: relative;
-    }
-    .thumb img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-    .thumb-icon { color: #444; font-size: 16px; }
-
-    /* Info */
-    .info { flex: 1; min-width: 0; }
-    .name {
-      font-size: 14px;
-      font-weight: 500;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      color: #fff;
-      text-decoration: none;
-    }
-    .name:hover { color: #0070f3; }
-    .meta {
-      font-size: 12px;
-      color: #666;
-      margin-top: 4px;
-    }
-
-    /* Actions */
-    .actions { display: flex; gap: 8px; align-items: center; }
-    .badge {
-      padding: 4px 8px;
-      font-size: 11px;
-      border-radius: 4px;
-      background: #111;
-      color: #888;
+      transition: color 0.2s;
+      padding: 8px 16px;
       border: 1px solid #333;
+      border-radius: 6px;
     }
-    .badge.transcript { background: #0f2a1d; color: #22c55e; border-color: #166534; }
-    .badge.no-transcript { background: #2a1a0f; color: #f59e0b; border-color: #92400e; }
-    .badge.ext { text-transform: uppercase; color: #666; }
-    .btn.process { color: #0070f3; }
-    .btn.process:hover { background: #001a3a; border-color: #003d7a; }
-    .btn.processing { color: #f59e0b; cursor: wait; }
+    .header-nav:hover { color: var(--fg); border-color: var(--border-hover); }
+
+    .btn-primary {
+      padding: 8px 20px;
+      font-size: 13px;
+      font-weight: 500;
+      background: var(--fg);
+      border: 1px solid var(--fg);
+      color: var(--bg);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    .btn-primary:hover { opacity: 0.85; }
+    .btn-primary:disabled { opacity: 0.5; cursor: wait; }
 
     .btn {
       padding: 8px 16px;
       font-size: 13px;
       background: transparent;
       border: 1px solid #333;
-      color: #888;
+      color: var(--fg-secondary);
       border-radius: 6px;
       cursor: pointer;
       transition: color 0.2s, background 0.2s, border-color 0.2s;
     }
-    .btn:hover { background: #111; color: #fff; border-color: #444; }
-    .btn.delete:hover { background: #1a0505; color: #ff4444; border-color: #550000; }
+    .btn:hover { background: var(--bg-tertiary); color: var(--fg); border-color: var(--border-hover); }
+    .btn.delete:hover { background: var(--danger-bg); color: var(--danger); border-color: var(--danger-border); }
 
-    /* Batch controls */
-    .batch-bar {
+    /* Stats bar */
+    .stats {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 12px 16px;
-      background: #0a0a0a;
-      border: 1px solid #222;
+      gap: 32px;
+      margin-bottom: 24px;
+      padding: 20px 24px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
       border-radius: 8px;
-      margin-bottom: 16px;
     }
-    .batch-bar span { font-size: 13px; color: #888; }
-    .batch-actions { display: flex; gap: 8px; }
+    .stat { display: flex; flex-direction: column; gap: 4px; }
+    .stat-value {
+      font-size: 28px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.5px;
+      line-height: 1.1;
+    }
+    .stat-label { font-size: 12px; color: var(--fg-tertiary); text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat-bar { width: 120px; height: 4px; background: var(--border); border-radius: 2px; margin-top: 4px; overflow: hidden; }
+    .stat-bar-fill { height: 100%; background: var(--accent); border-radius: 2px; }
 
-    .checkbox { width: 18px; height: 18px; cursor: pointer; flex-shrink: 0; accent-color: #0070f3; }
+    /* Tabs */
+    .tab-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0; }
+    .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); }
+    .tab {
+      padding: 12px 16px;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--fg-tertiary);
+      font-size: 14px;
+      font-weight: 400;
+      cursor: pointer;
+      transition: color 0.2s, border-color 0.2s;
+      margin-bottom: -1px;
+    }
+    .tab:hover { color: var(--fg); }
+    .tab.active { color: var(--fg); border-bottom-color: var(--fg); font-weight: 500; }
 
-    .empty { text-align: center; padding: 60px; color: #666; font-size: 14px; }
-
-    /* Hide sections based on active tab */
     .section { display: none; padding-top: 24px; }
     .section.active { display: block; }
 
-    /* Tab bar with view toggle */
-    .tab-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 0;
-    }
-
-    /* Tile view grid — compact YouTube/Loom style */
-    .tile-grid {
+    /* YouTube-style card grid */
+    .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, 240px);
-      gap: 16px;
+      grid-template-columns: repeat(auto-fill, 280px);
+      gap: 20px 16px;
     }
-    .tile {
-      background: #0a0a0a;
-      border: 1px solid #222;
-      border-radius: 8px;
-      overflow: hidden;
+    .card {
       cursor: pointer;
-      transition: border-color 0.2s;
+      border-radius: 8px;
+      transition: transform 0.15s;
       position: relative;
     }
-    .tile:hover {
-      border-color: #444;
-    }
-    .tile-thumb {
+    .card:hover { transform: translateY(-2px); }
+    .card-thumb {
       width: 100%;
       aspect-ratio: 16/9;
-      background: #111;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
+      background: var(--bg-tertiary);
+      border-radius: 8px;
       overflow: hidden;
+      position: relative;
     }
-    .tile-thumb img {
+    .card-thumb img, .card-thumb video {
       width: 100%;
       height: 100%;
       object-fit: cover;
+      display: block;
     }
-    .tile-thumb video {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-    .tile-thumb-icon { color: #444; font-size: 24px; }
-    .tile-badge {
+    .card-duration {
       position: absolute;
       bottom: 6px;
       right: 6px;
       background: rgba(0,0,0,0.8);
       padding: 2px 6px;
       border-radius: 4px;
-      color: #fff;
-      font-size: 10px;
+      font-size: 11px;
       font-weight: 500;
     }
-    .tile-ext-badge {
+    .card-ext {
       position: absolute;
       top: 6px;
-      right: 6px;
+      left: 6px;
       background: rgba(0,0,0,0.8);
       padding: 2px 6px;
       border-radius: 4px;
-      color: #666;
+      font-size: 10px;
+      text-transform: uppercase;
+      color: var(--fg-tertiary);
+    }
+    .card-ai {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      padding: 2px 6px;
+      border-radius: 4px;
       font-size: 10px;
       font-weight: 500;
-      text-transform: uppercase;
     }
-    .tile-info {
-      padding: 8px 12px 10px;
-    }
-    .tile-name {
-      font-size: 13px;
+    .card-ai.yes { background: var(--success-bg); color: var(--success); }
+    .card-ai.no { background: var(--warning-bg); color: var(--warning); }
+    .card-info { padding: 8px 0 0; }
+    .card-title {
+      font-size: 14px;
       font-weight: 500;
-      color: #fff;
-      white-space: nowrap;
+      color: var(--fg);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
       overflow: hidden;
-      text-overflow: ellipsis;
-      text-decoration: none;
-      display: block;
+      line-height: 1.3;
+      margin-bottom: 4px;
     }
-    .tile-name:hover { color: #0070f3; }
-    .tile-meta {
-      font-size: 11px;
-      color: #666;
-      margin-top: 2px;
+    .card-meta {
+      font-size: 12px;
+      color: var(--fg-tertiary);
+      display: flex;
+      gap: 6px;
     }
-    .tile-actions {
+    .card-meta span::after { content: '\\00b7'; margin-left: 6px; }
+    .card-meta span:last-child::after { content: ''; margin: 0; }
+
+    /* Hover actions overlay */
+    .card-actions {
+      position: absolute;
+      top: 0;
+      right: 0;
       display: none;
       gap: 4px;
-      margin-top: 8px;
+      padding: 6px;
+      z-index: 2;
     }
-    .tile:hover .tile-actions {
+    .card:hover .card-actions { display: flex; }
+    .card-action {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(0,0,0,0.7);
+      border: none;
+      color: #fff;
+      cursor: pointer;
       display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      transition: background 0.15s;
     }
-    .tile-actions .btn {
+    .card-action:hover { background: rgba(60,60,60,0.9); }
+    .card-action.danger:hover { background: rgba(180,30,30,0.9); }
+
+    /* Load more */
+    .load-more {
+      display: flex;
+      justify-content: center;
+      padding: 32px 0;
+    }
+    .load-more .btn { padding: 10px 32px; }
+
+    /* Batch bar for screenshots */
+    .batch-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 16px;
+    }
+    .batch-bar span { font-size: 13px; color: var(--fg-secondary); }
+    .batch-actions { display: flex; gap: 8px; }
+    .card-select {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      z-index: 3;
+      width: 18px;
+      height: 18px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .empty { text-align: center; padding: 60px; color: var(--fg-tertiary); font-size: 14px; }
+
+    /* Process log drawer */
+    .log-drawer {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--bg-secondary);
+      border-top: 1px solid var(--border);
+      transform: translateY(100%);
+      transition: transform 0.3s ease;
+      z-index: 100;
+      max-height: 300px;
+      display: flex;
+      flex-direction: column;
+    }
+    .log-drawer.open { transform: translateY(0); }
+    .log-drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .log-drawer-title {
+      font-size: 13px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .log-drawer-title .dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--warning);
+      animation: pulse 1.5s infinite;
+    }
+    .log-drawer-title .dot.done { background: var(--success); animation: none; }
+    .log-drawer-close {
+      background: none; border: none; color: var(--fg-tertiary);
+      cursor: pointer; font-size: 18px; padding: 4px; line-height: 1;
+    }
+    .log-drawer-close:hover { color: var(--fg); }
+    .log-drawer-body {
+      padding: 12px 16px;
+      overflow-y: auto;
       flex: 1;
-      text-align: center;
-      padding: 4px 8px;
-      font-size: 11px;
+      font-family: 'Geist Mono', 'SF Mono', monospace;
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--fg-secondary);
     }
+    .log-entry { padding: 2px 0; }
+    .log-entry.success { color: var(--success); }
+    .log-entry.error { color: var(--danger); }
+    .log-entry.info { color: var(--fg-tertiary); }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 
-    /* View mode toggle */
-    .view-list { display: block; }
-    .view-tile { display: none; }
-    body.tile-mode .view-list { display: none; }
-    body.tile-mode .view-tile { display: block; }
-
-    /* Focus states for accessibility */
-    .btn:focus-visible, .tab:focus-visible, .tile:focus-visible {
-      outline: 2px solid #0070f3;
+    .btn:focus-visible, .btn-primary:focus-visible, .tab:focus-visible, .card:focus-visible {
+      outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
+
+    /* Topics section */
+    .topics-toolbar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .topics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, 280px);
+      gap: 16px;
+    }
+    .topic-card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      cursor: pointer;
+      transition: border-color 0.2s;
+      text-decoration: none;
+      color: inherit;
+      display: block;
+    }
+    .topic-card:hover { border-color: var(--border-hover); }
+    .topic-label { font-size: 15px; font-weight: 600; margin-bottom: 2px; }
+    .topic-count { font-size: 24px; font-weight: 600; color: var(--accent); margin-bottom: 8px; }
+    .topic-count small { font-size: 11px; color: var(--fg-tertiary); font-weight: 400; text-transform: uppercase; letter-spacing: 0.5px; margin-left: 4px; }
+    .topic-items-list { list-style: none; font-size: 12px; color: var(--fg-tertiary); }
+    .topic-items-list li { padding: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   </style>
 </head>
 <body>
   <div class="container">
     <div class="header">
       <h1>Screencast2</h1>
-      <button class="btn process" onclick="processAllUnprocessed()">Process All Unprocessed</button>
+      <div class="header-actions">
+        <a href="/hubs" class="header-nav">Topics</a>
+        <button class="btn-primary" id="process-all-btn" onclick="processAllUnprocessed()">Process All Unprocessed</button>
+      </div>
     </div>
 
     <div class="stats">
@@ -424,6 +444,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         <div class="stat-label">Screenshots</div>
       </div>
       <div class="stat">
+        <div class="stat-value">${topicsList.length}</div>
+        <div class="stat-label">Topics</div>
+      </div>
+      <div class="stat">
         <div class="stat-value">${formatSize(totalSize)}</div>
         <div class="stat-label">Storage Used</div>
       </div>
@@ -432,74 +456,28 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         <div class="stat-label">R2 Free Tier</div>
       </div>
       <div class="stat">
-        <div class="stat-value">${((totalSize / (10 * 1024 * 1024 * 1024)) * 100).toFixed(1)}%</div>
+        <div class="stat-value">${usedPct}%</div>
         <div class="stat-label">Used</div>
+        <div class="stat-bar"><div class="stat-bar-fill" style="width: ${usedPct}%"></div></div>
       </div>
     </div>
 
     <div class="tab-bar">
       <div class="tabs">
-        <button class="tab active" onclick="switchTab('videos')">Screencasts (${videos.length})</button>
-        <button class="tab" onclick="switchTab('screenshots')">Screenshots (${screenshots.length})</button>
+        <button class="tab active" onclick="switchTab('videos', this)">Screencasts (${videos.length})</button>
+        <button class="tab" onclick="switchTab('screenshots', this)">Screenshots (${screenshots.length})</button>
+        <button class="tab" onclick="switchTab('topics', this)">Topics (${topicsList.length})</button>
       </div>
-      <button class="btn" id="view-toggle" onclick="toggleView()">Grid</button>
     </div>
 
-    <!-- Videos Section -->
     <div id="videos-section" class="section active">
-      ${videos.length === 0 ? '<div class="empty">No videos uploaded yet</div>' : `
-      <!-- List View -->
-      <div class="list view-list">
-        ${videos.map(v => `
-        <div class="item" data-id="${v.id}">
-          <div class="thumb">
-            <span class="thumb-icon">▶</span>
-          </div>
-          <div class="info">
-            <a href="/${v.id}" target="_blank" class="name">${v.filename}</a>
-            <div class="meta">${formatDate(v.date)} · ${formatSize(v.size)}</div>
-          </div>
-          <div class="actions">
-            ${v.hasTranscript ? '<span class="badge transcript">Transcript</span>' : '<span class="badge no-transcript">No AI</span>'}
-            <span class="badge ext">${v.ext}</span>
-            <button class="btn process" onclick="processVideo('${v.id}', ${v.hasTranscript}, event)" title="${v.hasTranscript ? 'Reprocess with AI' : 'Generate transcript, title & summary'}">${v.hasTranscript ? 'Reprocess' : 'Process'}</button>
-            <button class="btn" onclick="window.open('/${v.id}', '_blank'); event.stopPropagation()">Open</button>
-            <button class="btn" onclick="window.location.href='/edit/video/${v.id}'; event.stopPropagation()">Edit</button>
-            <button class="btn" onclick="copyUrl('${v.id}')">Link</button>
-            <button class="btn delete" onclick="deleteVideo('${v.id}', '${v.ext}', event)">Delete</button>
-          </div>
-        </div>
-        `).join('')}
+      <div class="grid" id="videos-grid"></div>
+      <div class="load-more" id="videos-load-more" style="display:none">
+        <button class="btn" onclick="loadMoreVideos()">Load More</button>
       </div>
-      <!-- Tile View -->
-      <div class="tile-grid view-tile">
-        ${videos.map(v => `
-        <div class="tile" data-id="${v.id}" onclick="window.location.href='/${v.id}'">
-          <div class="tile-thumb">
-            <video src="/video/${v.id}" muted preload="metadata"></video>
-            <span class="tile-badge">${formatSize(v.size)}</span>
-            <span class="tile-ext-badge">${v.ext}</span>
-          </div>
-          <div class="tile-info">
-            <a href="/${v.id}" class="tile-name" onclick="event.stopPropagation()">${v.filename}</a>
-            <div class="tile-meta">${formatDate(v.date)}${v.hasTranscript ? ' · Transcribed' : ' · No AI'}</div>
-            <div class="tile-actions">
-              <button class="btn process" onclick="event.stopPropagation(); processVideo('${v.id}', ${v.hasTranscript}, event)">${v.hasTranscript ? 'Reprocess' : 'Process'}</button>
-              <button class="btn" onclick="event.stopPropagation(); window.location.href='/${v.id}'">Open</button>
-              <button class="btn" onclick="event.stopPropagation(); window.location.href='/edit/video/${v.id}'">Edit</button>
-              <button class="btn" onclick="event.stopPropagation(); copyUrl('${v.id}')">Link</button>
-              <button class="btn delete" onclick="event.stopPropagation(); deleteVideo('${v.id}', '${v.ext}', event)">Delete</button>
-            </div>
-          </div>
-        </div>
-        `).join('')}
-      </div>
-      `}
     </div>
 
-    <!-- Screenshots Section -->
     <div id="screenshots-section" class="section">
-      ${screenshots.length === 0 ? '<div class="empty">No screenshots uploaded yet</div>' : `
       <div class="batch-bar">
         <span id="selection-count">0 selected</span>
         <div class="batch-actions">
@@ -508,140 +486,210 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           <button class="btn delete" id="delete-selected-btn" onclick="deleteSelectedScreenshots()" disabled>Delete Selected</button>
         </div>
       </div>
-      <!-- List View -->
-      <div class="list view-list">
-        ${screenshots.map(s => `
-        <div class="item" data-screenshot-id="${s.id}">
-          <input type="checkbox" class="checkbox screenshot-checkbox" value="${s.id}" onchange="updateSelection()">
-          <div class="thumb">
-            <img src="/${s.id}" alt="${s.filename}" loading="lazy">
-          </div>
-          <div class="info">
-            <a href="/${s.id}" target="_blank" class="name">${s.filename}</a>
-            <div class="meta">${formatDate(s.date)} · ${formatSize(s.size)}</div>
-          </div>
-          <div class="actions">
-            <button class="btn" onclick="window.open('/${s.id}', '_blank'); event.stopPropagation()">Open</button>
-            <button class="btn" onclick="window.location.href='/edit/${s.id}'; event.stopPropagation()">Edit</button>
-            <button class="btn" onclick="copyUrl('${s.id}')">Link</button>
-            <button class="btn delete" onclick="deleteScreenshot('${s.id}', event)">Delete</button>
-          </div>
-        </div>
-        `).join('')}
+      <div class="grid" id="screenshots-grid"></div>
+      <div class="load-more" id="screenshots-load-more" style="display:none">
+        <button class="btn" onclick="loadMoreScreenshots()">Load More</button>
       </div>
-      <!-- Tile View -->
-      <div class="tile-grid view-tile">
-        ${screenshots.map(s => `
-        <div class="tile" data-screenshot-id="${s.id}" onclick="window.location.href='/${s.id}'">
-          <div class="tile-thumb">
-            <img src="/${s.id}" alt="${s.filename}" loading="lazy">
-          </div>
-          <div class="tile-info">
-            <a href="/${s.id}" class="tile-name" onclick="event.stopPropagation()">${s.filename}</a>
-            <div class="tile-meta">${formatDate(s.date)} · ${formatSize(s.size)}</div>
-            <div class="tile-actions">
-              <button class="btn" onclick="event.stopPropagation(); window.location.href='/${s.id}'">Open</button>
-              <button class="btn" onclick="event.stopPropagation(); window.location.href='/edit/${s.id}'">Edit</button>
-              <button class="btn" onclick="event.stopPropagation(); copyUrl('${s.id}')">Link</button>
-              <button class="btn delete" onclick="event.stopPropagation(); deleteScreenshot('${s.id}', event)">Delete</button>
-            </div>
-          </div>
-        </div>
-        `).join('')}
-      </div>
-      `}
     </div>
+
+    <div id="topics-section" class="section">
+      <div class="topics-toolbar">
+        <button class="btn" id="rebuild-topics-btn" onclick="rebuildTopicsIndex()">Rebuild Topics Index</button>
+        <button class="btn" id="classify-all-btn" onclick="classifyAllUnclassified()">Classify All</button>
+      </div>
+      <div class="topics-grid" id="topics-grid"></div>
+    </div>
+  </div>
+
+  <div class="log-drawer" id="log-drawer">
+    <div class="log-drawer-header">
+      <div class="log-drawer-title">
+        <span class="dot" id="log-dot"></span>
+        <span id="log-title">Processing...</span>
+      </div>
+      <button class="log-drawer-close" onclick="closeLogDrawer()">&times;</button>
+    </div>
+    <div class="log-drawer-body" id="log-body"></div>
   </div>
 
   <script>
     const UPLOAD_SECRET = ${JSON.stringify(context.env.UPLOAD_SECRET || '')};
+    const PAGE_SIZE = 12;
 
-    // Load saved view mode from localStorage; default to grid on desktop
-    const savedViewMode = localStorage.getItem('admin-view-mode');
-    const defaultTile = savedViewMode === 'tile' || (savedViewMode === null && window.innerWidth > 768);
-    if (defaultTile) {
-      document.body.classList.add('tile-mode');
-      document.getElementById('view-toggle').textContent = 'List';
+    const allVideos = ${JSON.stringify(videos)};
+    const allScreenshots = ${JSON.stringify(screenshots)};
+    const allTopics = ${JSON.stringify(topicsList)};
+    const classifiedIds = ${JSON.stringify([...classifiedIds])};
+
+    let videosShown = 0;
+    let screenshotsShown = 0;
+
+    function formatSize(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+      return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
     }
 
-    function toggleView() {
-      const btn = document.getElementById('view-toggle');
-      const isTile = document.body.classList.toggle('tile-mode');
-      btn.textContent = isTile ? 'List' : 'Grid';
-      localStorage.setItem('admin-view-mode', isTile ? 'tile' : 'list');
+    function formatDate(dateStr) {
+      const date = new Date(dateStr);
+      const now = new Date();
+      const diffMs = now.getTime() - date.getTime();
+      const diffMins = Math.floor(diffMs / 60000);
+      const diffHours = Math.floor(diffMs / 3600000);
+      const diffDays = Math.floor(diffMs / 86400000);
+      if (diffMins < 1) return 'Just now';
+      if (diffMins < 60) return diffMins + 'm ago';
+      if (diffHours < 24) return diffHours + 'h ago';
+      if (diffDays < 7) return diffDays + 'd ago';
+      return date.toLocaleDateString();
     }
 
-    function switchTab(tab) {
+    function esc(s) {
+      const d = document.createElement('div');
+      d.textContent = s;
+      return d.innerHTML;
+    }
+
+    // Render video cards
+    function renderVideoCard(v) {
+      return '<div class="card" onclick="window.location.href=\\'/'+esc(v.id)+'\\'">' +
+        '<div class="card-thumb">' +
+          '<video src="/video/'+esc(v.id)+'" muted preload="metadata"></video>' +
+          '<span class="card-ext">'+esc(v.ext)+'</span>' +
+          '<span class="card-duration">'+formatSize(v.size)+'</span>' +
+          (v.hasJson ? '<span class="card-ai yes">AI</span>' : '<span class="card-ai no">No AI</span>') +
+          '<div class="card-actions" onclick="event.stopPropagation()">' +
+            '<button class="card-action" onclick="processVideo(\\''+esc(v.id)+'\\', '+v.hasJson+', event)" title="'+(v.hasJson ? 'Reprocess' : 'Process')+'">&#9881;</button>' +
+            '<button class="card-action" onclick="window.location.href=\\'/edit/video/'+esc(v.id)+'\\'" title="Edit">&#9998;</button>' +
+            '<button class="card-action" onclick="copyUrl(\\''+esc(v.id)+'\\')" title="Copy link">&#128279;</button>' +
+            '<button class="card-action danger" onclick="deleteVideo(\\''+esc(v.id)+'\\', \\''+esc(v.ext)+'\\', event)" title="Delete">&#128465;</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="card-info">' +
+          '<div class="card-title">'+esc(v.id)+'</div>' +
+          '<div class="card-meta"><span>'+formatDate(v.date)+'</span><span>'+formatSize(v.size)+'</span></div>' +
+        '</div>' +
+      '</div>';
+    }
+
+    // Render screenshot cards
+    function renderScreenshotCard(s) {
+      return '<div class="card" data-screenshot-id="'+esc(s.id)+'" onclick="window.location.href=\\'/'+esc(s.id)+'\\'">' +
+        '<input type="checkbox" class="card-select screenshot-checkbox" value="'+esc(s.id)+'" onclick="event.stopPropagation()" onchange="updateSelection()">' +
+        '<div class="card-thumb">' +
+          '<img src="/'+esc(s.id)+'" alt="'+esc(s.id)+'" loading="lazy">' +
+          '<span class="card-duration">'+formatSize(s.size)+'</span>' +
+          '<div class="card-actions" onclick="event.stopPropagation()">' +
+            '<button class="card-action" onclick="window.location.href=\\'/edit/'+esc(s.id)+'\\'" title="Edit">&#9998;</button>' +
+            '<button class="card-action" onclick="copyUrl(\\''+esc(s.id)+'\\')" title="Copy link">&#128279;</button>' +
+            '<button class="card-action danger" onclick="deleteScreenshot(\\''+esc(s.id)+'\\', event)" title="Delete">&#128465;</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="card-info">' +
+          '<div class="card-title">'+esc(s.id)+'</div>' +
+          '<div class="card-meta"><span>'+formatDate(s.date)+'</span><span>'+formatSize(s.size)+'</span></div>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function loadMoreVideos() {
+      const grid = document.getElementById('videos-grid');
+      const batch = allVideos.slice(videosShown, videosShown + PAGE_SIZE);
+      batch.forEach(v => {
+        grid.insertAdjacentHTML('beforeend', renderVideoCard(v));
+      });
+      videosShown += batch.length;
+      // Setup hover-to-play for new videos
+      grid.querySelectorAll('video:not([data-hover-bound])').forEach(video => {
+        video.setAttribute('data-hover-bound', '1');
+        video.playbackRate = 1.3;
+        video.parentElement.addEventListener('mouseenter', () => { video.playbackRate = 1.3; video.play().catch(() => {}); });
+        video.parentElement.addEventListener('mouseleave', () => { video.pause(); video.currentTime = 0; });
+      });
+      document.getElementById('videos-load-more').style.display = videosShown < allVideos.length ? '' : 'none';
+    }
+
+    function loadMoreScreenshots() {
+      const grid = document.getElementById('screenshots-grid');
+      const batch = allScreenshots.slice(screenshotsShown, screenshotsShown + PAGE_SIZE);
+      batch.forEach(s => {
+        grid.insertAdjacentHTML('beforeend', renderScreenshotCard(s));
+      });
+      screenshotsShown += batch.length;
+      document.getElementById('screenshots-load-more').style.display = screenshotsShown < allScreenshots.length ? '' : 'none';
+    }
+
+    // Render topics
+    function renderTopics() {
+      const grid = document.getElementById('topics-grid');
+      if (allTopics.length === 0) {
+        grid.innerHTML = '<div class="empty">No topics yet. Process some screencasts to generate topic classifications.</div>';
+        return;
+      }
+      grid.innerHTML = allTopics.map(topic => {
+        const recent = topic.items.slice(0, 3);
+        return '<a class="topic-card" href="/hubs/' + esc(topic.slug) + '">' +
+          '<div class="topic-label">' + esc(topic.label) + '</div>' +
+          '<div class="topic-count">' + topic.count + '<small>item' + (topic.count !== 1 ? 's' : '') + '</small></div>' +
+          '<ul class="topic-items-list">' +
+            recent.map(item => '<li>' + esc(item.title) + '</li>').join('') +
+          '</ul>' +
+        '</a>';
+      }).join('');
+    }
+
+    // Initial render
+    if (allVideos.length > 0) loadMoreVideos();
+    else document.getElementById('videos-grid').innerHTML = '<div class="empty">No videos uploaded yet</div>';
+    if (allScreenshots.length > 0) loadMoreScreenshots();
+    else document.getElementById('screenshots-grid').innerHTML = '<div class="empty">No screenshots uploaded yet</div>';
+    renderTopics();
+
+    function switchTab(tab, el) {
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
       document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
-      event.target.classList.add('active');
+      el.classList.add('active');
       document.getElementById(tab + '-section').classList.add('active');
     }
 
     function copyUrl(id) {
-      const url = window.location.origin + '/' + id;
-      navigator.clipboard.writeText(url).then(() => {
-        const btn = event.target;
-        btn.textContent = 'Copied!';
-        setTimeout(() => btn.textContent = 'Link', 1500);
+      navigator.clipboard.writeText(window.location.origin + '/' + id).then(() => {
+        // Brief visual feedback could go here
       });
     }
 
     async function deleteVideo(id, ext, e) {
+      e.stopPropagation();
       if (!confirm('Delete this video? This cannot be undone.')) return;
-
-      const btn = e ? e.target : document.activeElement;
-      btn.disabled = true;
-      btn.textContent = 'Deleting...';
-
       try {
         const res = await fetch('/api/admin/delete', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id, ext })
         });
-
         if (res.ok) {
-          document.querySelector(\`[data-id="\${id}"]\`).remove();
-        } else {
-          alert('Failed to delete');
-          btn.disabled = false;
-          btn.textContent = 'Delete';
-        }
-      } catch (e) {
-        alert('Error: ' + e.message);
-        btn.disabled = false;
-        btn.textContent = 'Delete';
-      }
+          const card = e.target.closest('.card');
+          if (card) card.remove();
+        } else alert('Failed to delete');
+      } catch (err) { alert('Error: ' + err.message); }
     }
 
     async function deleteScreenshot(id, e) {
+      e.stopPropagation();
       if (!confirm('Delete this screenshot? This cannot be undone.')) return;
-
-      const btn = e ? e.target : document.activeElement;
-      btn.disabled = true;
-      btn.textContent = 'Deleting...';
-
       try {
         const res = await fetch('/api/admin/delete-screenshots', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ids: [id] })
         });
-
         if (res.ok) {
-          document.querySelector(\`[data-screenshot-id="\${id}"]\`).remove();
+          const card = e.target.closest('.card');
+          if (card) card.remove();
           updateSelection();
-        } else {
-          alert('Failed to delete');
-          btn.disabled = false;
-          btn.textContent = 'Delete';
-        }
-      } catch (e) {
-        alert('Error: ' + e.message);
-        btn.disabled = false;
-        btn.textContent = 'Delete';
-      }
+        } else alert('Failed to delete');
+      } catch (err) { alert('Error: ' + err.message); }
     }
 
     function getSelectedScreenshots() {
@@ -654,7 +702,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       const btn = document.getElementById('delete-selected-btn');
       if (btn) {
         btn.disabled = selected.length === 0;
-        btn.textContent = selected.length > 0 ? \`Delete Selected (\${selected.length})\` : 'Delete Selected';
+        btn.textContent = selected.length > 0 ? 'Delete Selected (' + selected.length + ')' : 'Delete Selected';
       }
     }
 
@@ -671,165 +719,227 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     async function deleteSelectedScreenshots() {
       const selected = getSelectedScreenshots();
       if (selected.length === 0) return;
-
-      if (!confirm(\`Delete \${selected.length} screenshot(s)? This cannot be undone.\`)) return;
-
+      if (!confirm('Delete ' + selected.length + ' screenshot(s)? This cannot be undone.')) return;
       const btn = document.getElementById('delete-selected-btn');
       btn.disabled = true;
       btn.textContent = 'Deleting...';
-
       try {
         const res = await fetch('/api/admin/delete-screenshots', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ids: selected })
         });
-
         if (res.ok) {
           selected.forEach(id => {
-            const row = document.querySelector(\`[data-screenshot-id="\${id}"]\`);
-            if (row) row.remove();
+            const card = document.querySelector('[data-screenshot-id="' + id + '"]');
+            if (card) card.remove();
           });
           updateSelection();
-        } else {
-          alert('Failed to delete screenshots');
-          btn.disabled = false;
-          updateSelection();
-        }
-      } catch (e) {
-        alert('Error: ' + e.message);
-        btn.disabled = false;
-        updateSelection();
-      }
+        } else { alert('Failed to delete'); btn.disabled = false; updateSelection(); }
+      } catch (e) { alert('Error: ' + e.message); btn.disabled = false; updateSelection(); }
     }
 
-    async function processVideo(id, hasTranscript, e) {
-      const btn = e ? e.target : document.activeElement;
-      const originalText = btn.textContent;
-      btn.disabled = true;
-      btn.textContent = 'Processing...';
-      btn.classList.add('processing');
+    // Log drawer
+    function openLogDrawer(title) {
+      document.getElementById('log-body').innerHTML = '';
+      document.getElementById('log-title').textContent = title || 'Processing...';
+      document.getElementById('log-dot').className = 'dot';
+      document.getElementById('log-drawer').classList.add('open');
+    }
+    function addLog(msg, type) {
+      const body = document.getElementById('log-body');
+      const entry = document.createElement('div');
+      entry.className = 'log-entry' + (type ? ' ' + type : '');
+      entry.textContent = msg;
+      body.appendChild(entry);
+      body.scrollTop = body.scrollHeight;
+    }
+    function finishLog() {
+      document.getElementById('log-dot').classList.add('done');
+      document.getElementById('log-title').textContent = 'Complete';
+    }
+    function closeLogDrawer() {
+      document.getElementById('log-drawer').classList.remove('open');
+    }
+
+    async function processVideo(id, hasJson, e) {
+      e.stopPropagation();
+      const btn = e.target;
+      btn.style.opacity = '0.5';
+
+      openLogDrawer('Processing ' + id);
+      addLog('Starting AI processing for ' + id + '...', 'info');
 
       try {
         const res = await fetch('/api/process', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + UPLOAD_SECRET
-          },
-          body: JSON.stringify({ id, force: hasTranscript })
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET },
+          body: JSON.stringify({ id, force: hasJson })
         });
-
         const data = await res.json();
-
         if (res.ok && data.success) {
-          btn.textContent = 'Done!';
-          btn.classList.remove('processing');
-          btn.style.color = '#22c55e';
-          // Update the badge if transcript was generated
-          if (data.updates && data.updates.transcript) {
-            const item = btn.closest('[data-id]');
-            if (item) {
-              const badge = item.querySelector('.badge.no-transcript');
-              if (badge) {
-                badge.textContent = 'Transcript';
-                badge.className = 'badge transcript';
-              }
-            }
+          addLog('Done: ' + id, 'success');
+          if (data.updates) {
+            if (data.updates.transcript) addLog('  Transcript generated', 'success');
+            if (data.updates.title) addLog('  Title: ' + data.updates.title, 'success');
+            if (data.updates.summary) addLog('  Summary generated', 'success');
+            if (data.updates.topics) addLog('  Topics: ' + data.updates.topics.map(t => t.label).join(', '), 'success');
           }
-          setTimeout(() => {
-            btn.textContent = 'Reprocess';
-            btn.style.color = '';
-            btn.disabled = false;
-            btn.classList.remove('processing');
-          }, 2000);
+          finishLog();
+          // Update the card badge
+          const card = btn.closest('.card');
+          if (card) {
+            const badge = card.querySelector('.card-ai');
+            if (badge) { badge.className = 'card-ai yes'; badge.textContent = 'AI'; }
+          }
         } else {
-          btn.textContent = 'Failed';
-          btn.style.color = '#ff4444';
-          console.error('Process failed:', data.error);
-          setTimeout(() => {
-            btn.textContent = originalText;
-            btn.style.color = '';
-            btn.disabled = false;
-            btn.classList.remove('processing');
-          }, 2000);
+          addLog('Failed: ' + (data.error || 'Unknown error'), 'error');
+          finishLog();
         }
       } catch (err) {
-        btn.textContent = 'Error';
-        btn.style.color = '#ff4444';
-        console.error('Process error:', err);
-        setTimeout(() => {
-          btn.textContent = originalText;
-          btn.style.color = '';
-          btn.disabled = false;
-          btn.classList.remove('processing');
-        }, 2000);
+        addLog('Error: ' + err.message, 'error');
+        finishLog();
       }
+      btn.style.opacity = '';
     }
 
     async function processAllUnprocessed() {
-      const btn = event.target;
+      const btn = document.getElementById('process-all-btn');
       btn.disabled = true;
       btn.textContent = 'Processing...';
 
-      // Find all items with "No AI" badge
-      const unprocessedBtns = document.querySelectorAll('.badge.no-transcript');
-      const ids = [];
-      unprocessedBtns.forEach(badge => {
-        const item = badge.closest('[data-id]');
-        if (item) ids.push(item.dataset.id);
-      });
-
+      const ids = allVideos.filter(v => !v.hasJson).map(v => v.id);
       if (ids.length === 0) {
         btn.textContent = 'All processed!';
-        setTimeout(() => {
-          btn.textContent = 'Process All Unprocessed';
-          btn.disabled = false;
-        }, 2000);
+        setTimeout(() => { btn.textContent = 'Process All Unprocessed'; btn.disabled = false; }, 2000);
         return;
       }
 
-      let processed = 0;
+      openLogDrawer('Batch processing ' + ids.length + ' items');
+      addLog('Found ' + ids.length + ' unprocessed items', 'info');
+
+      let processed = 0, failed = 0;
       for (const id of ids) {
-        btn.textContent = 'Processing ' + (processed + 1) + '/' + ids.length + '...';
+        btn.textContent = (processed + failed + 1) + ' / ' + ids.length;
+        addLog('Processing ' + id + '...', 'info');
         try {
           const res = await fetch('/api/process', {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer ' + UPLOAD_SECRET
-            },
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET },
             body: JSON.stringify({ id })
           });
-          if (res.ok) processed++;
+          if (res.ok) { processed++; addLog('  Done: ' + id, 'success'); }
+          else { failed++; addLog('  Failed: ' + id, 'error'); }
+        } catch (err) { failed++; addLog('  Error: ' + err.message, 'error'); }
+      }
+
+      addLog('Completed: ' + processed + ' succeeded, ' + failed + ' failed', processed === ids.length ? 'success' : 'error');
+      finishLog();
+      btn.textContent = processed + '/' + ids.length + ' done';
+      setTimeout(() => location.reload(), 2000);
+    }
+
+    // Topics management
+    async function rebuildTopicsIndex() {
+      const btn = document.getElementById('rebuild-topics-btn');
+      btn.disabled = true;
+      btn.textContent = 'Rebuilding...';
+
+      openLogDrawer('Rebuilding Topics Index');
+      addLog('Scanning all metadata files...', 'info');
+
+      try {
+        const res = await fetch('/api/admin/rebuild-topics', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET }
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          addLog('Processed ' + data.processed + ' metadata files', 'success');
+          addLog(data.withTopics + ' items had topics', 'success');
+          addLog('Index rebuilt with ' + data.topicCount + ' topics', 'success');
+          finishLog();
+          setTimeout(() => location.reload(), 1500);
+        } else {
+          addLog('Failed: ' + (data.error || 'Unknown error'), 'error');
+          finishLog();
+        }
+      } catch (err) {
+        addLog('Error: ' + err.message, 'error');
+        finishLog();
+      }
+      btn.disabled = false;
+      btn.textContent = 'Rebuild Topics Index';
+    }
+
+    async function classifyAllUnclassified() {
+      const btn = document.getElementById('classify-all-btn');
+      btn.disabled = true;
+      btn.textContent = 'Classifying...';
+
+      // Find items with metadata (hasJson) but no topics
+      const classifiedSet = new Set(classifiedIds);
+      const unclassifiedVideos = allVideos.filter(v => v.hasJson && !classifiedSet.has(v.id));
+      const unclassifiedScreenshots = allScreenshots.filter(s => {
+        const baseId = s.id.replace(/\\.png$/, '');
+        return !classifiedSet.has(baseId);
+      });
+
+      const allUnclassified = [
+        ...unclassifiedVideos.map(v => ({ id: v.id, type: 'video' })),
+        ...unclassifiedScreenshots.map(s => ({ id: s.id.replace(/\\.png$/, ''), type: 'screenshot' }))
+      ];
+
+      if (allUnclassified.length === 0) {
+        btn.textContent = 'All classified!';
+        setTimeout(() => { btn.textContent = 'Classify All'; btn.disabled = false; }, 2000);
+        return;
+      }
+
+      openLogDrawer('Classifying ' + allUnclassified.length + ' items');
+      addLog('Found ' + allUnclassified.length + ' unclassified items', 'info');
+
+      let processed = 0, failed = 0;
+      for (const item of allUnclassified) {
+        btn.textContent = (processed + failed + 1) + ' / ' + allUnclassified.length;
+        addLog('Classifying ' + item.id + ' (' + item.type + ')...', 'info');
+        try {
+          const res = await fetch('/api/process', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET },
+            body: JSON.stringify({ id: item.id, classifyOnly: true })
+          });
+          const data = await res.json();
+          if (res.ok && data.success) {
+            processed++;
+            if (data.updates && data.updates.topics) {
+              addLog('  Topics: ' + data.updates.topics.map(t => t.label).join(', '), 'success');
+            } else {
+              addLog('  No topics assigned (insufficient content)', 'info');
+            }
+          } else {
+            failed++;
+            addLog('  Failed: ' + (data.error || 'Unknown error'), 'error');
+          }
         } catch (err) {
-          console.error('Failed to process ' + id + ':', err);
+          failed++;
+          addLog('  Error: ' + err.message, 'error');
         }
       }
 
-      btn.textContent = processed + '/' + ids.length + ' done!';
-      setTimeout(() => {
-        location.reload();
-      }, 1500);
+      addLog('Completed: ' + processed + ' succeeded, ' + failed + ' failed', processed > 0 ? 'success' : 'error');
+      finishLog();
+      btn.textContent = processed + '/' + allUnclassified.length + ' done';
+      setTimeout(() => location.reload(), 2000);
     }
-
-    // Video thumbnail hover-to-play with 1.3x speed
-    document.querySelectorAll('.tile-thumb video, .item-thumb video').forEach(video => {
-      video.playbackRate = 1.3;
-      video.addEventListener('mouseenter', () => {
-        video.playbackRate = 1.3;
-        video.play().catch(() => {});
-      });
-      video.addEventListener('mouseleave', () => {
-        video.pause();
-        video.currentTime = 0;
-      });
-    });
   </script>
 </body>
 </html>`;
 
   return new Response(html, {
-    headers: { 'Content-Type': 'text/html;charset=utf-8' }
+    headers: {
+      'Content-Type': 'text/html;charset=utf-8',
+      'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60',
+    }
   });
 };
