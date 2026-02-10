@@ -1405,43 +1405,51 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
           return;
         }
 
-        // Extract each segment
-        const segmentFiles = [];
-        for (let i = 0; i < keptSegments.length; i++) {
-          const seg = keptSegments[i];
-          const segName = 'seg_' + i + '.' + VIDEO_EXT;
-          logStep('Extracting seg_' + i + ': ' + seg.start.toFixed(2) + 's → ' + seg.end.toFixed(2) + 's');
-          processingStatus.textContent = 'Extracting segment ' + (i + 1) + '/' + keptSegments.length + '...';
+        // Build trim+concat filter for precise cutting with re-encoding
+        // (stream copy can't cut between keyframes, causing larger output)
+        const outputName = 'output.' + VIDEO_EXT;
+        const trimFilters = [];
+        const concatInputs = [];
 
-          const segArgs = ['-ss', String(seg.start), '-i', inputName, '-t', String(seg.end - seg.start), '-map', '0', '-c', 'copy', '-avoid_negative_ts', 'make_zero', segName];
-          logStep('ffmpeg args: ' + segArgs.join(' '));
-          const ret = await ffmpeg.exec(segArgs);
-          logStep('seg_' + i + ' exec returned: ' + ret);
-          try {
-            const segData = await ffmpeg.readFile(segName);
-            logStep('seg_' + i + ': ' + segData.byteLength + ' bytes');
-          } catch(e) { logStep('seg_' + i + ': could not read file — ffmpeg may have failed'); }
-          segmentFiles.push(segName);
-        }
+        keptSegments.forEach((seg, i) => {
+          trimFilters.push('[0:v]trim=' + seg.start.toFixed(4) + ':' + seg.end.toFixed(4) + ',setpts=PTS-STARTPTS[v' + i + ']');
+          trimFilters.push('[0:a]atrim=' + seg.start.toFixed(4) + ':' + seg.end.toFixed(4) + ',asetpts=PTS-STARTPTS[a' + i + ']');
+          concatInputs.push('[v' + i + '][a' + i + ']');
+        });
 
-        // Concatenate segments
-        let outputName = 'output.' + VIDEO_EXT;
-        if (segmentFiles.length === 1) {
-          // Only one segment, just rename it
-          outputName = segmentFiles[0];
-          logStep('Single segment, no concat needed');
-        } else {
-          logStep('Concat: ' + segmentFiles.length + ' segments → output');
-          processingStatus.textContent = 'Combining segments...';
-          const concatList = segmentFiles.map(f => "file '" + f + "'").join('\\n');
-          await ffmpeg.writeFile('concat.txt', concatList);
-          await ffmpeg.exec([
-            '-f', 'concat',
-            '-safe', '0',
-            '-i', 'concat.txt',
-            '-c', 'copy',
-            outputName
-          ]);
+        const n = keptSegments.length;
+        trimFilters.push(concatInputs.join('') + 'concat=n=' + n + ':v=1:a=1[outv][outa]');
+        const filterComplex = trimFilters.join(';');
+
+        logStep('Filter: ' + keptSegments.length + ' segments, re-encoding for precise cuts');
+
+        // Codec settings: libx264 for MP4, libvpx (VP8) for WebM
+        const encArgs = VIDEO_EXT === 'mp4'
+          ? ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-c:a', 'aac']
+          : ['-c:v', 'libvpx', '-cpu-used', '16', '-deadline', 'realtime', '-crf', '10', '-b:v', '1M', '-c:a', 'libvorbis'];
+
+        processingStatus.textContent = 'Encoding (' + keptSegments.length + ' segments)...';
+
+        const ffmpegArgs = ['-i', inputName, '-filter_complex', filterComplex, '-map', '[outv]', '-map', '[outa]', ...encArgs, outputName];
+        logStep('ffmpeg args: ' + ffmpegArgs.join(' '));
+        let ret = await ffmpeg.exec(ffmpegArgs);
+        logStep('ffmpeg returned: ' + ret);
+
+        // If failed (e.g. no audio track), retry video-only
+        if (ret !== 0) {
+          logStep('Retrying without audio...');
+          const vFilters = [];
+          const vConcat = [];
+          keptSegments.forEach((seg, i) => {
+            vFilters.push('[0:v]trim=' + seg.start.toFixed(4) + ':' + seg.end.toFixed(4) + ',setpts=PTS-STARTPTS[v' + i + ']');
+            vConcat.push('[v' + i + ']');
+          });
+          vFilters.push(vConcat.join('') + 'concat=n=' + n + ':v=1:a=0[outv]');
+          const vEncArgs = VIDEO_EXT === 'mp4'
+            ? ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23']
+            : ['-c:v', 'libvpx', '-cpu-used', '16', '-deadline', 'realtime', '-crf', '10', '-b:v', '1M'];
+          ret = await ffmpeg.exec(['-i', inputName, '-filter_complex', vFilters.join(';'), '-map', '[outv]', ...vEncArgs, '-an', outputName]);
+          logStep('Video-only returned: ' + ret);
         }
 
         processingStatus.textContent = 'Reading result...';
