@@ -6,21 +6,55 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const id = context.params.id as string;
   const url = new URL(context.request.url);
   const downloadFilename = url.searchParams.get('download');
+  const versionParam = url.searchParams.get('version');
 
-  // Try webm first, then mp4
-  let video = await context.env.VIDEOS.get(`${id}.webm`);
-  let contentType = 'video/webm';
+  // Determine the base extension (webm or mp4)
   let ext = 'webm';
-
-  if (!video) {
-    video = await context.env.VIDEOS.get(`${id}.mp4`);
-    contentType = 'video/mp4';
+  let baseExists = await context.env.VIDEOS.head(`${id}.webm`);
+  if (!baseExists) {
+    baseExists = await context.env.VIDEOS.head(`${id}.mp4`);
     ext = 'mp4';
+  }
+  if (!baseExists) {
+    return new Response('Video not found', { status: 404 });
+  }
+
+  // Determine which key to serve
+  let serveKey = `${id}.${ext}`;
+
+  if (versionParam === 'original') {
+    // Explicitly requested original
+    serveKey = `${id}.${ext}`;
+  } else if (versionParam) {
+    // Explicitly requested a specific version
+    serveKey = `${id}_${versionParam}.${ext}`;
+  } else {
+    // No version param — check metadata for activeVersion
+    try {
+      const metaObj = await context.env.VIDEOS.get(`${id}.json`);
+      if (metaObj) {
+        const meta = await metaObj.json() as { activeVersion?: string };
+        if (meta.activeVersion) {
+          serveKey = `${id}_${meta.activeVersion}.${ext}`;
+        }
+      }
+    } catch {}
+  }
+
+  // Fetch the video
+  let video = await context.env.VIDEOS.get(serveKey);
+
+  // Fallback to original if versioned file doesn't exist
+  if (!video && serveKey !== `${id}.${ext}`) {
+    serveKey = `${id}.${ext}`;
+    video = await context.env.VIDEOS.get(serveKey);
   }
 
   if (!video) {
     return new Response('Video not found', { status: 404 });
   }
+
+  const contentType = ext === 'mp4' ? 'video/mp4' : 'video/webm';
 
   const headers = new Headers();
   headers.set('Content-Type', contentType);
@@ -47,7 +81,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     headers.set('Content-Length', chunkSize.toString());
 
     // R2 supports range requests natively
-    const rangedVideo = await context.env.VIDEOS.get(`${id}.${contentType === 'video/mp4' ? 'mp4' : 'webm'}`, {
+    const rangedVideo = await context.env.VIDEOS.get(serveKey, {
       range: { offset: start, length: chunkSize }
     });
 
@@ -57,4 +91,4 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   return new Response(video.body, { headers });
-};
+};;

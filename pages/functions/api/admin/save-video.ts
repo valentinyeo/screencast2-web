@@ -24,10 +24,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       });
     }
 
-    const key = `${id}.${ext}`;
+    const originalKey = `${id}.${ext}`;
 
     // Check that the original video exists
-    const existing = await context.env.VIDEOS.head(key);
+    const existing = await context.env.VIDEOS.head(originalKey);
     if (!existing) {
       return new Response(JSON.stringify({ error: 'Video not found in R2' }), {
         status: 404,
@@ -37,27 +37,55 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     const contentType = ext === 'mp4' ? 'video/mp4' : 'video/webm';
 
-    // Overwrite with the edited version
-    await context.env.VIDEOS.put(key, video.stream(), {
+    // Generate versioned key — never overwrite the original
+    const versionKey = `edit_${Date.now()}`;
+    const versionedR2Key = `${id}_${versionKey}.${ext}`;
+
+    await context.env.VIDEOS.put(versionedR2Key, video.stream(), {
       httpMetadata: { contentType }
     });
 
+    // Get the size of the uploaded version
+    const versionHead = await context.env.VIDEOS.head(versionedR2Key);
+    const versionSize = versionHead?.size || 0;
+
+    // Update metadata with version info
+    const metaKey = `${id}.json`;
+    const metaObj = await context.env.VIDEOS.get(metaKey);
+    let meta: Record<string, any> = {};
+    if (metaObj) {
+      meta = await metaObj.json() as Record<string, any>;
+    }
+
+    // Ensure versions array exists with the original entry
+    if (!meta.versions || !Array.isArray(meta.versions)) {
+      meta.versions = [{
+        key: 'original',
+        date: meta.date || new Date().toISOString(),
+        size: existing.size || 0
+      }];
+    }
+
+    // Append new version
+    meta.versions.push({
+      key: versionKey,
+      date: new Date().toISOString(),
+      size: versionSize
+    });
+
+    // Set active version to the new edit
+    meta.activeVersion = versionKey;
+
     // Clear AI metadata so it can be reprocessed with new content
-    try {
-      const metaKey = `${id}.json`;
-      const metaObj = await context.env.VIDEOS.get(metaKey);
-      if (metaObj) {
-        const meta = await metaObj.json() as Record<string, any>;
-        // Keep filename and date, clear everything else
-        const cleaned = {
-          filename: meta.filename,
-          date: meta.date
-        };
-        await context.env.VIDEOS.put(metaKey, JSON.stringify(cleaned), {
-          httpMetadata: { contentType: 'application/json' }
-        });
-      }
-    } catch {}
+    delete meta.transcript;
+    delete meta.transcriptSegments;
+    delete meta.summary;
+    delete meta.scenes;
+    delete meta.keyframes;
+
+    await context.env.VIDEOS.put(metaKey, JSON.stringify(meta), {
+      httpMetadata: { contentType: 'application/json' }
+    });
 
     // Trigger re-processing if configured
     if (context.env.UPLOAD_SECRET) {
@@ -74,7 +102,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       );
     }
 
-    return new Response(JSON.stringify({ success: true }), {
+    return new Response(JSON.stringify({ success: true, version: versionKey }), {
       headers: { 'Content-Type': 'application/json' }
     });
 

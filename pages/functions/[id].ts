@@ -713,6 +713,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     transcriptSegments?: TranscriptSegment[];
     keyframes?: Keyframe[];
     scenes?: Scene[];
+    activeVersion?: string | null;
+    versions?: { key: string; date: string; size: number }[];
   };
 
   // Check if video exists
@@ -1329,6 +1331,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           </a>
           ${admin ? `
           <div class="admin-separator"></div>
+          ${meta.versions && meta.versions.length > 1 ? `
+          <button type="button" class="admin-btn" id="versions-btn" title="Show version history">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            Versions (${meta.versions.length})
+          </button>
+          ` : ''}
           <button type="button" class="admin-btn" id="process-btn" title="Process video with AI">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
             ${meta.transcript ? 'Reprocess' : 'Process'}
@@ -1340,6 +1348,26 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           ` : ''}
         </div>
       </div>
+      ${admin && meta.versions && meta.versions.length > 1 ? `
+      <div id="versions-panel" style="display: none; background: var(--bg-secondary); border-top: 1px solid var(--border-light); padding: 12px 16px; max-height: 200px; overflow-y: auto;">
+        <div style="font-size: 0.6875rem; font-weight: 600; color: var(--fg-tertiary); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;">Version History</div>
+        ${meta.versions.map((ver, idx) => {
+          const isActive = ver.key === 'original' ? !meta.activeVersion : meta.activeVersion === ver.key;
+          const label = ver.key === 'original' ? 'Original' : `Edit ${idx}`;
+          const date = new Date(ver.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+          const size = ver.size ? (ver.size < 1024 * 1024 ? (ver.size / 1024).toFixed(1) + ' KB' : (ver.size / (1024 * 1024)).toFixed(1) + ' MB') : '';
+          return `<div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; border-radius: 4px; ${isActive ? 'background: rgba(0,112,243,0.08); border: 1px solid rgba(0,112,243,0.2);' : 'border: 1px solid transparent;'} margin-bottom: 4px;">
+            <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+              ${isActive ? '<span style="font-size: 0.65rem; font-weight: 600; color: var(--accent); background: rgba(0,112,243,0.15); padding: 1px 5px; border-radius: 3px;">Active</span>' : ''}
+              <span style="font-size: 0.8125rem; color: var(--fg); font-weight: 500;">${label}</span>
+              <span style="font-size: 0.75rem; color: var(--fg-tertiary);">${date}</span>
+              ${size ? `<span style="font-size: 0.75rem; color: var(--fg-tertiary);">${size}</span>` : ''}
+            </div>
+            ${!isActive ? `<button class="admin-btn revert-btn" data-version="${ver.key}" style="padding: 3px 8px; font-size: 0.65rem;">Use this</button>` : ''}
+          </div>`;
+        }).join('')}
+      </div>
+      ` : ''}
     </main>
 
     <aside class="transcript-panel">
@@ -1508,6 +1536,35 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         else { btn.textContent = 'Failed'; alert(data.error || 'Processing failed'); }
       } catch(e) { btn.textContent = 'Error'; alert(e.message); }
     }
+
+    // Versions panel toggle
+    const versionsBtn = document.getElementById('versions-btn');
+    const versionsPanel = document.getElementById('versions-panel');
+    if (versionsBtn && versionsPanel) {
+      versionsBtn.addEventListener('click', () => {
+        versionsPanel.style.display = versionsPanel.style.display === 'none' ? 'block' : 'none';
+      });
+    }
+
+    // Revert to version
+    document.querySelectorAll('.revert-btn').forEach(btn => {
+      btn.addEventListener('click', async function() {
+        const version = this.getAttribute('data-version');
+        if (!confirm('Switch active version to ' + (version === 'original' ? 'Original' : version) + '? AI metadata will be reprocessed.')) return;
+        this.textContent = 'Switching...';
+        this.disabled = true;
+        try {
+          const res = await fetch('/api/admin/revert-video', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: VIDEO_ID, version })
+          });
+          const data = await res.json();
+          if (data.success) { location.reload(); }
+          else { this.textContent = 'Failed'; alert(data.error || 'Revert failed'); }
+        } catch(e) { this.textContent = 'Error'; alert(e.message); }
+      });
+    });
 
     async function deleteVideo() {
       if (!confirm('Delete this video permanently? This cannot be undone.')) return;

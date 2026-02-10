@@ -18,10 +18,26 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     // Remove from topics index
     await removeFromTopicsIndex(context.env.VIDEOS, id).catch(() => {});
 
-    // Delete video file
+    // Read metadata to find all versioned files
+    try {
+      const metaObj = await context.env.VIDEOS.get(`${id}.json`);
+      if (metaObj) {
+        const meta = await metaObj.json() as { versions?: { key: string }[] };
+        if (meta.versions && Array.isArray(meta.versions)) {
+          for (const ver of meta.versions) {
+            if (ver.key === 'original') continue; // deleted below with base files
+            // Delete versioned files for both extensions
+            await context.env.VIDEOS.delete(`${id}_${ver.key}.webm`).catch(() => {});
+            await context.env.VIDEOS.delete(`${id}_${ver.key}.mp4`).catch(() => {});
+          }
+        }
+      }
+    } catch {}
+
+    // Delete base video files
     await context.env.VIDEOS.delete(`${id}.${ext || 'webm'}`);
 
-    // Also try to delete mp4 version if exists
+    // Also try to delete the other format
     if (ext !== 'mp4') {
       await context.env.VIDEOS.delete(`${id}.mp4`).catch(() => {});
     }
@@ -42,4 +58,4 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       headers: { 'Content-Type': 'application/json' }
     });
   }
-};
+};;

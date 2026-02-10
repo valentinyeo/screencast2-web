@@ -27,12 +27,31 @@ interface VideoMeta {
 
 // Process a video or screenshot: transcribe, generate title, generate summary
 async function processMedia(env: Env, id: string, options?: { classifyOnly?: boolean }): Promise<{ success: boolean; error?: string; updates?: Record<string, any> }> {
-  // Find the media file in R2
+  // Find the media file in R2 (respecting active version for videos)
   let mediaObj: R2ObjectBody | null = null;
   let ext = '';
   let isScreenshot = false;
 
+  // Check metadata for active version
+  let activeVersion: string | null = null;
+  try {
+    const metaCheck = await env.VIDEOS.get(`${id}.json`);
+    if (metaCheck) {
+      const metaData = await metaCheck.json() as { activeVersion?: string | null };
+      activeVersion = metaData.activeVersion || null;
+    }
+  } catch {}
+
   for (const tryExt of ['webm', 'mp4', 'png']) {
+    // Try active version first for video files
+    if (activeVersion && tryExt !== 'png') {
+      mediaObj = await env.VIDEOS.get(`${id}_${activeVersion}.${tryExt}`);
+      if (mediaObj) {
+        ext = tryExt;
+        break;
+      }
+    }
+    // Fall back to original
     mediaObj = await env.VIDEOS.get(`${id}.${tryExt}`);
     if (mediaObj) {
       ext = tryExt;
