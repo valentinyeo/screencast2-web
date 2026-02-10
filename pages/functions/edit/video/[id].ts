@@ -216,12 +216,66 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .timeline-playhead {
       position: absolute;
       top: 0;
+      width: 12px;
+      height: 100%;
+      margin-left: -5px;
+      background: transparent;
+      pointer-events: auto;
+      cursor: ew-resize;
+      z-index: 10;
+      transition: left 0.05s linear;
+    }
+    .timeline-playhead::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 5px;
       width: 2px;
       height: 100%;
       background: var(--fg);
-      pointer-events: none;
-      z-index: 10;
-      transition: left 0.05s linear;
+    }
+    .timeline-playhead.scrubbing {
+      transition: none;
+    }
+
+    /* Timeline ruler */
+    .timeline-ruler {
+      position: relative;
+      height: 20px;
+      margin-top: 2px;
+    }
+    .timeline-ruler-tick {
+      position: absolute;
+      top: 0;
+      font-size: 10px;
+      font-family: 'Geist Mono', monospace;
+      color: var(--fg-tertiary);
+      transform: translateX(-50%);
+    }
+    .timeline-ruler-tick::before {
+      content: '';
+      position: absolute;
+      top: -4px;
+      left: 50%;
+      width: 1px;
+      height: 4px;
+      background: var(--fg-tertiary);
+    }
+
+    /* Processing log */
+    .processing-log {
+      margin-top: 16px;
+      max-height: 200px;
+      overflow-y: auto;
+      font-family: 'Geist Mono', monospace;
+      font-size: 11px;
+      color: var(--fg-tertiary);
+      text-align: left;
+      padding: 8px 12px;
+      background: var(--bg);
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      width: 400px;
     }
 
     /* Time tooltip */
@@ -513,6 +567,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       <div id="cutZonesContainer"></div>
       <div class="timeline-tooltip" id="timelineTooltip">0:00</div>
     </div>
+    <div class="timeline-ruler" id="timelineRuler"></div>
     <div class="cuts-list" id="cutsList"></div>
   </div>
 
@@ -540,6 +595,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       <div class="progress-bar">
         <div class="progress-fill" id="progressFill"></div>
       </div>
+      <div class="processing-log" id="processingLog"></div>
     </div>
   </div>
 
@@ -571,11 +627,16 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const shortcutsBtn = document.getElementById('shortcutsBtn');
     const thumbnailCanvas = document.getElementById('thumbnailCanvas');
     const waveformCanvas = document.getElementById('waveformCanvas');
+    const timelineRuler = document.getElementById('timelineRuler');
+    const processingLog = document.getElementById('processingLog');
 
     let cuts = []; // Array of { start, end } in seconds
     let cutStartTime = null; // Pending cut start (I/O fallback)
     let duration = 0;
     let selectedCutIdx = -1;
+
+    // Scrub state
+    let isScrubbing = false;
 
     // Drag state
     let isDragging = false;
@@ -609,6 +670,33 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return m + ':' + String(sec).padStart(2, '0');
     }
 
+    // Render time ruler below timeline
+    function renderRuler() {
+      timelineRuler.innerHTML = '';
+      if (!duration) return;
+      let interval;
+      if (duration < 30) interval = 5;
+      else if (duration < 120) interval = 10;
+      else if (duration < 600) interval = 30;
+      else interval = 60;
+      for (let t = 0; t <= duration; t += interval) {
+        const tick = document.createElement('div');
+        tick.className = 'timeline-ruler-tick';
+        tick.style.left = ((t / duration) * 100) + '%';
+        tick.textContent = fmtTime(t);
+        timelineRuler.appendChild(tick);
+      }
+    }
+
+    // Log a step to the processing log panel
+    function logStep(msg) {
+      const line = document.createElement('div');
+      line.textContent = msg;
+      processingLog.appendChild(line);
+      processingLog.scrollTop = processingLog.scrollHeight;
+      console.log('[save]', msg);
+    }
+
     // Update time display
     function updateTime() {
       timeDisplay.textContent = fmtTime(video.currentTime) + ' / ' + fmtTime(duration);
@@ -626,6 +714,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     video.addEventListener('loadedmetadata', () => {
       duration = video.duration;
       updateTime();
+      renderRuler();
       generateThumbnails();
       generateWaveform();
     });
@@ -671,6 +760,31 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     timeline.addEventListener('mouseenter', () => {
       timelineTooltip.style.opacity = '1';
+    });
+
+    // Playhead scrubbing
+    playhead.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      isScrubbing = true;
+      playhead.classList.add('scrubbing');
+      video.pause();
+
+      const onScrubMove = (ev) => {
+        const t = getTimeFromEvent(ev);
+        video.currentTime = t;
+        updatePlayhead();
+      };
+
+      const onScrubUp = () => {
+        document.removeEventListener('mousemove', onScrubMove);
+        document.removeEventListener('mouseup', onScrubUp);
+        isScrubbing = false;
+        playhead.classList.remove('scrubbing');
+      };
+
+      document.addEventListener('mousemove', onScrubMove);
+      document.addEventListener('mouseup', onScrubUp);
     });
 
     // Drag-to-select state machine
@@ -1062,9 +1176,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     saveBtn.addEventListener('click', async () => {
       if (cuts.length === 0) return;
       saveBtn.disabled = true;
+      processingLog.innerHTML = '';
       processingOverlay.classList.add('show');
       processingStatus.textContent = 'Loading ffmpeg.wasm...';
       progressFill.style.width = '5%';
+
+      logStep('Cuts: ' + JSON.stringify(cuts.map(c => ({start: +c.start.toFixed(2), end: +c.end.toFixed(2)}))));
 
       try {
         // Dynamic import of ffmpeg.wasm
@@ -1156,6 +1273,7 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
         // Download video
         const videoUrl = '/video/' + VIDEO_ID;
         const videoData = await fetchFile(videoUrl);
+        logStep('Input file: ' + videoData.byteLength + ' bytes');
         const inputName = 'input.' + VIDEO_EXT;
         await ffmpeg.writeFile(inputName, videoData);
 
@@ -1175,6 +1293,8 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
           keptSegments.push({ start: lastEnd, end: duration });
         }
 
+        logStep('Kept segments: ' + JSON.stringify(keptSegments.map(s => ({start: +s.start.toFixed(2), end: +s.end.toFixed(2)}))));
+
         if (keptSegments.length === 0) {
           alert('Cannot remove the entire video!');
           processingOverlay.classList.remove('show');
@@ -1187,6 +1307,7 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
         for (let i = 0; i < keptSegments.length; i++) {
           const seg = keptSegments[i];
           const segName = 'seg_' + i + '.' + VIDEO_EXT;
+          logStep('Extracting seg_' + i + ': ' + seg.start.toFixed(2) + 's → ' + seg.end.toFixed(2) + 's');
           processingStatus.textContent = 'Extracting segment ' + (i + 1) + '/' + keptSegments.length + '...';
 
           await ffmpeg.exec([
@@ -1197,6 +1318,10 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
             '-avoid_negative_ts', 'make_zero',
             segName
           ]);
+          try {
+            const segData = await ffmpeg.readFile(segName);
+            logStep('seg_' + i + ': ' + segData.byteLength + ' bytes');
+          } catch(e) { logStep('seg_' + i + ': could not read size'); }
           segmentFiles.push(segName);
         }
 
@@ -1205,7 +1330,9 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
         if (segmentFiles.length === 1) {
           // Only one segment, just rename it
           outputName = segmentFiles[0];
+          logStep('Single segment, no concat needed');
         } else {
+          logStep('Concat: ' + segmentFiles.length + ' segments → output');
           processingStatus.textContent = 'Combining segments...';
           const concatList = segmentFiles.map(f => "file '" + f + "'").join('\\n');
           await ffmpeg.writeFile('concat.txt', concatList);
@@ -1222,6 +1349,7 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
         progressFill.style.width = '85%';
 
         const outputData = await ffmpeg.readFile(outputName);
+        logStep('Output: ' + outputData.byteLength + ' bytes');
         const mimeType = VIDEO_EXT === 'mp4' ? 'video/mp4' : 'video/webm';
         const blob = new Blob([outputData.buffer], { type: mimeType });
 
@@ -1239,6 +1367,7 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
           body: formData
         });
 
+        logStep('Upload response: ' + res.status);
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
           throw new Error(err.error || 'Upload failed (' + res.status + ')');
