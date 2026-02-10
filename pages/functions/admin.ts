@@ -914,7 +914,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       const unclassifiedVideos = allVideos.filter(v => v.hasJson && !classifiedSet.has(v.id));
       const unclassifiedScreenshots = allScreenshots.filter(s => {
         const baseId = s.id.replace(/\\.png$/, '');
-        return !classifiedSet.has(baseId);
+        return s.title && !classifiedSet.has(baseId);
       });
 
       const allUnclassified = [

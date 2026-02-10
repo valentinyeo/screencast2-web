@@ -338,8 +338,68 @@ Example output:
     }
   }
 
+  // Fallback: if classifyOnly but not enough content to classify, generate content for screenshots
+  if (options?.classifyOnly && isScreenshot && env.OPENROUTER) {
+    const title = updates.filename || meta.filename || '';
+    const summary = (updates.summary || meta.summary || '').replace(/<[^>]+>/g, '');
+    let fallbackContent = '';
+    if (title) fallbackContent += title;
+    if (summary) fallbackContent += summary;
+    if (fallbackContent.length < 20) {
+      // Not enough content to classify — run quick screenshot vision analysis
+      try {
+        const imageBytes = await mediaObj.arrayBuffer();
+        const base64 = arrayBufferToBase64(imageBytes);
+
+        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${env.OPENROUTER}`,
+            'HTTP-Referer': 'https://screencast2.com',
+            'X-Title': 'Screencast 2'
+          },
+          body: JSON.stringify({
+            model: 'google/gemini-3-flash-preview',
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  {
+                    type: 'image_url',
+                    image_url: { url: `data:image/png;base64,${base64}` }
+                  },
+                  {
+                    type: 'text',
+                    text: 'Generate a JSON object with two fields: "title" (3-6 word descriptive title for this screenshot) and "description" (1-2 sentence description of what the screenshot shows). Return ONLY valid JSON, no markdown.'
+                  }
+                ]
+              }
+            ],
+            max_tokens: 200
+          })
+        });
+
+        if (response.ok) {
+          const data = await response.json() as any;
+          const content = data.choices[0]?.message?.content?.trim() || '';
+          try {
+            const jsonStr = content.replace(/```json?\n?/g, '').replace(/```/g, '').trim();
+            const parsed = JSON.parse(jsonStr);
+            updates.filename = parsed.title || meta.filename;
+            updates.summary = parsed.description ? `<p>${parsed.description}</p>` : meta.summary;
+          } catch {
+            updates.filename = content.slice(0, 100);
+          }
+        }
+      } catch (e) {
+        console.error('Screenshot fallback processing error:', e);
+      }
+    }
+  }
+
   // Step 5: Topic classification
-  if (!meta.topics && env.OPENROUTER) {
+  if ((!meta.topics || options?.classifyOnly) && env.OPENROUTER) {
     try {
       // Get existing topic labels for reuse
       const topicsIndex = await readTopicsIndex(env.VIDEOS);
