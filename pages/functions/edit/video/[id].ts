@@ -1031,7 +1031,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             if (abs > max) max = abs;
           }
           const barHeight = max * height * 0.85;
-          const y = (height - barHeight) / 2;
+          const y = height - barHeight;
           ctx.fillRect(x, y, 1, barHeight);
         }
 
