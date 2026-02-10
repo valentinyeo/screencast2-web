@@ -38,6 +38,45 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const videos = [...videoMap.values()].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   screenshots.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
+  // Build metadata map: read all .json files in parallel
+  const jsonKeys = listed.objects
+    .filter(obj => obj.key.endsWith('.json') && obj.key !== '_topics-index.json')
+    .map(obj => obj.key);
+
+  const metadataMap = new Map<string, { title: string; summary: string }>();
+
+  const metaResults = await Promise.all(
+    jsonKeys.map(async (key) => {
+      try {
+        const obj = await context.env.VIDEOS.get(key);
+        if (!obj) return null;
+        const meta = await obj.json() as any;
+        const id = key.replace(/\.json$/, '');
+        return { id, title: meta.filename || '', summary: meta.summary || '' };
+      } catch { return null; }
+    })
+  );
+
+  for (const result of metaResults) {
+    if (result) metadataMap.set(result.id, { title: result.title, summary: result.summary });
+  }
+
+  // Enrich videos and screenshots with metadata
+  const enrichedVideos = videos.map(v => ({
+    ...v,
+    title: metadataMap.get(v.id)?.title || '',
+    summary: metadataMap.get(v.id)?.summary || '',
+  }));
+
+  const enrichedScreenshots = screenshots.map(s => {
+    const baseId = s.id.replace(/\.png$/, '');
+    return {
+      ...s,
+      title: metadataMap.get(baseId)?.title || '',
+      summary: metadataMap.get(baseId)?.summary || '',
+    };
+  });
+
   // Read topics index (single R2 GET)
   const topicsIndex = await readTopicsIndex(context.env.VIDEOS);
   const topicsList = Object.values(topicsIndex.topics)
@@ -269,6 +308,16 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
     .card-meta span::after { content: '\\00b7'; margin-left: 6px; }
     .card-meta span:last-child::after { content: ''; margin: 0; }
+    .card-summary {
+      font-size: 12px;
+      color: var(--fg-tertiary);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      line-height: 1.4;
+      margin-top: 2px;
+    }
 
     /* Hover actions overlay */
     .card-actions {
@@ -516,8 +565,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const UPLOAD_SECRET = ${JSON.stringify(context.env.UPLOAD_SECRET || '')};
     const PAGE_SIZE = 12;
 
-    const allVideos = ${JSON.stringify(videos)};
-    const allScreenshots = ${JSON.stringify(screenshots)};
+    const allVideos = ${JSON.stringify(enrichedVideos)};
+    const allScreenshots = ${JSON.stringify(enrichedScreenshots)};
     const allTopics = ${JSON.stringify(topicsList)};
     const classifiedIds = ${JSON.stringify([...classifiedIds])};
 
@@ -567,7 +616,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           '</div>' +
         '</div>' +
         '<div class="card-info">' +
-          '<div class="card-title">'+esc(v.id)+'</div>' +
+          '<div class="card-title">'+(v.title ? esc(v.title) : (v.hasJson ? esc(v.id) : '<span style="color:var(--warning);animation:pulse 1.5s infinite">Generating...</span>'))+'</div>' +
+          (v.summary ? '<div class="card-summary">'+esc(v.summary)+'</div>' : '') +
           '<div class="card-meta"><span>'+formatDate(v.date)+'</span><span>'+formatSize(v.size)+'</span></div>' +
         '</div>' +
       '</div>';
@@ -587,7 +637,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           '</div>' +
         '</div>' +
         '<div class="card-info">' +
-          '<div class="card-title">'+esc(s.id)+'</div>' +
+          '<div class="card-title">'+(s.title ? esc(s.title) : esc(s.id))+'</div>' +
+          (s.summary ? '<div class="card-summary">'+esc(s.summary)+'</div>' : '') +
           '<div class="card-meta"><span>'+formatDate(s.date)+'</span><span>'+formatSize(s.size)+'</span></div>' +
         '</div>' +
       '</div>';
@@ -796,11 +847,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             if (data.updates.topics) addLog('  Topics: ' + data.updates.topics.map(t => t.label).join(', '), 'success');
           }
           finishLog();
-          // Update the card badge
+          // Update the card badge and title
           const card = btn.closest('.card');
           if (card) {
             const badge = card.querySelector('.card-ai');
             if (badge) { badge.className = 'card-ai yes'; badge.textContent = 'AI'; }
+            const titleEl = card.querySelector('.card-title');
+            if (titleEl && data.updates.title) titleEl.textContent = data.updates.title;
           }
         } else {
           addLog('Failed: ' + (data.error || 'Unknown error'), 'error');
