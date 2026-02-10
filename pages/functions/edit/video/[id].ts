@@ -1069,7 +1069,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
         const { FFmpeg } = await import('https://esm.sh/@ffmpeg/ffmpeg@0.12.10');
         const ffmpeg = new FFmpeg();
-        Worker = _W; // Restore original Worker
 
         ffmpeg.on('progress', ({ progress }) => {
           const pct = Math.min(90, 20 + progress * 70);
@@ -1084,6 +1083,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           coreURL: await toBlobURL(baseURL + '/ffmpeg-core.js', 'text/javascript'),
           wasmURL: await toBlobURL(baseURL + '/ffmpeg-core.wasm', 'application/wasm'),
         });
+        Worker = _W; // Restore original Worker after load (load() is what creates the Worker)
 
         processingStatus.textContent = 'Downloading video...';
         progressFill.style.width = '15%';
