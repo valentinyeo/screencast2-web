@@ -41,7 +41,7 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
     }
   }
 
-  if (!mediaObj) {
+  if (!mediaObj && !options?.classifyOnly) {
     return { success: false, error: 'Media file not found in R2' };
   }
 
