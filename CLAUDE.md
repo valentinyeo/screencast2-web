@@ -42,6 +42,13 @@ The admin dashboard (`admin.ts`) uses a CSS variable system. All new pages shoul
 - **Content grids**: YouTube-style — fixed 280px card width (`repeat(auto-fill, 280px)`), never stretchy `1fr`. Cards: 16:9 thumbnail, title (2-line clamp), date + size meta below
 - **Thumbnails**: Always show actual content previews (video frames, image thumbs), never placeholder icons. Hover actions as circular icon buttons on the thumbnail
 - **Pagination**: Client-side, 12 items per page with "Load More" button. Embed all data as JSON, render progressively
+- **Video editor timeline** (`edit/video/[id].ts`): Uses stacked canvas layers for the timeline:
+  - Layer 1 (z:1): Video frame thumbnails at 35% opacity
+  - Layer 2 (z:2): Audio waveform visualization (Web Audio API, skipped for files > 150 MB)
+  - Layer 3+: Progress bar, playhead, cut zones (with resize handles), drag preview
+  - Primary interaction: drag-to-select on timeline to create cut zones
+  - Power-user fallback: I/O keys to set in/out points; `?` key opens keyboard shortcuts panel
+  - **Do not touch the ffmpeg.wasm export pipeline** — it is fragile and working; changes risk breaking video cutting
 
 ### Performance Rules
 - **Never read individual R2 objects in list views** — use `list()` metadata only (key, size, uploaded date). Check `.json` existence from the listing, don't GET each one
@@ -105,7 +112,7 @@ pages/
     admin.ts                # Admin dashboard
     edit/
       [id].ts               # Standalone screenshot editor
-      video/[id].ts         # Video editor
+      video/[id].ts         # Video editor (drag-to-select timeline cutting, waveform, frame thumbnails, ffmpeg.wasm export)
     api/
       upload.ts             # Video upload to R2
       upload-screenshot.ts  # Screenshot upload to R2
