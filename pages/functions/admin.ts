@@ -675,7 +675,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           '</div>' +
         '</div>' +
         '<div class="card-info">' +
-          '<div class="card-title">'+(s.title ? esc(s.title) : (s.hasJson ? esc(s.id) : '<span style="color:var(--warning);animation:pulse 1.5s infinite">Generating...</span>'))+'</div>' +
+          '<div class="card-title">'+(s.title ? esc(s.title) : esc(s.id))+'</div>' +
           (s.summary ? '<div class="card-summary">'+esc(stripHtml(s.summary))+'</div>' : '') +
           '<div class="card-meta"><span>'+formatDate(s.date)+'</span><span>'+formatSize(s.size)+'</span></div>' +
         '</div>' +
