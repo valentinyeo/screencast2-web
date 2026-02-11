@@ -21,6 +21,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       continue;
     }
 
+    // Skip internal index files
+    if (obj.key.startsWith('_')) continue;
+
     const match = obj.key.match(/^([^.]+)\.(webm|mp4|json)$/);
     if (!match) continue;
     const [, id, ext] = match;
