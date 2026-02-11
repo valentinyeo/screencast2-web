@@ -23,9 +23,15 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const screenshotKey = id;
     const url = new URL(context.request.url);
 
-    // Default: raw PNG (works for AI tools, curl, embedding)
-    // ?edit: HTML editor with annotation widget
-    if (!url.searchParams.has('edit')) {
+    // Content negotiation:
+    // - Browser navigation (Sec-Fetch-Dest: document) → lightweight HTML viewer
+    // - Everything else (curl, <img> tags, AI tools) → raw PNG
+    // - ?edit → annotation editor
+    // - ?raw → force raw PNG (bypass content negotiation)
+    const fetchDest = context.request.headers.get('sec-fetch-dest');
+    const isBrowserNav = fetchDest === 'document';
+
+    if (!url.searchParams.has('edit') && !isBrowserNav || url.searchParams.has('raw')) {
       const screenshot = await context.env.VIDEOS.get(screenshotKey);
       if (!screenshot) {
         return new Response('Screenshot not found', { status: 404 });
@@ -33,7 +39,58 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return new Response(screenshot.body, {
         headers: {
           'Content-Type': 'image/png',
-          'Cache-Control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400'
+          'Cache-Control': 'public, max-age=604800, s-maxage=2592000, stale-while-revalidate=86400'
+        }
+      });
+    }
+
+    // Browser navigation → serve lightweight HTML viewer (instant paint, image loads progressively)
+    if (isBrowserNav && !url.searchParams.has('edit')) {
+      const head = await context.env.VIDEOS.head(screenshotKey);
+      if (!head) {
+        return new Response('Screenshot not found', { status: 404 });
+      }
+      const fileSize = head.size < 1024 * 1024
+        ? `${(head.size / 1024).toFixed(0)} KB`
+        : `${(head.size / (1024 * 1024)).toFixed(1)} MB`;
+
+      const viewerHtml = `<!DOCTYPE html>
+<html lang="en" style="color-scheme:dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#000">
+<title>${id} - Screencast2</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#000}
+body{display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
+img{max-width:100vw;max-height:100vh;display:block;opacity:0;transition:opacity .3s}
+img.loaded{opacity:1}
+.spinner{position:absolute;width:24px;height:24px;border:2px solid #333;border-top-color:#888;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.meta{position:fixed;bottom:12px;right:16px;font-size:11px;color:#555;pointer-events:none}
+${admin ? `.admin-bar{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:8px 16px;z-index:10}
+.admin-bar a{font-size:13px;color:#888;text-decoration:none}.admin-bar a:hover{color:#fff}
+.admin-bar .actions{display:flex;gap:8px}
+.admin-bar button{padding:4px 12px;font-size:12px;background:transparent;border:1px solid #333;color:#888;border-radius:6px;cursor:pointer}
+.admin-bar button:hover{color:#fff;border-color:#555}
+.admin-bar .del:hover{color:#f44;border-color:#f44}` : ''}
+</style>
+</head>
+<body>
+${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><div class="actions"><a href="/${id}?edit"><button>Edit</button></a><button class="del" onclick="if(confirm('Delete?'))fetch('/api/admin/delete-screenshots',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:['${id}']})}).then(r=>r.ok?location.href='/admin':alert('Failed'))">Delete</button></div></div>` : ''}
+<div class="spinner" id="sp"></div>
+<img src="/${id}?raw" alt="Screenshot" fetchpriority="high" decoding="async" onload="this.classList.add('loaded');document.getElementById('sp').remove()">
+<div class="meta">${fileSize}</div>
+</body>
+</html>`;
+
+      return new Response(viewerHtml, {
+        headers: {
+          'Content-Type': 'text/html;charset=utf-8',
+          'Cache-Control': admin ? 'private, no-store' : 'public, s-maxage=86400, stale-while-revalidate=604800'
         }
       });
     }
@@ -258,7 +315,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 <body>
   ${admin ? '<a href="/admin#screenshots" class="admin-back-link">\u2190 Admin</a>' : ''}
   <div class="img-wrap" id="imgWrap">
-    <img id="screenshot" src="/${id}?t=${Date.now()}" crossorigin="anonymous" alt="Screenshot" />
+    <img id="screenshot" src="/${id}?raw&t=${Date.now()}" crossorigin="anonymous" alt="Screenshot" />
     <canvas id="drawCanvas"></canvas>
   </div>
 
@@ -639,7 +696,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         // Open new tab with clean URL (for copying into Claude Code)
         window.open('/' + SCREENSHOT_ID, '_blank');
         // Reload editor image with cache bust
-        img.src = '/' + SCREENSHOT_ID + '?t=' + Date.now();
+        img.src = '/' + SCREENSHOT_ID + '?raw&t=' + Date.now();
         // Reset drawing canvas
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         undoStack = [];
