@@ -507,6 +507,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         <button class="btn-primary" onclick="document.getElementById('file-input').click()">Upload</button>
         <input type="file" id="file-input" multiple accept="video/webm,video/mp4,.webm,.mp4,image/png,.png,image/jpeg,.jpg,.jpeg" style="display:none" onchange="handleFiles(this.files)">
         <a href="/hubs" class="header-nav">Topics</a>
+        <a href="/settings" class="header-nav" title="Settings" style="padding:8px 12px">&#9881;</a>
       </div>
     </div>
 

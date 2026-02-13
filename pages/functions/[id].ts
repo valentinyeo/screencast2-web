@@ -80,7 +80,7 @@ ${admin ? `.admin-bar{position:fixed;top:0;left:0;right:0;display:flex;align-ite
 </style>
 </head>
 <body>
-${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><div class="actions"><a href="/${id}?edit"><button>Edit</button></a><button class="del" onclick="if(confirm('Delete?'))fetch('/api/admin/delete-screenshots',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:['${id}']})}).then(r=>r.ok?location.href='/admin':alert('Failed'))">Delete</button></div></div>` : ''}
+${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><div class="actions"><a href="/settings" style="font-size:13px;color:#888;text-decoration:none" title="Settings">&#9881;</a><a href="/${id}?edit"><button>Edit</button></a><button class="del" onclick="if(confirm('Delete?'))fetch('/api/admin/delete-screenshots',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:['${id}']})}).then(r=>r.ok?location.href='/admin':alert('Failed'))">Delete</button></div></div>` : ''}
 <div class="spinner" id="sp"></div>
 <img src="/${id}?raw" alt="Screenshot" fetchpriority="high" decoding="async" onload="this.classList.add('loaded');document.getElementById('sp').remove()">
 <div class="meta">${fileSize}</div>
@@ -317,7 +317,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
   </style>
 </head>
 <body>
-  ${admin ? '<a href="/admin#screenshots" class="admin-back-link">\u2190 Admin</a>' : ''}
+  ${admin ? '<a href="/admin#screenshots" class="admin-back-link">\u2190 Admin</a><a href="/settings" style="position:fixed;top:16px;left:90px;z-index:100;font-size:13px;color:#888;text-decoration:none;transition:color .15s" onmouseover="this.style.color=\'#fff\'" onmouseout="this.style.color=\'#888\'" title="Settings">&#9881;</a>' : ''}
   <div class="img-wrap" id="imgWrap">
     <img id="screenshot" src="/${id}?raw&t=${Date.now()}" crossorigin="anonymous" alt="Screenshot" />
     <canvas id="drawCanvas"></canvas>
@@ -854,11 +854,11 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       font-display: swap;
     }
 
-    /* Theme CSS Variables */
+    /* Theme CSS Variables — default is dark (#111) */
     :root {
-      --bg: #000000;
+      --bg: #111111;
       --bg-secondary: #0a0a0a;
-      --bg-tertiary: #111111;
+      --bg-tertiary: #1a1a1a;
       --fg: #ffffff;
       --fg-secondary: #888888;
       --fg-tertiary: #666666;
@@ -877,6 +877,17 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       --fg-tertiary: #888888;
       --border: #eaeaea;
       --border-light: #f5f5f5;
+    }
+
+    :root.black {
+      --bg: #000000;
+      --bg-secondary: #000000;
+      --bg-tertiary: #111111;
+      --fg: #ffffff;
+      --fg-secondary: #888888;
+      --fg-tertiary: #666666;
+      --border: #222222;
+      --border-light: #111111;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -1368,7 +1379,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
   </style>
 </head>
 <body>
-  ${admin ? '<a href="/admin" class="admin-back-link">\u2190 Admin</a>' : ''}
+  ${admin ? '<a href="/admin" class="admin-back-link">\u2190 Admin</a><a href="/settings" class="admin-back-link" style="left:80px" title="Settings">&#9881;</a>' : ''}
   <div class="layout">
     <main class="video-section">
       <div class="video-wrapper">
@@ -2090,19 +2101,24 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     // Get saved theme or check system preference
     function getInitialTheme() {
       const saved = localStorage.getItem('sc2-theme');
-      if (saved === 'light' || saved === 'dark') return saved;
+      if (saved === 'light' || saved === 'dark' || saved === 'black') return saved;
       return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
     }
 
     // Apply theme
     function applyTheme(theme) {
+      html.classList.remove('light', 'black');
       if (theme === 'light') {
         html.classList.add('light');
         html.style.colorScheme = 'light';
         sunIcon.style.display = 'none';
         moonIcon.style.display = 'block';
+      } else if (theme === 'black') {
+        html.classList.add('black');
+        html.style.colorScheme = 'dark';
+        sunIcon.style.display = 'block';
+        moonIcon.style.display = 'none';
       } else {
-        html.classList.remove('light');
         html.style.colorScheme = 'dark';
         sunIcon.style.display = 'block';
         moonIcon.style.display = 'none';
@@ -2112,12 +2128,12 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     // Initialize theme
     applyTheme(getInitialTheme());
 
-    // Toggle theme on click
+    // Cycle theme: dark → light → black → dark
     themeToggle.addEventListener('click', () => {
-      const currentTheme = html.classList.contains('light') ? 'light' : 'dark';
-      const newTheme = currentTheme === 'light' ? 'dark' : 'light';
-      localStorage.setItem('sc2-theme', newTheme);
-      applyTheme(newTheme);
+      const current = html.classList.contains('light') ? 'light' : html.classList.contains('black') ? 'black' : 'dark';
+      const next = current === 'dark' ? 'light' : current === 'light' ? 'black' : 'dark';
+      localStorage.setItem('sc2-theme', next);
+      applyTheme(next);
     });
   </script>
 </body>

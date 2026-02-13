@@ -522,6 +522,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 <body>
   <!-- Back to Admin -->
   <a href="/admin" class="back-to-admin">\u2190 Admin</a>
+  <a href="/settings" style="position:fixed;top:8px;right:16px;z-index:100;font-size:13px;color:var(--fg-secondary);text-decoration:none;transition:color .2s" onmouseover="this.style.color='var(--fg)'" onmouseout="this.style.color='var(--fg-secondary)'" title="Settings">&#9881;</a>
 
   <!-- Toolbar -->
   <div class="toolbar">

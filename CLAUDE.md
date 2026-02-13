@@ -48,7 +48,7 @@ The admin dashboard (`admin.ts`) uses a CSS variable system. All new pages shoul
   - Layer 3+: Progress bar, playhead, cut zones (with resize handles), drag preview
   - Primary interaction: drag-to-select on timeline to create cut zones
   - Power-user fallback: I/O keys to set in/out points; `?` key opens keyboard shortcuts panel
-  - **Do not touch the ffmpeg.wasm export pipeline** — it is fragile and working; changes risk breaking video cutting
+  - **ffmpeg.wasm export**: Uses trim+concat filter with re-encoding (libx264 ultrafast CRF 23 for MP4, libvpx VP8 for WebM). Re-encoding ensures precise frame-accurate cuts and correct file sizes. Falls back to video-only if no audio track
 
 ### Performance Rules
 - **Never read individual R2 objects in list views** — use `list()` metadata only (key, size, uploaded date). Check `.json` existence from the listing, don't GET each one
@@ -59,7 +59,7 @@ The admin dashboard (`admin.ts`) uses a CSS variable system. All new pages shoul
 Public pages (`[id].ts`) detect admin users via the `CF_Authorization` cookie set by Cloudflare Zero Trust:
 
 - **Admin detection**: Parse the JWT from the `CF_Authorization` cookie, check for a valid `email` claim
-- **Admin-only features**: Delete button, Process/Reprocess button (video pages), with `Cache-Control: private, no-store`
+- **Admin-only features**: Delete button, Process/Reprocess button, Versions panel (video pages), with `Cache-Control: private, no-store`
 - **Public view**: No admin controls visible, normal caching applies
 - **Auth for API calls**: Admin delete uses `/api/admin/delete` and `/api/admin/delete-screenshots`. AI processing uses `/api/process` with `UPLOAD_SECRET` Bearer token
 
@@ -123,8 +123,9 @@ pages/
       delete-screenshots.ts # Delete screenshot
       admin/
         save-screenshot.ts  # Save annotated screenshot
-        save-video.ts       # Save video metadata
-        delete.ts           # Admin delete
+        save-video.ts       # Save edited video as new version (never overwrites original)
+        revert-video.ts     # Switch active video version
+        delete.ts           # Admin delete (all versions + original + metadata)
         delete-screenshots.ts # Admin delete screenshot
   wrangler.toml             # Cloudflare config (R2 bindings, env vars)
 ```
@@ -139,9 +140,31 @@ pages/
 
 - **Cloudflare Account**: Yeo UX (`7865043d9ae730882b77f3d5d670c158`)
 - **R2 Bucket**: `screencast2` (bound as `VIDEOS` in wrangler.toml)
-- Videos: `{id}.webm` or `{id}.mp4`
+- Videos: `{id}.webm` or `{id}.mp4` (original, never overwritten after upload)
+- Video edits: `{id}_edit_{timestamp}.{ext}` (each edit saved as separate file)
 - Screenshots: `{id}.png`
-- Metadata: `{id}.json` (transcript, summary, scenes, keyframes)
+- Metadata: `{id}.json` (transcript, summary, scenes, keyframes, version history)
+
+### Video Versioning
+
+Editing a video never overwrites the original. Each edit is saved as `{id}_edit_{unix_timestamp}.{ext}`.
+
+Metadata JSON tracks versions:
+```json
+{
+  "activeVersion": "edit_1739000000",
+  "versions": [
+    { "key": "original", "date": "...", "size": 22900000 },
+    { "key": "edit_1739000000", "date": "...", "size": 3800000 }
+  ]
+}
+```
+
+- `activeVersion`: `null`/missing = serve original. Otherwise the version key suffix
+- `video/[id].ts` reads `activeVersion` from metadata to serve the correct file. Supports `?version=original` and `?version=edit_xxx` query params
+- `api/admin/revert-video.ts`: POST `{ id, version }` — switches active version without copying files
+- `api/admin/delete.ts`: Deletes all versioned files + original + metadata
+- Admin users see a "Versions" panel on the video page to switch between versions
 
 ### Server-Side AI Processing (`api/process.ts`)
 
