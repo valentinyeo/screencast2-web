@@ -63,24 +63,33 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 <meta name="theme-color" content="#111">
 <title>${id} - Screencast2</title>
 <style>
+:root{--bg:#1c1c1c;--bg2:#161616;--bg3:#262626;--fg:#fff;--fg2:#888;--bd:#383838;--bdh:#505050}
+:root.light{--bg:#fff;--bg2:#fafafa;--bg3:#f5f5f5;--fg:#000;--fg2:#666;--bd:#eaeaea;--bdh:#ccc}
+:root.black{--bg:#000;--bg2:#000;--bg3:#111;--fg:#fff;--fg2:#888;--bd:#222;--bdh:#444}
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;overflow:hidden;background:#111}
+html,body{height:100%;overflow:hidden;background:var(--bg)}
 body{display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
 img{max-width:100vw;max-height:100vh;display:block;opacity:0;transition:opacity .3s}
 img.loaded{opacity:1}
-.spinner{position:absolute;width:24px;height:24px;border:2px solid #333;border-top-color:#888;border-radius:50%;animation:spin .8s linear infinite}
+.spinner{position:absolute;width:24px;height:24px;border:2px solid var(--bd);border-top-color:var(--fg2);border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.meta{position:fixed;bottom:12px;right:16px;font-size:11px;color:#555;pointer-events:none}
+.meta{position:fixed;bottom:12px;right:16px;font-size:11px;color:var(--fg2);pointer-events:none}
 ${admin ? `.admin-bar{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:8px 16px;z-index:10}
-.admin-bar a{font-size:13px;color:#888;text-decoration:none}.admin-bar a:hover{color:#fff}
-.admin-bar .actions{display:flex;gap:8px}
-.admin-bar button{padding:4px 12px;font-size:12px;background:transparent;border:1px solid #333;color:#888;border-radius:6px;cursor:pointer}
-.admin-bar button:hover{color:#fff;border-color:#555}
-.admin-bar .del:hover{color:#f44;border-color:#f44}` : ''}
+.admin-bar a{font-size:13px;color:var(--fg2);text-decoration:none}.admin-bar a:hover{color:var(--fg)}
+.admin-bar .actions{display:flex;gap:8px;align-items:center}
+.admin-bar button{padding:4px 12px;font-size:12px;background:transparent;border:1px solid var(--bd);color:var(--fg2);border-radius:6px;cursor:pointer}
+.admin-bar button:hover{color:var(--fg);border-color:var(--bdh)}
+.admin-bar .del:hover{color:#f44;border-color:#f44}
+.theme-menu{position:relative;display:inline-flex}.theme-btn{padding:4px 10px;font-size:13px;background:transparent;border:1px solid var(--bd);color:var(--fg2);border-radius:6px;cursor:pointer;line-height:1}.theme-btn:hover{color:var(--fg);border-color:var(--bdh)}
+.theme-dd{display:none;position:absolute;top:calc(100% + 4px);right:0;background:var(--bg2);border:1px solid var(--bd);border-radius:8px;padding:4px;z-index:200;min-width:140px;box-shadow:0 4px 12px rgba(0,0,0,.4)}.theme-dd.open{display:block}
+.theme-opt{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;font-size:13px;background:none;border:none;color:var(--fg2);border-radius:4px;cursor:pointer;font-family:inherit;white-space:nowrap}.theme-opt:hover{background:var(--bg3);color:var(--fg)}.theme-opt.active{color:#0070f3}
+.theme-dot{width:14px;height:14px;border-radius:50%;border:1px solid rgba(128,128,128,.3);flex-shrink:0}` : ''}
 </style>
+<script>!function(){var h=document.documentElement,s=localStorage.getItem('sc2-theme');if(s==='light'){h.classList.add('light');h.style.colorScheme='light'}else if(s==='black'){h.classList.add('black')}}()</script>
 </head>
 <body>
-${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><div class="actions"><a href="/settings" style="font-size:13px;color:#888;text-decoration:none" title="Settings">&#9881;</a><a href="/${id}?edit"><button>Edit</button></a><button class="del" onclick="if(confirm('Delete?'))fetch('/api/admin/delete-screenshots',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:['${id}']})}).then(r=>r.ok?location.href='/admin':alert('Failed'))">Delete</button></div></div>` : ''}
+${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><div class="actions"><div class="theme-menu"><button class="theme-btn" onclick="document.getElementById('theme-dd').classList.toggle('open');event.stopPropagation()" title="Theme">&#9681;</button><div class="theme-dd" id="theme-dd"><button class="theme-opt" data-theme="light" onclick="setTheme('light')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme('dark')"><span class="theme-dot" style="background:#1c1c1c"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme('black')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div><a href="/${id}?edit"><button>Edit</button></a><button class="del" onclick="if(confirm('Delete?'))fetch('/api/admin/delete-screenshots',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:['${id}']})}).then(r=>r.ok?location.href='/admin':alert('Failed'))">Delete</button></div></div>
+<script>(function(){var h=document.documentElement;function g(){var s=localStorage.getItem('sc2-theme');return(s==='light'||s==='dark'||s==='black')?s:'dark'}function a(t){h.classList.remove('light','black');if(t==='light'){h.classList.add('light');h.style.colorScheme='light'}else{if(t==='black')h.classList.add('black');h.style.colorScheme='dark'}document.querySelectorAll('.theme-opt').forEach(function(o){o.classList.toggle('active',o.dataset.theme===t)})}window.setTheme=function(t){localStorage.setItem('sc2-theme',t);a(t);var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')};document.addEventListener('click',function(e){if(!e.target.closest('.theme-menu')){var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')}});a(g())})()</script>` : ''}
 <div class="spinner" id="sp"></div>
 <img src="/${id}?raw" alt="Screenshot" fetchpriority="high" decoding="async" onload="this.classList.add('loaded');document.getElementById('sp').remove()">
 <div class="meta">${fileSize}</div>
@@ -117,11 +126,15 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       font-weight: 100 900;
       font-display: swap;
     }
+    :root { --bg:#1c1c1c;--bg2:#161616;--bg3:#262626;--fg:#fff;--fg2:#888;--bd:#383838;--bdh:#505050 }
+    :root.light { --bg:#fff;--bg2:#fafafa;--bg3:#f5f5f5;--fg:#000;--fg2:#666;--bd:#eaeaea;--bdh:#ccc }
+    :root.black { --bg:#000;--bg2:#000;--bg3:#111;--fg:#fff;--fg2:#888;--bd:#222;--bdh:#444 }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { height: 100%; overflow: hidden; }
     body {
       font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #0a0a0a;
+      background: var(--bg2);
+      color: var(--fg);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -276,11 +289,11 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     .saving-overlay.show { display: flex; }
     .saving-box {
       padding: 20px 36px;
-      background: #0a0a0a;
-      border: 1px solid #333;
+      background: var(--bg2);
+      border: 1px solid var(--bd);
       border-radius: 8px;
       font-size: 14px;
-      color: #fff;
+      color: var(--fg);
       font-family: 'Geist', sans-serif;
     }
     .admin-back-link {
@@ -289,15 +302,13 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       left: 20px;
       z-index: 100;
       font-size: 13px;
-      color: #888;
+      color: var(--fg2);
       text-decoration: none;
       padding: 8px 0;
       font-family: inherit;
       transition: color 0.15s;
     }
-    .admin-back-link:hover {
-      color: #fff;
-    }
+    .admin-back-link:hover { color: var(--fg); }
     .admin-delete-btn {
       position: fixed;
       top: 16px;
@@ -307,17 +318,23 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       font-size: 12px;
       font-family: inherit;
       background: transparent;
-      border: 1px solid #333;
-      color: #888;
+      border: 1px solid var(--bd);
+      color: var(--fg2);
       border-radius: 6px;
       cursor: pointer;
       transition: color 0.15s, background 0.15s, border-color 0.15s;
     }
     .admin-delete-btn:hover { color: #ff4444; border-color: #ff4444; background: rgba(255,68,68,0.08); }
+    .theme-menu{position:fixed;top:12px;left:90px;z-index:100;display:inline-flex}
+    .theme-btn{padding:4px 10px;font-size:13px;background:transparent;border:1px solid var(--bd);color:var(--fg2);border-radius:6px;cursor:pointer;line-height:1}.theme-btn:hover{color:var(--fg);border-color:var(--bdh)}
+    .theme-dd{display:none;position:absolute;top:calc(100% + 4px);left:0;background:var(--bg2);border:1px solid var(--bd);border-radius:8px;padding:4px;z-index:200;min-width:140px;box-shadow:0 4px 12px rgba(0,0,0,.4)}.theme-dd.open{display:block}
+    .theme-opt{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;font-size:13px;background:none;border:none;color:var(--fg2);border-radius:4px;cursor:pointer;font-family:inherit;white-space:nowrap}.theme-opt:hover{background:var(--bg3);color:var(--fg)}.theme-opt.active{color:#0070f3}
+    .theme-dot{width:14px;height:14px;border-radius:50%;border:1px solid rgba(128,128,128,.3);flex-shrink:0}
   </style>
+  <script>!function(){var h=document.documentElement,s=localStorage.getItem('sc2-theme');if(s==='light'){h.classList.add('light');h.style.colorScheme='light'}else if(s==='black'){h.classList.add('black')}}()</script>
 </head>
 <body>
-  ${admin ? '<a href="/admin#screenshots" class="admin-back-link">\u2190 Admin</a><a href="/settings" style="position:fixed;top:16px;left:90px;z-index:100;font-size:13px;color:#888;text-decoration:none;transition:color .15s" onmouseover="this.style.color=\'#fff\'" onmouseout="this.style.color=\'#888\'" title="Settings">&#9881;</a>' : ''}
+  ${admin ? '<a href="/admin#screenshots" class="admin-back-link">\u2190 Admin</a><div class="theme-menu"><button class="theme-btn" onclick="document.getElementById(\'theme-dd\').classList.toggle(\'open\');event.stopPropagation()" title="Theme">&#9681;</button><div class="theme-dd" id="theme-dd"><button class="theme-opt" data-theme="light" onclick="setTheme(\'light\')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme(\'dark\')"><span class="theme-dot" style="background:#1c1c1c"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme(\'black\')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div>' : ''}
   <div class="img-wrap" id="imgWrap">
     <img id="screenshot" src="/${id}?raw&t=${Date.now()}" crossorigin="anonymous" alt="Screenshot" />
     <canvas id="drawCanvas"></canvas>
@@ -729,6 +746,8 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       if (e.key === '3') document.querySelector('.w-btn[data-tool="pen"]')?.click();
       if (e.key === '4') document.querySelector('.w-btn[data-tool="crop"]')?.click();
     });
+    // Theme switcher
+    (function(){var h=document.documentElement;function g(){var s=localStorage.getItem('sc2-theme');return(s==='light'||s==='dark'||s==='black')?s:'dark'}function a(t){h.classList.remove('light','black');if(t==='light'){h.classList.add('light');h.style.colorScheme='light'}else{if(t==='black')h.classList.add('black');h.style.colorScheme='dark'}document.querySelectorAll('.theme-opt').forEach(function(o){o.classList.toggle('active',o.dataset.theme===t)})}window.setTheme=function(t){localStorage.setItem('sc2-theme',t);a(t);var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')};document.addEventListener('click',function(e){if(!e.target.closest('.theme-menu')){var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')}});a(g())})();
   </script>
 </body>
 </html>`;
@@ -1032,31 +1051,15 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       flex-shrink: 0;
     }
 
-    /* Theme toggle button */
-    .theme-toggle {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 32px;
-      height: 32px;
-      padding: 0;
-      background: transparent;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      color: var(--fg-secondary);
-      cursor: pointer;
-      transition: background 0.1s, color 0.1s;
-    }
-
-    .theme-toggle:hover {
-      background: var(--bg-tertiary);
-      color: var(--fg);
-    }
-
-    .theme-toggle svg {
-      width: 16px;
-      height: 16px;
-    }
+    /* Theme dropdown */
+    .theme-menu{position:relative;display:inline-flex}
+    .theme-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;background:transparent;border:1px solid var(--border);border-radius:4px;color:var(--fg-secondary);cursor:pointer;transition:background .1s,color .1s;font-size:16px;line-height:1}
+    .theme-btn:hover{background:var(--bg-tertiary);color:var(--fg)}
+    .theme-dd{display:none;position:absolute;bottom:calc(100% + 4px);right:0;background:var(--bg-secondary);border:1px solid var(--border);border-radius:8px;padding:4px;z-index:200;min-width:140px;box-shadow:0 4px 12px rgba(0,0,0,.4)}.theme-dd.open{display:block}
+    .theme-opt{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;font-size:13px;background:none;border:none;color:var(--fg-secondary);border-radius:4px;cursor:pointer;font-family:inherit;white-space:nowrap}
+    .theme-opt:hover{background:var(--bg-tertiary);color:var(--fg)}
+    .theme-opt.active{color:var(--accent)}
+    .theme-dot{width:14px;height:14px;border-radius:50%;border:1px solid rgba(128,128,128,.3);flex-shrink:0}
 
     /* Right: Transcript panel */
     .transcript-panel {
@@ -1376,10 +1379,14 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     .admin-back-link:hover {
       color: var(--fg);
     }
+    .admin-theme-menu{position:fixed;top:12px;left:80px;z-index:100;display:inline-flex}
+    .admin-theme-btn{padding:4px 10px;font-size:13px;background:transparent;border:1px solid var(--border);color:var(--fg-secondary);border-radius:6px;cursor:pointer;line-height:1;transition:color .15s,border-color .15s}.admin-theme-btn:hover{color:var(--fg);border-color:var(--border)}
+    .admin-theme-dd{display:none;position:absolute;top:calc(100% + 4px);left:0;background:var(--bg-secondary);border:1px solid var(--border);border-radius:8px;padding:4px;z-index:200;min-width:140px;box-shadow:0 4px 12px rgba(0,0,0,.4)}.admin-theme-dd.open{display:block}
   </style>
+  <script>!function(){var h=document.documentElement,s=localStorage.getItem('sc2-theme');if(s==='light'){h.classList.add('light');h.style.colorScheme='light'}else if(s==='black'){h.classList.add('black')}}()</script>
 </head>
 <body>
-  ${admin ? '<a href="/admin" class="admin-back-link">\u2190 Admin</a><a href="/settings" class="admin-back-link" style="left:80px" title="Settings">&#9881;</a>' : ''}
+  ${admin ? '<a href="/admin" class="admin-back-link">\u2190 Admin</a><div class="admin-theme-menu"><button class="admin-theme-btn" onclick="document.getElementById(\'theme-dd2\').classList.toggle(\'open\');event.stopPropagation()" title="Theme">&#9681;</button><div class="admin-theme-dd" id="theme-dd2"><button class="theme-opt" data-theme="light" onclick="setTheme(\'light\')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme(\'dark\')"><span class="theme-dot" style="background:#1c1c1c"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme(\'black\')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div>' : ''}
   <div class="layout">
     <main class="video-section">
       <div class="video-wrapper">
@@ -1579,15 +1586,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
 
       <footer class="footer">
         <span>Recorded with <a href="https://github.com/valentinyeo/screencast2-tauri">Screencast2</a></span>
-        <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
-          <svg id="theme-icon-sun" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" style="display: none;">
-            <circle cx="12" cy="12" r="5"></circle>
-            <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"></path>
-          </svg>
-          <svg id="theme-icon-moon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-          </svg>
-        </button>
+        <div class="theme-menu"><button class="theme-btn" onclick="document.getElementById('theme-dd').classList.toggle('open');event.stopPropagation()" title="Theme">&#9681;</button><div class="theme-dd" id="theme-dd"><button class="theme-opt" data-theme="light" onclick="setTheme('light')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme('dark')"><span class="theme-dot" style="background:#1c1c1c"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme('black')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div>
       </footer>
     </aside>
   </div>
@@ -2092,49 +2091,8 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     document.getElementById('delete-btn').addEventListener('click', deleteVideo);
     ` : ''}
 
-    // Theme toggle functionality
-    const themeToggle = document.getElementById('theme-toggle');
-    const sunIcon = document.getElementById('theme-icon-sun');
-    const moonIcon = document.getElementById('theme-icon-moon');
-    const html = document.documentElement;
-
-    // Get saved theme or check system preference
-    function getInitialTheme() {
-      const saved = localStorage.getItem('sc2-theme');
-      if (saved === 'light' || saved === 'dark' || saved === 'black') return saved;
-      return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-    }
-
-    // Apply theme
-    function applyTheme(theme) {
-      html.classList.remove('light', 'black');
-      if (theme === 'light') {
-        html.classList.add('light');
-        html.style.colorScheme = 'light';
-        sunIcon.style.display = 'none';
-        moonIcon.style.display = 'block';
-      } else if (theme === 'black') {
-        html.classList.add('black');
-        html.style.colorScheme = 'dark';
-        sunIcon.style.display = 'block';
-        moonIcon.style.display = 'none';
-      } else {
-        html.style.colorScheme = 'dark';
-        sunIcon.style.display = 'block';
-        moonIcon.style.display = 'none';
-      }
-    }
-
-    // Initialize theme
-    applyTheme(getInitialTheme());
-
-    // Cycle theme: dark → light → black → dark
-    themeToggle.addEventListener('click', () => {
-      const current = html.classList.contains('light') ? 'light' : html.classList.contains('black') ? 'black' : 'dark';
-      const next = current === 'dark' ? 'light' : current === 'light' ? 'black' : 'dark';
-      localStorage.setItem('sc2-theme', next);
-      applyTheme(next);
-    });
+    // Theme switcher
+    (function(){var h=document.documentElement;function g(){var s=localStorage.getItem('sc2-theme');return(s==='light'||s==='dark'||s==='black')?s:'dark'}function a(t){h.classList.remove('light','black');if(t==='light'){h.classList.add('light');h.style.colorScheme='light'}else{if(t==='black')h.classList.add('black');h.style.colorScheme='dark'}document.querySelectorAll('.theme-opt').forEach(function(o){o.classList.toggle('active',o.dataset.theme===t)})}window.setTheme=function(t){localStorage.setItem('sc2-theme',t);a(t);document.querySelectorAll('.theme-dd,.admin-theme-dd').forEach(function(d){d.classList.remove('open')})};document.addEventListener('click',function(e){if(!e.target.closest('.theme-menu')&&!e.target.closest('.admin-theme-menu')){document.querySelectorAll('.theme-dd,.admin-theme-dd').forEach(function(d){d.classList.remove('open')})}});a(g())})();
   </script>
 </body>
 </html>`;

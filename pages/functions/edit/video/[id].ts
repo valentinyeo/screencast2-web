@@ -52,11 +52,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       font-display: swap;
     }
     :root {
-      --bg: #000000;
-      --bg-secondary: #111111;
-      --bg-tertiary: #171717;
-      --border: #333333;
-      --border-hover: #555555;
+      --bg: #1c1c1c;
+      --bg-secondary: #161616;
+      --bg-tertiary: #262626;
+      --border: #383838;
+      --border-hover: #505050;
       --fg: #ffffff;
       --fg-secondary: #a1a1a1;
       --fg-tertiary: #777777;
@@ -65,6 +65,16 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       --success: #22c55e;
       --warning: #f59e0b;
       --danger: #ff4444;
+    }
+    :root.light {
+      --bg: #ffffff; --bg-secondary: #fafafa; --bg-tertiary: #f5f5f5;
+      --fg: #000000; --fg-secondary: #666666; --fg-tertiary: #888888;
+      --border: #eaeaea; --border-hover: #ccc;
+    }
+    :root.black {
+      --bg: #000000; --bg-secondary: #000000; --bg-tertiary: #111111;
+      --fg: #ffffff; --fg-secondary: #a1a1a1; --fg-tertiary: #777777;
+      --border: #222222; --border-hover: #444444;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { height: 100%; overflow: hidden; }
@@ -510,6 +520,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       transition: color 0.2s;
     }
     .back-to-admin:hover { color: var(--fg); }
+    .theme-menu{position:fixed;top:6px;right:16px;z-index:100;display:inline-flex}
+    .theme-btn{padding:4px 10px;font-size:13px;background:transparent;border:1px solid var(--border);color:var(--fg-secondary);border-radius:6px;cursor:pointer;line-height:1;transition:color .2s,border-color .2s}.theme-btn:hover{color:var(--fg);border-color:var(--border-hover)}
+    .theme-dd{display:none;position:absolute;top:calc(100% + 4px);right:0;background:var(--bg-secondary);border:1px solid var(--border);border-radius:8px;padding:4px;z-index:200;min-width:140px;box-shadow:0 4px 12px rgba(0,0,0,.4)}.theme-dd.open{display:block}
+    .theme-opt{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;font-size:13px;background:none;border:none;color:var(--fg-secondary);border-radius:4px;cursor:pointer;font-family:inherit;white-space:nowrap}.theme-opt:hover{background:var(--bg-tertiary);color:var(--fg)}.theme-opt.active{color:var(--accent)}
+    .theme-dot{width:14px;height:14px;border-radius:50%;border:1px solid rgba(128,128,128,.3);flex-shrink:0}
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
@@ -518,11 +533,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       }
     }
   </style>
+  <script>!function(){var h=document.documentElement,s=localStorage.getItem('sc2-theme');if(s==='light'){h.classList.add('light');h.style.colorScheme='light'}else if(s==='black'){h.classList.add('black')}}()</script>
 </head>
 <body>
   <!-- Back to Admin -->
   <a href="/admin" class="back-to-admin">\u2190 Admin</a>
-  <a href="/settings" style="position:fixed;top:8px;right:16px;z-index:100;font-size:13px;color:var(--fg-secondary);text-decoration:none;transition:color .2s" onmouseover="this.style.color='var(--fg)'" onmouseout="this.style.color='var(--fg-secondary)'" title="Settings">&#9881;</a>
+  <div class="theme-menu"><button class="theme-btn" onclick="document.getElementById('theme-dd').classList.toggle('open');event.stopPropagation()" title="Theme">&#9681;</button><div class="theme-dd" id="theme-dd"><button class="theme-opt" data-theme="light" onclick="setTheme('light')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme('dark')"><span class="theme-dot" style="background:#1c1c1c"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme('black')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div>
 
   <!-- Toolbar -->
   <div class="toolbar">
@@ -1527,6 +1543,9 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
 
     // Initial render
     renderCuts();
+
+    // Theme switcher
+    (function(){var h=document.documentElement;function g(){var s=localStorage.getItem('sc2-theme');return(s==='light'||s==='dark'||s==='black')?s:'dark'}function a(t){h.classList.remove('light','black');if(t==='light'){h.classList.add('light');h.style.colorScheme='light'}else{if(t==='black')h.classList.add('black');h.style.colorScheme='dark'}document.querySelectorAll('.theme-opt').forEach(function(o){o.classList.toggle('active',o.dataset.theme===t)})}window.setTheme=function(t){localStorage.setItem('sc2-theme',t);a(t);var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')};document.addEventListener('click',function(e){if(!e.target.closest('.theme-menu')){var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')}});a(g())})();
   </script>
 </body>
 </html>`;

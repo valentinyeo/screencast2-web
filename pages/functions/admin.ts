@@ -111,11 +111,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   <title>Admin - Screencast2</title>
   <style>
     :root {
-      --bg: #000000;
-      --bg-secondary: #0a0a0a;
-      --bg-tertiary: #111111;
-      --border: #222222;
-      --border-hover: #444444;
+      --bg: #1c1c1c;
+      --bg-secondary: #161616;
+      --bg-tertiary: #262626;
+      --border: #383838;
+      --border-hover: #505050;
       --fg: #ffffff;
       --fg-secondary: #888888;
       --fg-tertiary: #666666;
@@ -130,6 +130,19 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       --danger: #ff4444;
       --danger-bg: #1a0505;
       --danger-border: #550000;
+    }
+    :root.light {
+      --bg: #ffffff; --bg-secondary: #fafafa; --bg-tertiary: #f5f5f5;
+      --fg: #000000; --fg-secondary: #666666; --fg-tertiary: #888888;
+      --border: #eaeaea; --border-hover: #ccc;
+      --success-bg: #ecfdf5; --success-border: #6ee7b7;
+      --warning-bg: #fffbeb; --warning-border: #fcd34d;
+      --danger-bg: #fef2f2; --danger-border: #fca5a5;
+    }
+    :root.black {
+      --bg: #000000; --bg-secondary: #000000; --bg-tertiary: #111111;
+      --fg: #ffffff; --fg-secondary: #888888; --fg-tertiary: #666666;
+      --border: #222222; --border-hover: #444444;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -497,7 +510,16 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       padding: 16px 32px;
       border-radius: 8px;
     }
+    .theme-menu{position:relative;display:inline-flex}
+    .theme-btn{padding:8px 12px;font-size:13px;background:transparent;border:1px solid #333;color:var(--fg-secondary);border-radius:6px;cursor:pointer;transition:color .2s,border-color .2s;line-height:1}
+    .theme-btn:hover{color:var(--fg);border-color:var(--border-hover)}
+    .theme-dd{display:none;position:absolute;top:calc(100% + 4px);right:0;background:var(--bg-secondary);border:1px solid var(--border);border-radius:8px;padding:4px;z-index:200;min-width:140px;box-shadow:0 4px 12px rgba(0,0,0,.4)}.theme-dd.open{display:block}
+    .theme-opt{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;font-size:13px;background:none;border:none;color:var(--fg-secondary);border-radius:4px;cursor:pointer;font-family:inherit;white-space:nowrap}
+    .theme-opt:hover{background:var(--bg-tertiary);color:var(--fg)}
+    .theme-opt.active{color:var(--accent)}
+    .theme-dot{width:14px;height:14px;border-radius:50%;border:1px solid rgba(128,128,128,.3);flex-shrink:0}
   </style>
+  <script>!function(){var h=document.documentElement,s=localStorage.getItem('sc2-theme');if(s==='light'){h.classList.add('light');h.style.colorScheme='light'}else if(s==='black'){h.classList.add('black')}}()</script>
 </head>
 <body>
   <div class="container">
@@ -508,6 +530,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         <input type="file" id="file-input" multiple accept="video/webm,video/mp4,.webm,.mp4,image/png,.png,image/jpeg,.jpg,.jpeg" style="display:none" onchange="handleFiles(this.files)">
         <a href="/hubs" class="header-nav">Topics</a>
         <a href="/settings" class="header-nav" title="Settings" style="padding:8px 12px">&#9881;</a>
+        <div class="theme-menu"><button class="theme-btn" onclick="document.getElementById('theme-dd').classList.toggle('open');event.stopPropagation()" title="Theme">&#9681;</button><div class="theme-dd" id="theme-dd"><button class="theme-opt" data-theme="light" onclick="setTheme('light')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme('dark')"><span class="theme-dot" style="background:#1c1c1c"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme('black')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div>
       </div>
     </div>
 
@@ -1194,6 +1217,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         handleFiles(e.dataTransfer.files);
       }
     });
+
+    // Theme switcher
+    (function(){var h=document.documentElement;function g(){var s=localStorage.getItem('sc2-theme');return(s==='light'||s==='dark'||s==='black')?s:'dark'}function a(t){h.classList.remove('light','black');if(t==='light'){h.classList.add('light');h.style.colorScheme='light'}else{if(t==='black')h.classList.add('black');h.style.colorScheme='dark'}document.querySelectorAll('.theme-opt').forEach(function(o){o.classList.toggle('active',o.dataset.theme===t)})}window.setTheme=function(t){localStorage.setItem('sc2-theme',t);a(t);var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')};document.addEventListener('click',function(e){if(!e.target.closest('.theme-menu')){var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')}});a(g())})();
   </script>
 </body>
 </html>`;
