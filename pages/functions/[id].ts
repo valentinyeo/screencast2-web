@@ -63,7 +63,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 <meta name="theme-color" content="#111">
 <title>${id} - Screencast2</title>
 <style>
-:root{--bg:#1c1c1c;--bg2:#161616;--bg3:#262626;--fg:#fff;--fg2:#888;--bd:#383838;--bdh:#505050}
+:root{--bg:#2a2a2a;--bg2:#222222;--bg3:#333333;--fg:#fff;--fg2:#888;--bd:#444444;--bdh:#666666}
 :root.light{--bg:#fff;--bg2:#fafafa;--bg3:#f5f5f5;--fg:#000;--fg2:#666;--bd:#eaeaea;--bdh:#ccc}
 :root.black{--bg:#000;--bg2:#000;--bg3:#111;--fg:#fff;--fg2:#888;--bd:#222;--bdh:#444}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -88,7 +88,7 @@ ${admin ? `.admin-bar{position:fixed;top:0;left:0;right:0;display:flex;align-ite
 <script>!function(){var h=document.documentElement,s=localStorage.getItem('sc2-theme');if(s==='light'){h.classList.add('light');h.style.colorScheme='light'}else if(s==='black'){h.classList.add('black')}}()</script>
 </head>
 <body>
-${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><div class="actions"><div class="theme-menu"><button class="theme-btn" onclick="document.getElementById('theme-dd').classList.toggle('open');event.stopPropagation()" title="Theme">&#9681;</button><div class="theme-dd" id="theme-dd"><button class="theme-opt" data-theme="light" onclick="setTheme('light')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme('dark')"><span class="theme-dot" style="background:#1c1c1c"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme('black')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div><a href="/${id}?edit"><button>Edit</button></a><button class="del" onclick="if(confirm('Delete?'))fetch('/api/admin/delete-screenshots',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:['${id}']})}).then(r=>r.ok?location.href='/admin':alert('Failed'))">Delete</button></div></div>
+${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><div class="actions"><div class="theme-menu"><button class="theme-btn" onclick="document.getElementById('theme-dd').classList.toggle('open');event.stopPropagation()" title="Theme">&#9681;</button><div class="theme-dd" id="theme-dd"><button class="theme-opt" data-theme="light" onclick="setTheme('light')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme('dark')"><span class="theme-dot" style="background:#2a2a2a"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme('black')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div><a href="/${id}?edit"><button>Edit</button></a><button class="del" onclick="if(confirm('Delete?'))fetch('/api/admin/delete-screenshots',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:['${id}']})}).then(r=>r.ok?location.href='/admin':alert('Failed'))">Delete</button></div></div>
 <script>(function(){var h=document.documentElement;function g(){var s=localStorage.getItem('sc2-theme');return(s==='light'||s==='dark'||s==='black')?s:'dark'}function a(t){h.classList.remove('light','black');if(t==='light'){h.classList.add('light');h.style.colorScheme='light'}else{if(t==='black')h.classList.add('black');h.style.colorScheme='dark'}document.querySelectorAll('.theme-opt').forEach(function(o){o.classList.toggle('active',o.dataset.theme===t)})}window.setTheme=function(t){localStorage.setItem('sc2-theme',t);a(t);var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')};document.addEventListener('click',function(e){if(!e.target.closest('.theme-menu')){var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')}});a(g())})()</script>` : ''}
 <div class="spinner" id="sp"></div>
 <img src="/${id}?raw" alt="Screenshot" fetchpriority="high" decoding="async" onload="this.classList.add('loaded');document.getElementById('sp').remove()">
@@ -126,7 +126,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       font-weight: 100 900;
       font-display: swap;
     }
-    :root { --bg:#1c1c1c;--bg2:#161616;--bg3:#262626;--fg:#fff;--fg2:#888;--bd:#383838;--bdh:#505050 }
+    :root { --bg:#2a2a2a;--bg2:#222222;--bg3:#333333;--fg:#fff;--fg2:#888;--bd:#444444;--bdh:#666666 }
     :root.light { --bg:#fff;--bg2:#fafafa;--bg3:#f5f5f5;--fg:#000;--fg2:#666;--bd:#eaeaea;--bdh:#ccc }
     :root.black { --bg:#000;--bg2:#000;--bg3:#111;--fg:#fff;--fg2:#888;--bd:#222;--bdh:#444 }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -334,7 +334,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
   <script>!function(){var h=document.documentElement,s=localStorage.getItem('sc2-theme');if(s==='light'){h.classList.add('light');h.style.colorScheme='light'}else if(s==='black'){h.classList.add('black')}}()</script>
 </head>
 <body>
-  ${admin ? '<a href="/admin#screenshots" class="admin-back-link">\u2190 Admin</a><div class="theme-menu"><button class="theme-btn" onclick="document.getElementById(\'theme-dd\').classList.toggle(\'open\');event.stopPropagation()" title="Theme">&#9681;</button><div class="theme-dd" id="theme-dd"><button class="theme-opt" data-theme="light" onclick="setTheme(\'light\')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme(\'dark\')"><span class="theme-dot" style="background:#1c1c1c"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme(\'black\')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div>' : ''}
+  ${admin ? '<a href="/admin#screenshots" class="admin-back-link">\u2190 Admin</a><div class="theme-menu"><button class="theme-btn" onclick="document.getElementById(\'theme-dd\').classList.toggle(\'open\');event.stopPropagation()" title="Theme">&#9681;</button><div class="theme-dd" id="theme-dd"><button class="theme-opt" data-theme="light" onclick="setTheme(\'light\')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme(\'dark\')"><span class="theme-dot" style="background:#2a2a2a"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme(\'black\')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div>' : ''}
   <div class="img-wrap" id="imgWrap">
     <img id="screenshot" src="/${id}?raw&t=${Date.now()}" crossorigin="anonymous" alt="Screenshot" />
     <canvas id="drawCanvas"></canvas>
@@ -875,13 +875,13 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
 
     /* Theme CSS Variables — default is dark (gray) */
     :root {
-      --bg: #1c1c1c;
-      --bg-secondary: #161616;
-      --bg-tertiary: #262626;
+      --bg: #2a2a2a;
+      --bg-secondary: #222222;
+      --bg-tertiary: #333333;
       --fg: #ffffff;
       --fg-secondary: #888888;
       --fg-tertiary: #666666;
-      --border: #383838;
+      --border: #444444;
       --border-light: #2a2a2a;
       --accent: #0070f3;
       --accent-light: #3291ff;
@@ -1386,7 +1386,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
   <script>!function(){var h=document.documentElement,s=localStorage.getItem('sc2-theme');if(s==='light'){h.classList.add('light');h.style.colorScheme='light'}else if(s==='black'){h.classList.add('black')}}()</script>
 </head>
 <body>
-  ${admin ? '<a href="/admin" class="admin-back-link">\u2190 Admin</a><div class="admin-theme-menu"><button class="admin-theme-btn" onclick="document.getElementById(\'theme-dd2\').classList.toggle(\'open\');event.stopPropagation()" title="Theme">&#9681;</button><div class="admin-theme-dd" id="theme-dd2"><button class="theme-opt" data-theme="light" onclick="setTheme(\'light\')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme(\'dark\')"><span class="theme-dot" style="background:#1c1c1c"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme(\'black\')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div>' : ''}
+  ${admin ? '<a href="/admin" class="admin-back-link">\u2190 Admin</a><div class="admin-theme-menu"><button class="admin-theme-btn" onclick="document.getElementById(\'theme-dd2\').classList.toggle(\'open\');event.stopPropagation()" title="Theme">&#9681;</button><div class="admin-theme-dd" id="theme-dd2"><button class="theme-opt" data-theme="light" onclick="setTheme(\'light\')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme(\'dark\')"><span class="theme-dot" style="background:#2a2a2a"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme(\'black\')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div>' : ''}
   <div class="layout">
     <main class="video-section">
       <div class="video-wrapper">
@@ -1586,7 +1586,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
 
       <footer class="footer">
         <span>Recorded with <a href="https://github.com/valentinyeo/screencast2-tauri">Screencast2</a></span>
-        <div class="theme-menu"><button class="theme-btn" onclick="document.getElementById('theme-dd').classList.toggle('open');event.stopPropagation()" title="Theme">&#9681;</button><div class="theme-dd" id="theme-dd"><button class="theme-opt" data-theme="light" onclick="setTheme('light')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme('dark')"><span class="theme-dot" style="background:#1c1c1c"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme('black')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div>
+        <div class="theme-menu"><button class="theme-btn" onclick="document.getElementById('theme-dd').classList.toggle('open');event.stopPropagation()" title="Theme">&#9681;</button><div class="theme-dd" id="theme-dd"><button class="theme-opt" data-theme="light" onclick="setTheme('light')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme('dark')"><span class="theme-dot" style="background:#2a2a2a"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme('black')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div>
       </footer>
     </aside>
   </div>

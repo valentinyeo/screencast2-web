@@ -52,11 +52,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       font-display: swap;
     }
     :root {
-      --bg: #1c1c1c;
-      --bg-secondary: #161616;
-      --bg-tertiary: #262626;
-      --border: #383838;
-      --border-hover: #505050;
+      --bg: #2a2a2a;
+      --bg-secondary: #222222;
+      --bg-tertiary: #333333;
+      --border: #444444;
+      --border-hover: #666666;
       --fg: #ffffff;
       --fg-secondary: #a1a1a1;
       --fg-tertiary: #777777;
@@ -538,7 +538,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 <body>
   <!-- Back to Admin -->
   <a href="/admin" class="back-to-admin">\u2190 Admin</a>
-  <div class="theme-menu"><button class="theme-btn" onclick="document.getElementById('theme-dd').classList.toggle('open');event.stopPropagation()" title="Theme">&#9681;</button><div class="theme-dd" id="theme-dd"><button class="theme-opt" data-theme="light" onclick="setTheme('light')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme('dark')"><span class="theme-dot" style="background:#1c1c1c"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme('black')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div>
+  <div class="theme-menu"><button class="theme-btn" onclick="document.getElementById('theme-dd').classList.toggle('open');event.stopPropagation()" title="Theme">&#9681;</button><div class="theme-dd" id="theme-dd"><button class="theme-opt" data-theme="light" onclick="setTheme('light')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme('dark')"><span class="theme-dot" style="background:#2a2a2a"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme('black')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div>
 
   <!-- Toolbar -->
   <div class="toolbar">
