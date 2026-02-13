@@ -1,6 +1,10 @@
+import { processMedia } from './process';
+
 interface Env {
   VIDEOS: R2Bucket;
   UPLOAD_SECRET: string;
+  GROQ_API_KEY: string;
+  OPENROUTER: string;
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
@@ -35,6 +39,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     });
 
     const url = `https://screencast2.com/${id}.png`;
+
+    // Auto-trigger AI processing in the background
+    context.waitUntil(processMedia(context.env, id));
 
     return new Response(JSON.stringify({ success: true, url, id }), {
       headers: {
