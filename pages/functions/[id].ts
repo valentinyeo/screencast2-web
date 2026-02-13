@@ -91,7 +91,7 @@ ${admin ? `.admin-bar{position:fixed;top:0;left:0;right:0;display:flex;align-ite
 ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><div class="actions"><div class="theme-menu"><button class="theme-btn" onclick="document.getElementById('theme-dd').classList.toggle('open');event.stopPropagation()" title="Theme">&#9681;</button><div class="theme-dd" id="theme-dd"><button class="theme-opt" data-theme="light" onclick="setTheme('light')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme('dark')"><span class="theme-dot" style="background:#2a2a2a"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme('black')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div><a href="/${id}?edit"><button>Edit</button></a><button class="del" onclick="if(confirm('Delete?'))fetch('/api/admin/delete-screenshots',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:['${id}']})}).then(r=>r.ok?location.href='/admin':alert('Failed'))">Delete</button></div></div>
 <script>(function(){var h=document.documentElement;function g(){var s=localStorage.getItem('sc2-theme');return(s==='light'||s==='dark'||s==='black')?s:'dark'}function a(t){h.classList.remove('light','black');if(t==='light'){h.classList.add('light');h.style.colorScheme='light'}else{if(t==='black')h.classList.add('black');h.style.colorScheme='dark'}document.querySelectorAll('.theme-opt').forEach(function(o){o.classList.toggle('active',o.dataset.theme===t)})}window.setTheme=function(t){localStorage.setItem('sc2-theme',t);a(t);var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')};document.addEventListener('click',function(e){if(!e.target.closest('.theme-menu')){var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')}});a(g())})()</script>` : ''}
 <div class="spinner" id="sp"></div>
-<img src="/${id}?raw" alt="Screenshot" fetchpriority="high" decoding="async" onload="this.classList.add('loaded');document.getElementById('sp').remove()">
+<img src="/${id}?raw${admin ? '&v=' + Date.now() : ''}" alt="Screenshot" fetchpriority="high" decoding="async" onload="this.classList.add('loaded');document.getElementById('sp').remove()">
 <div class="meta">${fileSize}</div>
 </body>
 </html>`;
@@ -665,18 +665,25 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       cropped.height = Math.round(cropRect.h);
       const croppedCtx = cropped.getContext('2d');
       croppedCtx.drawImage(comp, cropRect.x, cropRect.y, cropRect.w, cropRect.h, 0, 0, cropRect.w, cropRect.h);
-      // Update image to cropped version
+      // Update image to cropped version — wait for load before enabling save
+      document.getElementById('saveBtn').disabled = true;
+      document.getElementById('floatingSave').disabled = true;
+      img.onload = function() {
+        img.onload = null;
+        // Reset canvas to match cropped dimensions
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        undoStack = [];
+        pushUndo();
+        // Mark as edited
+        hasEdits = true;
+        penToggle.classList.add('has-edits');
+        document.getElementById('floatingSave').style.display = 'block';
+        document.getElementById('saveBtn').disabled = false;
+        document.getElementById('floatingSave').disabled = false;
+      };
       img.src = cropped.toDataURL('image/png');
-      // Reset canvas
-      canvas.width = cropped.width;
-      canvas.height = cropped.height;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      undoStack = [];
-      pushUndo();
-      // Mark as edited
-      hasEdits = true;
-      penToggle.classList.add('has-edits');
-      document.getElementById('floatingSave').style.display = 'block';
       cropRect = null;
       document.getElementById('applyCropBtn').style.display = 'none';
       lastSnapshot = null;
@@ -715,8 +722,8 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         const res = await fetch('/api/admin/save-screenshot', { method: 'POST', body: fd });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Save failed (' + res.status + ')');
-        // Open new tab with clean URL (for copying into Claude Code)
-        window.open('/' + SCREENSHOT_ID, '_blank');
+        // Open new tab (cache-busted so CDN/browser serve the fresh version)
+        window.open('/' + SCREENSHOT_ID + '?v=' + Date.now(), '_blank');
         // Reload editor image with cache bust
         img.src = '/' + SCREENSHOT_ID + '?raw&t=' + Date.now();
         // Reset drawing canvas
