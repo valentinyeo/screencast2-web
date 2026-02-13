@@ -150,6 +150,10 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       width: 100%;
       height: 100%;
       cursor: crosshair;
+      pointer-events: none;
+    }
+    #drawCanvas.active {
+      pointer-events: auto;
     }
 
     /* Floating pen widget */
@@ -585,6 +589,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     // Toggle toolbar
     penToggle.addEventListener('click', () => {
       toolbar.classList.toggle('open');
+      canvas.classList.toggle('active', toolbar.classList.contains('open'));
     });
 
     // Tool selection
