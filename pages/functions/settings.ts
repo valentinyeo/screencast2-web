@@ -124,6 +124,36 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       font-size: 11px;
       color: var(--fg-tertiary);
     }
+
+    .divider { height: 1px; background: var(--border); margin: 32px 0; }
+
+    .shortcuts-group { margin-bottom: 28px; }
+    .shortcuts-group:last-child { margin-bottom: 0; }
+    .shortcuts-group-title {
+      font-size: 14px;
+      font-weight: 500;
+      margin-bottom: 8px;
+    }
+    .shortcut-table { width: 100%; border-collapse: collapse; }
+    .shortcut-table tr { border-bottom: 1px solid var(--border); }
+    .shortcut-table tr:last-child { border-bottom: none; }
+    .shortcut-table td { padding: 7px 0; vertical-align: middle; font-size: 14px; }
+    .shortcut-table td:first-child { width: 180px; }
+    .shortcut-table td:last-child { color: var(--fg-secondary); }
+
+    kbd {
+      display: inline-block;
+      padding: 2px 6px;
+      font-family: 'Geist Mono', 'SF Mono', monospace;
+      font-size: 12px;
+      color: var(--fg);
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      line-height: 1.6;
+    }
+    .kc { display: inline-flex; align-items: center; gap: 3px; }
+    .kp { color: var(--fg-tertiary); font-size: 11px; }
   </style>
 </head>
 <body>
@@ -149,6 +179,58 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         <div class="theme-name">AMOLED Black</div>
         <div class="theme-desc">Pure black</div>
       </div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="section-label">Keyboard Shortcuts</div>
+
+    <div class="shortcuts-group">
+      <div class="shortcuts-group-title">Desktop App</div>
+      <table class="shortcut-table">
+        <tr><td><div class="kc"><kbd>Ctrl</kbd><span class="kp">+</span><kbd>Alt</kbd><span class="kp">+</span><kbd>S</kbd></div></td><td>Full screen screenshot</td></tr>
+        <tr><td><div class="kc"><kbd>Ctrl</kbd><span class="kp">+</span><kbd>Alt</kbd><span class="kp">+</span><kbd>W</kbd></div></td><td>Active window screenshot</td></tr>
+        <tr><td><div class="kc"><kbd>Ctrl</kbd><span class="kp">+</span><kbd>Alt</kbd><span class="kp">+</span><kbd>F</kbd></div></td><td>Screenshot to clipboard</td></tr>
+        <tr><td><div class="kc"><kbd>Ctrl</kbd><span class="kp">+</span><kbd>Alt</kbd><span class="kp">+</span><kbd>R</kbd></div></td><td>Start / Stop recording</td></tr>
+      </table>
+    </div>
+
+    <div class="shortcuts-group">
+      <div class="shortcuts-group-title">Video Page</div>
+      <table class="shortcut-table">
+        <tr><td><kbd>Space</kbd></td><td>Play / Pause</td></tr>
+        <tr><td><kbd>Tab</kbd></td><td>Cycle tabs</td></tr>
+        <tr><td><div class="kc"><kbd>Ctrl</kbd><span class="kp">+</span><kbd>D</kbd></div></td><td>Download video</td></tr>
+        <tr><td><div class="kc"><kbd>Ctrl</kbd><span class="kp">+</span><kbd>T</kbd></div></td><td>Download transcript</td></tr>
+        <tr><td><div class="kc"><kbd>Ctrl</kbd><span class="kp">+</span><kbd>Shift</kbd><span class="kp">+</span><kbd>C</kbd></div></td><td>Copy transcript</td></tr>
+        <tr><td><div class="kc"><kbd>Ctrl</kbd><span class="kp">+</span><kbd>Q</kbd></div></td><td>Focus chat input</td></tr>
+        <tr><td><div class="kc"><kbd>Ctrl</kbd><span class="kp">+</span><kbd>Shift</kbd><span class="kp">+</span><kbd>O</kbd></div></td><td>Toggle AI chat panel</td></tr>
+      </table>
+    </div>
+
+    <div class="shortcuts-group">
+      <div class="shortcuts-group-title">Video Editor</div>
+      <table class="shortcut-table">
+        <tr><td><kbd>Space</kbd></td><td>Play / Pause</td></tr>
+        <tr><td><kbd>I</kbd></td><td>Set cut start</td></tr>
+        <tr><td><kbd>O</kbd></td><td>Set cut end</td></tr>
+        <tr><td><kbd>Delete</kbd></td><td>Remove selected cut</td></tr>
+        <tr><td><kbd>&larr;</kbd> / <kbd>&rarr;</kbd></td><td>Seek &plusmn;1s</td></tr>
+        <tr><td><div class="kc"><kbd>Shift</kbd><span class="kp">+</span><kbd>&larr;</kbd> / <kbd>&rarr;</kbd></div></td><td>Seek &plusmn;5s</td></tr>
+        <tr><td><div class="kc"><kbd>Ctrl</kbd><span class="kp">+</span><kbd>Z</kbd></div></td><td>Undo cut</td></tr>
+        <tr><td><div class="kc"><kbd>Ctrl</kbd><span class="kp">+</span><kbd>S</kbd></div></td><td>Export video</td></tr>
+        <tr><td><kbd>?</kbd></td><td>Toggle help panel</td></tr>
+      </table>
+    </div>
+
+    <div class="shortcuts-group">
+      <div class="shortcuts-group-title">Screenshot Editor</div>
+      <table class="shortcut-table">
+        <tr><td><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></td><td>Arrow / Rectangle / Pen tool</td></tr>
+        <tr><td><div class="kc"><kbd>Ctrl</kbd><span class="kp">+</span><kbd>Z</kbd></div></td><td>Undo</td></tr>
+        <tr><td><div class="kc"><kbd>Ctrl</kbd><span class="kp">+</span><kbd>C</kbd></div></td><td>Copy to clipboard</td></tr>
+        <tr><td><div class="kc"><kbd>Ctrl</kbd><span class="kp">+</span><kbd>S</kbd></div></td><td>Save</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Exit editor</td></tr>
+      </table>
     </div>
   </div>
   <script>
