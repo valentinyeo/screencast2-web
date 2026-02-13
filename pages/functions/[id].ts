@@ -60,11 +60,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#000">
+<meta name="theme-color" content="#111">
 <title>${id} - Screencast2</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;overflow:hidden;background:#000}
+html,body{height:100%;overflow:hidden;background:#111}
 body{display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
 img{max-width:100vw;max-height:100vh;display:block;opacity:0;transition:opacity .3s}
 img.loaded{opacity:1}
