@@ -854,16 +854,16 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       font-display: swap;
     }
 
-    /* Theme CSS Variables — default is dark (#111) */
+    /* Theme CSS Variables — default is dark (gray) */
     :root {
-      --bg: #111111;
-      --bg-secondary: #0a0a0a;
-      --bg-tertiary: #1a1a1a;
+      --bg: #1c1c1c;
+      --bg-secondary: #161616;
+      --bg-tertiary: #262626;
       --fg: #ffffff;
       --fg-secondary: #888888;
       --fg-tertiary: #666666;
-      --border: #333333;
-      --border-light: #222222;
+      --border: #383838;
+      --border-light: #2a2a2a;
       --accent: #0070f3;
       --accent-light: #3291ff;
     }

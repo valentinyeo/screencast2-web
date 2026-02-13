@@ -32,14 +32,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       font-display: swap;
     }
     :root {
-      --bg: #111111;
-      --bg-secondary: #0a0a0a;
-      --bg-tertiary: #1a1a1a;
+      --bg: #1c1c1c;
+      --bg-secondary: #161616;
+      --bg-tertiary: #262626;
       --fg: #ffffff;
       --fg-secondary: #888888;
       --fg-tertiary: #666666;
-      --border: #333333;
-      --border-hover: #444444;
+      --border: #383838;
+      --border-hover: #505050;
       --accent: #0070f3;
     }
     :root.light {
@@ -140,7 +140,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         <div class="theme-desc">Light background</div>
       </div>
       <div class="theme-card" data-theme="dark" onclick="setTheme('dark')">
-        <div class="theme-swatch" style="background:#111111;"></div>
+        <div class="theme-swatch" style="background:#1c1c1c;"></div>
         <div class="theme-name">Dark</div>
         <div class="theme-desc">Dark gray</div>
       </div>
