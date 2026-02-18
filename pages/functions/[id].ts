@@ -10,7 +10,9 @@ function isAdmin(request: Request): boolean {
     const match = cookie.match(/CF_Authorization=([^;]+)/);
     if (!match) return false;
     const payload = JSON.parse(atob(match[1].split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    return !!payload.email;
+    if (!payload.email) return false;
+    if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) return false;
+    return true;
   } catch { return false; }
 }
 
@@ -727,7 +729,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         const fd = new FormData();
         fd.append('screenshot', blob, SCREENSHOT_ID);
         fd.append('id', SCREENSHOT_ID);
-        const res = await fetch('/api/admin/save-screenshot', { method: 'POST', body: fd });
+        const res = await fetch('/api/save-screenshot', { method: 'POST', body: fd });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Save failed (' + res.status + ')');
         // Open new tab (cache-busted so CDN/browser serve the fresh version)

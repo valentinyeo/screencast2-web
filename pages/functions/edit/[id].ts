@@ -545,7 +545,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         formData.append('screenshot', blob, SCREENSHOT_ID);
         formData.append('id', SCREENSHOT_ID);
 
-        const res = await fetch('/api/admin/save-screenshot', {
+        const res = await fetch('/api/save-screenshot', {
           method: 'POST',
           body: formData
         });
