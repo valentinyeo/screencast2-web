@@ -438,6 +438,9 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     img.addEventListener('load', () => {
       sizeCanvas();
       pushUndo();
+      // Auto-open toolbar with arrow tool ready
+      toolbar.classList.add('open');
+      canvas.classList.add('active');
     });
 
     // Coordinate mapping: CSS pixel → canvas pixel
@@ -607,6 +610,11 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     penToggle.addEventListener('click', () => {
       toolbar.classList.toggle('open');
       canvas.classList.toggle('active', toolbar.classList.contains('open'));
+      // Ensure arrow tool is visually selected on first open
+      if (toolbar.classList.contains('open') && !document.querySelector('.w-btn[data-tool].active')) {
+        document.querySelector('.w-btn[data-tool="arrow"]').classList.add('active');
+        currentTool = 'arrow';
+      }
     });
 
     // Tool selection
