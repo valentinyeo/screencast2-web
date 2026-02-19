@@ -1,5 +1,6 @@
 interface Env {
   VIDEOS: R2Bucket;
+  UPLOAD_SECRET: string;
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
@@ -256,6 +257,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   <script>
     const SCREENSHOT_ID = '${id}';
+    const SAVE_TOKEN = '${context.env.UPLOAD_SECRET || ''}';
     const bgCanvas = document.getElementById('bgCanvas');
     const drawCanvas = document.getElementById('drawCanvas');
     const bgCtx = bgCanvas.getContext('2d');
@@ -547,7 +549,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
         const res = await fetch('/api/save-screenshot', {
           method: 'POST',
-          body: formData
+          body: formData,
+          headers: { 'x-save-token': SAVE_TOKEN }
         });
 
         if (!res.ok) {

@@ -391,6 +391,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
 
   <script>
     const SCREENSHOT_ID = '${id}';
+    const SAVE_TOKEN = '${context.env.UPLOAD_SECRET || ''}';
     ${admin ? `
     // Admin: Delete screenshot
     document.getElementById('adminDeleteBtn').addEventListener('click', async function() {
@@ -729,7 +730,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         const fd = new FormData();
         fd.append('screenshot', blob, SCREENSHOT_ID);
         fd.append('id', SCREENSHOT_ID);
-        const res = await fetch('/api/save-screenshot', { method: 'POST', body: fd });
+        const res = await fetch('/api/save-screenshot', { method: 'POST', body: fd, headers: { 'x-save-token': SAVE_TOKEN } });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Save failed (' + res.status + ')');
         // Open new tab (cache-busted so CDN/browser serve the fresh version)

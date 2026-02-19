@@ -1,23 +1,27 @@
 interface Env {
   VIDEOS: R2Bucket;
+  UPLOAD_SECRET: string;
 }
 
-function isAdmin(request: Request): boolean {
+function isAuthorized(request: Request, uploadSecret: string): boolean {
+  // Check UPLOAD_SECRET via X-Save-Token header (embedded in server-rendered pages)
+  const saveToken = request.headers.get('x-save-token');
+  if (saveToken && saveToken === uploadSecret) return true;
+
+  // Fallback: CF_Authorization JWT cookie (when coming from CF Access protected paths)
   try {
     const cookie = request.headers.get('cookie') || '';
     const match = cookie.match(/CF_Authorization=([^;]+)/);
     if (!match) return false;
     const payload = JSON.parse(atob(match[1].split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
     if (!payload.email) return false;
-    // Check JWT expiry
     if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) return false;
     return true;
   } catch { return false; }
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  // Validate admin via CF_Authorization JWT (not relying on CF Access path protection)
-  if (!isAdmin(context.request)) {
+  if (!isAuthorized(context.request, context.env.UPLOAD_SECRET)) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
       status: 401,
       headers: { 'Content-Type': 'application/json' }
