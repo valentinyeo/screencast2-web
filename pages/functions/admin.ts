@@ -38,7 +38,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
   }
 
-  const videos = [...videoMap.values()].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  const videos = [...videoMap.values()].filter(v => v.ext !== 'unknown').sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   screenshots.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
   // Build metadata map: read all .json files in parallel
