@@ -239,7 +239,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     <div class="toolbar-group">
       <button class="action-btn" id="cancelBtn" title="Cancel (Esc)">Cancel</button>
-      <button class="action-btn primary" id="saveBtn" title="Save (Ctrl+S)">Save</button>
+      <button class="action-btn primary" id="saveBtn" title="Save (Ctrl+S) | Save+copy link (Ctrl+Enter) | Save+copy image (Ctrl+Shift+Enter)">Save</button>
     </div>
   </div>
 
@@ -527,7 +527,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     // Save
     document.getElementById('saveBtn').addEventListener('click', save);
 
-    async function save() {
+    // afterSave: 'redirect' (default), 'copyLink', 'copyImage'
+    async function save(afterSave = 'redirect') {
       const saveBtn = document.getElementById('saveBtn');
       saveBtn.disabled = true;
       savingOverlay.classList.remove('hidden');
@@ -558,8 +559,26 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           throw new Error(data.error || 'Save failed');
         }
 
-        // Redirect back to admin with cache-bust
-        window.location.href = '/admin?saved=' + Date.now();
+        savingOverlay.classList.add('hidden');
+        saveBtn.disabled = false;
+
+        if (afterSave === 'copyLink') {
+          const link = window.location.origin + '/' + SCREENSHOT_ID;
+          await navigator.clipboard.writeText(link);
+          setStatus('Saved & link copied!');
+          status.classList.remove('hidden');
+          setTimeout(() => status.classList.add('hidden'), 2500);
+        } else if (afterSave === 'copyImage') {
+          await navigator.clipboard.write([
+            new ClipboardItem({ 'image/png': blob })
+          ]);
+          setStatus('Saved & image copied!');
+          status.classList.remove('hidden');
+          setTimeout(() => status.classList.add('hidden'), 2500);
+        } else {
+          // Default: redirect back to admin with cache-bust
+          window.location.href = '/admin?saved=' + Date.now();
+        }
       } catch (err) {
         alert('Save failed: ' + err.message);
         savingOverlay.classList.add('hidden');
@@ -580,6 +599,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       if (e.ctrlKey && e.key === 's') {
         e.preventDefault();
         save();
+      }
+      if (e.ctrlKey && e.key === 'Enter') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          save('copyImage');
+        } else {
+          save('copyLink');
+        }
       }
       if (e.key === 'Escape') {
         window.location.href = '/admin';
