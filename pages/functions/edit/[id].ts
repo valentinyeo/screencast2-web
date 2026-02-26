@@ -125,6 +125,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
     .action-btn.primary:hover { background: #005cd1; }
     .action-btn.primary:disabled { opacity: 0.4; cursor: not-allowed; }
+    .action-btn.danger { color: #ff4444; border-color: #ff4444; }
+    .action-btn.danger:hover { background: #ff4444; color: #fff; border-color: #ff4444; }
 
     .spacer { flex: 1; }
 
@@ -238,6 +240,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     <div class="spacer"></div>
 
     <div class="toolbar-group">
+      <button class="action-btn danger" id="deleteBtn" title="Delete screenshot permanently">Delete</button>
       <button class="action-btn" id="cancelBtn" title="Cancel (Esc)">Cancel</button>
       <button class="action-btn primary" id="saveBtn" title="Save (Ctrl+S) | Save+copy link (Ctrl+Enter) | Save+copy image (Ctrl+Shift+Enter)">Save</button>
     </div>
@@ -522,6 +525,23 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     document.getElementById('copyBtn').addEventListener('click', copyToClipboard);
     document.getElementById('cancelBtn').addEventListener('click', () => {
       window.location.href = '/admin';
+    });
+
+    // Delete
+    document.getElementById('deleteBtn').addEventListener('click', async () => {
+      if (!confirm('Delete this screenshot permanently? This cannot be undone.')) return;
+      const deleteBtn = document.getElementById('deleteBtn');
+      deleteBtn.textContent = 'Deleting...';
+      deleteBtn.disabled = true;
+      try {
+        const res = await fetch('/api/admin/delete-screenshots', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: [SCREENSHOT_ID] })
+        });
+        if (res.ok) { window.location.href = '/admin'; }
+        else { deleteBtn.textContent = 'Failed'; alert('Delete failed'); }
+      } catch (e) { deleteBtn.textContent = 'Error'; alert('Error: ' + e.message); }
     });
 
     // Save
