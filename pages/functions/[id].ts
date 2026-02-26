@@ -371,7 +371,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         <button class="w-secondary" id="clearBtn" style="flex:1;">Clear</button>
       </div>
       <button class="w-save" id="applyCropBtn" style="display:none; background:#22c55e;">Apply Crop</button>
-      <button class="w-save" id="saveBtn" title="Save (Ctrl+S) | Save+copy link (Ctrl+Enter) | Save+copy image (Ctrl+Shift+Enter)">Save</button>
+      <button class="w-save" id="saveBtn" title="Save + copy link (Ctrl+S) | Save + copy image (Ctrl+Shift+S)">Save</button>
       <button class="w-secondary" id="deleteBtn" style="color:#ff4444;border-color:#ff4444;" title="Delete screenshot (Del)">Delete</button>
     </div>
     <div class="widget-row" style="gap: 8px; align-items: center;">
@@ -704,11 +704,11 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       document.querySelector('.w-btn[data-tool="arrow"]').click();
     });
 
-    // Save — afterSave: 'default' (open new tab), 'copyLink', 'copyImage'
+    // Save — copyImage: false (default, copies link) or true (copies image)
     document.getElementById('saveBtn').addEventListener('click', () => save());
     document.getElementById('floatingSave').addEventListener('click', () => save());
 
-    async function save(afterSave) {
+    async function save(copyImage) {
       const saveBtn = document.getElementById('saveBtn');
       const floatBtn = document.getElementById('floatingSave');
       saveBtn.disabled = true;
@@ -740,21 +740,16 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         saveBtn.disabled = false;
         floatBtn.disabled = false;
 
-        if (afterSave === 'copyLink') {
+        if (copyImage) {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          saveBtn.textContent = 'Image copied!';
+        } else {
           const link = window.location.origin + '/' + SCREENSHOT_ID;
           await navigator.clipboard.writeText(link);
           saveBtn.textContent = 'Link copied!';
-          saveBtn.style.background = '#22c55e';
-          setTimeout(() => { saveBtn.textContent = 'Save'; saveBtn.style.background = ''; }, 2000);
-        } else if (afterSave === 'copyImage') {
-          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-          saveBtn.textContent = 'Image copied!';
-          saveBtn.style.background = '#22c55e';
-          setTimeout(() => { saveBtn.textContent = 'Save'; saveBtn.style.background = ''; }, 2000);
-        } else {
-          // Default: open new tab with saved image
-          window.open('/' + SCREENSHOT_ID + '?v=' + Date.now(), '_blank');
         }
+        saveBtn.style.background = '#22c55e';
+        setTimeout(() => { saveBtn.textContent = 'Save'; saveBtn.style.background = ''; }, 2000);
 
         // Reload editor image with cache bust
         img.src = '/' + SCREENSHOT_ID + '?raw&t=' + Date.now();
@@ -790,12 +785,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       if (e.ctrlKey && e.key === 'z') { e.preventDefault(); undo(); }
-      if (e.ctrlKey && e.key === 's') { e.preventDefault(); save(); }
-      if (e.ctrlKey && e.key === 'Enter') {
-        e.preventDefault();
-        if (e.shiftKey) { save('copyImage'); }
-        else { save('copyLink'); }
-      }
+      if (e.ctrlKey && e.key === 's') { e.preventDefault(); save(e.shiftKey); }
       if (e.key === 'Delete') { e.preventDefault(); deleteScreenshot(); }
       if (e.key === '1') document.querySelector('.w-btn[data-tool="arrow"]')?.click();
       if (e.key === '2') document.querySelector('.w-btn[data-tool="rect"]')?.click();
