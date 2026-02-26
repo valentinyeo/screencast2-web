@@ -371,7 +371,8 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         <button class="w-secondary" id="clearBtn" style="flex:1;">Clear</button>
       </div>
       <button class="w-save" id="applyCropBtn" style="display:none; background:#22c55e;">Apply Crop</button>
-      <button class="w-save" id="saveBtn">Save</button>
+      <button class="w-save" id="saveBtn" title="Save (Ctrl+S) | Save+copy link (Ctrl+Enter) | Save+copy image (Ctrl+Shift+Enter)">Save</button>
+      <button class="w-secondary" id="deleteBtn" style="color:#ff4444;border-color:#ff4444;" title="Delete screenshot (Del)">Delete</button>
     </div>
     <div class="widget-row" style="gap: 8px; align-items: center;">
       <button class="w-save floating-save" id="floatingSave" style="display:none; width:auto; padding:8px 18px; font-size:13px; border-radius:22px;">Save</button>
@@ -647,11 +648,12 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       });
     });
 
-    // Undo / Clear
+    // Undo / Clear / Delete
     document.getElementById('undoBtn').addEventListener('click', undo);
     document.getElementById('clearBtn').addEventListener('click', () => {
       if (confirm('Clear all annotations?')) clearAll();
     });
+    document.getElementById('deleteBtn').addEventListener('click', deleteScreenshot);
 
     // Apply Crop
     document.getElementById('applyCropBtn').addEventListener('click', () => {
@@ -702,11 +704,11 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       document.querySelector('.w-btn[data-tool="arrow"]').click();
     });
 
-    // Save
-    document.getElementById('saveBtn').addEventListener('click', save);
-    document.getElementById('floatingSave').addEventListener('click', save);
+    // Save — afterSave: 'default' (open new tab), 'copyLink', 'copyImage'
+    document.getElementById('saveBtn').addEventListener('click', () => save());
+    document.getElementById('floatingSave').addEventListener('click', () => save());
 
-    async function save() {
+    async function save(afterSave) {
       const saveBtn = document.getElementById('saveBtn');
       const floatBtn = document.getElementById('floatingSave');
       saveBtn.disabled = true;
@@ -733,8 +735,27 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         const res = await fetch('/api/save-screenshot', { method: 'POST', body: fd, headers: { 'x-save-token': SAVE_TOKEN } });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Save failed (' + res.status + ')');
-        // Open new tab (cache-busted so CDN/browser serve the fresh version)
-        window.open('/' + SCREENSHOT_ID + '?v=' + Date.now(), '_blank');
+
+        savingOverlay.classList.remove('show');
+        saveBtn.disabled = false;
+        floatBtn.disabled = false;
+
+        if (afterSave === 'copyLink') {
+          const link = window.location.origin + '/' + SCREENSHOT_ID;
+          await navigator.clipboard.writeText(link);
+          saveBtn.textContent = 'Link copied!';
+          saveBtn.style.background = '#22c55e';
+          setTimeout(() => { saveBtn.textContent = 'Save'; saveBtn.style.background = ''; }, 2000);
+        } else if (afterSave === 'copyImage') {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          saveBtn.textContent = 'Image copied!';
+          saveBtn.style.background = '#22c55e';
+          setTimeout(() => { saveBtn.textContent = 'Save'; saveBtn.style.background = ''; }, 2000);
+        } else {
+          // Default: open new tab with saved image
+          window.open('/' + SCREENSHOT_ID + '?v=' + Date.now(), '_blank');
+        }
+
         // Reload editor image with cache bust
         img.src = '/' + SCREENSHOT_ID + '?raw&t=' + Date.now();
         // Reset drawing canvas
@@ -744,9 +765,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         hasEdits = false;
         penToggle.classList.remove('has-edits');
         document.getElementById('floatingSave').style.display = 'none';
-        savingOverlay.classList.remove('show');
-        saveBtn.disabled = false;
-        floatBtn.disabled = false;
       } catch (err) {
         alert('Save failed: ' + err.message);
         savingOverlay.classList.remove('show');
@@ -755,10 +773,30 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       }
     }
 
+    // Delete screenshot
+    async function deleteScreenshot() {
+      if (!confirm('Delete this screenshot permanently? This cannot be undone.')) return;
+      try {
+        const res = await fetch('/api/delete-screenshots', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: [SCREENSHOT_ID] })
+        });
+        if (res.ok) { window.location.href = '/admin'; }
+        else { alert('Delete failed'); }
+      } catch (e) { alert('Error: ' + e.message); }
+    }
+
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       if (e.ctrlKey && e.key === 'z') { e.preventDefault(); undo(); }
       if (e.ctrlKey && e.key === 's') { e.preventDefault(); save(); }
+      if (e.ctrlKey && e.key === 'Enter') {
+        e.preventDefault();
+        if (e.shiftKey) { save('copyImage'); }
+        else { save('copyLink'); }
+      }
+      if (e.key === 'Delete') { e.preventDefault(); deleteScreenshot(); }
       if (e.key === '1') document.querySelector('.w-btn[data-tool="arrow"]')?.click();
       if (e.key === '2') document.querySelector('.w-btn[data-tool="rect"]')?.click();
       if (e.key === '3') document.querySelector('.w-btn[data-tool="pen"]')?.click();
