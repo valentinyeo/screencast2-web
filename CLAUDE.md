@@ -168,11 +168,15 @@ Metadata JSON tracks versions:
 
 ### Server-Side AI Processing (`api/process.ts`)
 
-POST `/api/process` with `{ id, force? }` — auth via `UPLOAD_SECRET` Bearer token.
+POST `/api/process` with `{ id, force?, classifyOnly? }` — auth via `UPLOAD_SECRET` Bearer token.
 
-**Videos:** Groq Whisper transcription → title generation → summary generation → scene detection → write metadata JSON to R2
+**Videos:** Groq Whisper transcription → title generation → summary generation → scene detection → topic classification → write metadata JSON to R2
 
-**Screenshots:** Gemini Flash vision model → title + description
+**Screenshots:** Gemini Flash vision model → title + description → topic classification
+
+**Limits:**
+- Groq Whisper has a **25MB file size limit**. Videos exceeding this skip transcription and store a `processingNote` in metadata explaining why. Users can trim the video first, then reprocess.
+- `meta.filename` may be undefined if processing fails — always use `meta.filename || id` as fallback in templates
 
 **Required env vars:**
 - `UPLOAD_SECRET` - Auth token
