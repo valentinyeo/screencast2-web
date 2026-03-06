@@ -147,39 +147,44 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
           const videoSizeMB = videoBytes.byteLength / (1024 * 1024);
 
           if (videoSizeMB > 25) {
-            console.log(`Video ${id} is ${videoSizeMB.toFixed(1)}MB, exceeds Groq 25MB limit`);
-          }
-
-          const mimeType = ext === 'mp4' ? 'video/mp4' : 'video/webm';
-          const file = new File([videoBytes], `video.${ext}`, { type: mimeType });
-
-          const formData = new FormData();
-          formData.append('file', file);
-          formData.append('model', 'whisper-large-v3');
-          formData.append('response_format', 'verbose_json');
-          formData.append('timestamp_granularities[]', 'segment');
-
-          const transcriptResponse = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
-            method: 'POST',
-            headers: {
-              'Authorization': `Bearer ${env.GROQ_API_KEY}`
-            },
-            body: formData
-          });
-
-          if (transcriptResponse.ok) {
-            const transcriptData = await transcriptResponse.json() as any;
-            transcript = transcriptData.text || '';
-            transcriptSegments = (transcriptData.segments || []).map((seg: any) => ({
-              start: seg.start,
-              end: seg.end,
-              text: seg.text
-            }));
-            updates.transcript = transcript;
-            updates.transcriptSegments = transcriptSegments;
+            console.log(`Video ${id} is ${videoSizeMB.toFixed(1)}MB, exceeds Groq 25MB limit — skipping transcription`);
+            updates.transcript = '';
+            updates.processingNote = `Video is ${videoSizeMB.toFixed(0)}MB — exceeds 25MB transcription limit. Use the Process button to retry after trimming.`;
+            // Skip transcription entirely — Groq will reject files over 25MB
+            transcript = '';
+            transcriptSegments = [];
           } else {
-            const errText = await transcriptResponse.text();
-            console.error(`Groq Whisper error for ${id}: ${transcriptResponse.status} - ${errText}`);
+            const mimeType = ext === 'mp4' ? 'video/mp4' : 'video/webm';
+            const file = new File([videoBytes], `video.${ext}`, { type: mimeType });
+
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('model', 'whisper-large-v3');
+            formData.append('response_format', 'verbose_json');
+            formData.append('timestamp_granularities[]', 'segment');
+
+            const transcriptResponse = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${env.GROQ_API_KEY}`
+              },
+              body: formData
+            });
+
+            if (transcriptResponse.ok) {
+              const transcriptData = await transcriptResponse.json() as any;
+              transcript = transcriptData.text || '';
+              transcriptSegments = (transcriptData.segments || []).map((seg: any) => ({
+                start: seg.start,
+                end: seg.end,
+                text: seg.text
+              }));
+              updates.transcript = transcript;
+              updates.transcriptSegments = transcriptSegments;
+            } else {
+              const errText = await transcriptResponse.text();
+              console.error(`Groq Whisper error for ${id}: ${transcriptResponse.status} - ${errText}`);
+            }
           }
         } catch (e) {
           console.error(`Transcription error for ${id}:`, e);

@@ -858,6 +858,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         scenes?: Scene[];
         activeVersion?: string | null;
         versions?: { key: string; date: string; size: number }[];
+        processingNote?: string;
       }
     : {
         filename: id,
@@ -1514,7 +1515,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         <div class="tab-pane active" id="summary-pane" role="tabpanel" aria-labelledby="summary-tab">
           ${meta.summary
             ? `<div class="transcript-text" style="line-height: 1.6;">${meta.summary}</div>`
-            : `<div class="empty-state">No summary available for this video.</div>`
+            : `<div class="empty-state">${meta.processingNote || 'No summary available for this video.'}</div>`
           }
         </div>
 
@@ -1541,7 +1542,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
               }).join('')}</div>`
             : meta.transcript
               ? `<div class="transcript-text">${escapeHtml(meta.transcript)}</div>`
-              : `<div class="empty-state">No transcript available for this video.</div>`
+              : `<div class="empty-state">${meta.processingNote || 'No transcript available for this video.'}</div>`
           }
         </div>
 
