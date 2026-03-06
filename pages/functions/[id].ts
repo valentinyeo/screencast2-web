@@ -903,7 +903,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#000">
-  <title>${meta.filename} - Screencast2</title>
+  <title>${meta.filename || id} - Screencast2</title>
   <link rel="stylesheet" href="https://cdn.plyr.io/3.7.8/plyr.css" />
   <style>
     /* Geist Font */
@@ -1444,11 +1444,11 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       </div>
       <div class="video-info">
         <div class="video-info-left">
-          <h1 class="video-title">${meta.filename}</h1>
+          <h1 class="video-title">${meta.filename || id}</h1>
           <div class="video-meta">${new Date(meta.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}${fileSize ? ` • ${fileSize}` : ''}</div>
         </div>
         <div class="video-actions">
-          <a href="/video/${id}?download=${encodeURIComponent(meta.filename)}" class="download-btn" aria-label="Download video (Ctrl+D)" title="Download Video (Ctrl+D)">
+          <a href="/video/${id}?download=${encodeURIComponent(meta.filename || id)}" class="download-btn" aria-label="Download video (Ctrl+D)" title="Download Video (Ctrl+D)">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/></svg>
             Video <span style="opacity: 0.5; font-size: 0.65rem;">(Ctrl+D)</span>
           </a>
@@ -1979,7 +1979,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = '${meta.filename.replace(/'/g, "\\'")}.txt';
+        a.download = '${(meta.filename || id).replace(/'/g, "\\'")}.txt';
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -2032,7 +2032,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     if (copyAllBtn && scenes.length > 0) {
       copyAllBtn.addEventListener('click', () => {
         const fmtTime = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
-        let text = '# ' + ${JSON.stringify(meta.filename)} + '\\n';
+        let text = '# ' + ${JSON.stringify(meta.filename || id)} + '\\n';
         text += 'Video: https://screencast2.com/${id}\\n\\n';
 
         scenes.forEach((scene, idx) => {
