@@ -518,6 +518,11 @@ Rules:
     }
   }
 
+  // Ensure date is always present in metadata
+  if (!meta.date) {
+    updates.date = new Date().toISOString();
+  }
+
   // Step 6: Write updated metadata back to R2
   if (Object.keys(updates).length > 0) {
     const updatedMeta = { ...meta, ...updates };
