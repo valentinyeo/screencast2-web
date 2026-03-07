@@ -278,6 +278,25 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     .pen-toggle.has-edits { color: #0070f3; border-color: #0070f3; }
     .pen-toggle svg { width: 20px; height: 20px; }
 
+    .widget-circle {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: rgba(10, 10, 10, 0.9);
+      border: 1px solid #333;
+      color: #888;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: color 0.15s, border-color 0.15s, background 0.15s;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    .widget-circle:hover { color: #fff; border-color: #555; }
+    .widget-circle svg { width: 20px; height: 20px; }
+    .widget-circle.copied { color: #22c55e; border-color: #22c55e; }
+
     /* Saving overlay */
     .saving-overlay {
       position: fixed;
@@ -376,9 +395,19 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     </div>
     <div class="widget-row" style="gap: 8px; align-items: center;">
       <button class="w-save floating-save" id="floatingSave" style="display:none; width:auto; padding:8px 18px; font-size:13px; border-radius:22px;">Save</button>
+      <button class="widget-circle" id="copyImageBtn" title="Copy image to clipboard">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+        </svg>
+      </button>
       <button class="pen-toggle" id="penToggle" title="Annotation tools">
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+        </svg>
+      </button>
+      <button class="widget-circle" id="closeEditBtn" title="Close editor">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
         </svg>
       </button>
     </div>
@@ -782,6 +811,33 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       } catch (e) { alert('Error: ' + e.message); }
     }
 
+    // Copy image to clipboard (without saving)
+    document.getElementById('copyImageBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('copyImageBtn');
+      try {
+        const out = document.createElement('canvas');
+        out.width = img.naturalWidth;
+        out.height = img.naturalHeight;
+        const outCtx = out.getContext('2d');
+        outCtx.drawImage(img, 0, 0);
+        outCtx.drawImage(canvas, 0, 0);
+        const blob = await new Promise((resolve, reject) => {
+          out.toBlob(b => b ? resolve(b) : reject(new Error('Export failed')), 'image/png');
+        });
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        btn.classList.add('copied');
+        setTimeout(() => btn.classList.remove('copied'), 1500);
+      } catch (err) {
+        alert('Copy failed: ' + err.message);
+      }
+    });
+
+    // Close editor → back to viewer
+    document.getElementById('closeEditBtn').addEventListener('click', () => {
+      if (hasEdits && !confirm('You have unsaved changes. Leave anyway?')) return;
+      window.location.href = '/' + SCREENSHOT_ID;
+    });
+
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       if (e.ctrlKey && e.key === 'z') { e.preventDefault(); undo(); }
@@ -791,6 +847,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       if (e.key === '2') document.querySelector('.w-btn[data-tool="rect"]')?.click();
       if (e.key === '3') document.querySelector('.w-btn[data-tool="pen"]')?.click();
       if (e.key === '4') document.querySelector('.w-btn[data-tool="crop"]')?.click();
+      if (e.key === 'Escape') document.getElementById('closeEditBtn').click();
     });
     // Theme switcher
     (function(){var h=document.documentElement;function g(){var s=localStorage.getItem('sc2-theme');return(s==='light'||s==='dark'||s==='black')?s:'dark'}function a(t){h.classList.remove('light','black');if(t==='light'){h.classList.add('light');h.style.colorScheme='light'}else{if(t==='black')h.classList.add('black');h.style.colorScheme='dark'}document.querySelectorAll('.theme-opt').forEach(function(o){o.classList.toggle('active',o.dataset.theme===t)})}window.setTheme=function(t){localStorage.setItem('sc2-theme',t);a(t);var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')};document.addEventListener('click',function(e){if(!e.target.closest('.theme-menu')){var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')}});a(g())})();
