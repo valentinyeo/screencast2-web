@@ -27,11 +27,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     // Content negotiation:
     // - Browser navigation (Sec-Fetch-Dest: document) → lightweight HTML viewer
-    // - Everything else (curl, <img> tags, AI tools) → raw PNG
+    // - Everything else (curl, <img> tags, AI tools, bots) → raw PNG
     // - ?edit → annotation editor
     // - ?raw → force raw PNG (bypass content negotiation)
     const fetchDest = context.request.headers.get('sec-fetch-dest');
-    const isBrowserNav = fetchDest === 'document';
+    const ua = (context.request.headers.get('user-agent') || '').toLowerCase();
+    const isBot = /bot|crawl|spider|claude|anthropic|openai|gpt|chatgpt|perplexity|cohere|ai2|wget|curl|httpie|python|node|go-http|java\/|ruby|perl|php/i.test(ua);
+    const isBrowserNav = fetchDest === 'document' && !isBot;
 
     if (!url.searchParams.has('edit') && !isBrowserNav || url.searchParams.has('raw')) {
       const screenshot = await context.env.VIDEOS.get(screenshotKey);
