@@ -299,6 +299,52 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     .widget-circle svg { width: 20px; height: 20px; }
     .widget-circle.copied { color: #22c55e; border-color: #22c55e; }
 
+    /* Color picker tooltip */
+    .pick-tooltip {
+      position: fixed;
+      pointer-events: none;
+      z-index: 300;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-family: 'Geist', monospace;
+    }
+    .pick-tooltip.show { display: flex; }
+    .pick-loupe {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.6);
+      image-rendering: pixelated;
+      overflow: hidden;
+    }
+    .pick-loupe canvas {
+      width: 80px;
+      height: 80px;
+      display: block;
+    }
+    .pick-label {
+      padding: 3px 8px;
+      background: rgba(10,10,10,0.92);
+      border: 1px solid #333;
+      border-radius: 4px;
+      font-size: 12px;
+      color: #fff;
+      white-space: nowrap;
+      backdrop-filter: blur(6px);
+    }
+    .pick-label .swatch {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      border: 1px solid rgba(255,255,255,0.3);
+      vertical-align: middle;
+      margin-right: 4px;
+    }
+
     /* Saving overlay */
     .saving-overlay {
       position: fixed;
@@ -371,6 +417,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         <button class="w-btn" data-tool="rect">Rect</button>
         <button class="w-btn" data-tool="pen">Pen</button>
         <button class="w-btn" data-tool="crop">Crop</button>
+        <button class="w-btn" data-tool="pick">Pick</button>
       </div>
       <!-- Colors -->
       <div class="widget-row">
@@ -416,6 +463,11 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
   </div>
 
   ${admin ? `<button class="admin-delete-btn" id="adminDeleteBtn" title="Delete screenshot permanently">Delete</button>` : ''}
+
+  <div class="pick-tooltip" id="pickTooltip">
+    <div class="pick-loupe"><canvas id="loupeCanvas" width="9" height="9"></canvas></div>
+    <div class="pick-label" id="pickLabel"><span class="swatch" id="pickSwatch"></span><span id="pickHex">#000000</span></div>
+  </div>
 
   <div class="saving-overlay" id="savingOverlay">
     <div class="saving-box">Saving...</div>
@@ -658,6 +710,8 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         document.querySelectorAll('.w-btn[data-tool]').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         currentTool = btn.dataset.tool;
+        // Hide pick tooltip when switching tools
+        if (currentTool !== 'pick') document.getElementById('pickTooltip').classList.remove('show');
       });
     });
 
@@ -840,6 +894,83 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       window.location.href = '/' + SCREENSHOT_ID;
     });
 
+    // Color picker tool
+    const pickTooltip = document.getElementById('pickTooltip');
+    const loupeCanvas = document.getElementById('loupeCanvas');
+    const loupeCtx = loupeCanvas.getContext('2d');
+    const pickHex = document.getElementById('pickHex');
+    const pickSwatch = document.getElementById('pickSwatch');
+
+    // Hidden canvas to sample pixel colors from the original image
+    const sampleCanvas = document.createElement('canvas');
+    const sampleCtx = sampleCanvas.getContext('2d');
+    let sampleReady = false;
+    function prepareSampleCanvas() {
+      sampleCanvas.width = img.naturalWidth;
+      sampleCanvas.height = img.naturalHeight;
+      sampleCtx.drawImage(img, 0, 0);
+      sampleReady = true;
+    }
+    img.addEventListener('load', prepareSampleCanvas);
+    if (img.complete && img.naturalWidth) prepareSampleCanvas();
+
+    function rgbToHex(r, g, b) {
+      return '#' + [r, g, b].map(c => c.toString(16).padStart(2, '0')).join('');
+    }
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (currentTool !== 'pick' || !sampleReady) { pickTooltip.classList.remove('show'); return; }
+      if (isDrawing) return; // don't interfere with other tools
+      const pos = getCoords(e);
+      const px = Math.round(pos.x), py = Math.round(pos.y);
+      if (px < 0 || py < 0 || px >= sampleCanvas.width || py >= sampleCanvas.height) { pickTooltip.classList.remove('show'); return; }
+
+      // Sample color
+      const pixel = sampleCtx.getImageData(px, py, 1, 1).data;
+      const hex = rgbToHex(pixel[0], pixel[1], pixel[2]);
+
+      // Update loupe — draw 9x9 pixel region magnified
+      const radius = 4;
+      const srcX = Math.max(0, px - radius), srcY = Math.max(0, py - radius);
+      const srcW = Math.min(9, sampleCanvas.width - srcX), srcH = Math.min(9, sampleCanvas.height - srcY);
+      loupeCtx.clearRect(0, 0, 9, 9);
+      loupeCtx.drawImage(sampleCanvas, srcX, srcY, srcW, srcH, 0, 0, srcW, srcH);
+      // Draw crosshair on center pixel
+      loupeCtx.strokeStyle = 'rgba(255,255,255,0.8)';
+      loupeCtx.lineWidth = 0.15;
+      loupeCtx.strokeRect(px - srcX - 0.5, py - srcY - 0.5, 1, 1);
+
+      // Update label
+      pickHex.textContent = hex.toUpperCase();
+      pickSwatch.style.background = hex;
+
+      // Position tooltip near cursor
+      const tipX = e.clientX + 20, tipY = e.clientY - 60;
+      pickTooltip.style.left = Math.min(tipX, window.innerWidth - 110) + 'px';
+      pickTooltip.style.top = Math.max(tipY, 8) + 'px';
+      pickTooltip.classList.add('show');
+    });
+
+    // Hide tooltip when pointer leaves canvas
+    canvas.addEventListener('pointerleave', () => {
+      if (currentTool === 'pick') pickTooltip.classList.remove('show');
+    });
+
+    // Click to copy hex
+    canvas.addEventListener('pointerdown', (e) => {
+      if (currentTool !== 'pick' || !sampleReady) return;
+      e.stopImmediatePropagation(); // Prevent drawing
+      const pos = getCoords(e);
+      const px = Math.round(pos.x), py = Math.round(pos.y);
+      if (px < 0 || py < 0 || px >= sampleCanvas.width || py >= sampleCanvas.height) return;
+      const pixel = sampleCtx.getImageData(px, py, 1, 1).data;
+      const hex = rgbToHex(pixel[0], pixel[1], pixel[2]).toUpperCase();
+      navigator.clipboard.writeText(hex).then(() => {
+        pickHex.textContent = hex + ' copied!';
+        setTimeout(() => { pickHex.textContent = hex; }, 1200);
+      });
+    }, true); // capture phase to run before drawing handler
+
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       if (e.ctrlKey && e.key === 'z') { e.preventDefault(); undo(); }
@@ -849,6 +980,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       if (e.key === '2') document.querySelector('.w-btn[data-tool="rect"]')?.click();
       if (e.key === '3') document.querySelector('.w-btn[data-tool="pen"]')?.click();
       if (e.key === '4') document.querySelector('.w-btn[data-tool="crop"]')?.click();
+      if (e.key === '5') document.querySelector('.w-btn[data-tool="pick"]')?.click();
       if (e.key === 'Escape') document.getElementById('closeEditBtn').click();
     });
     // Theme switcher
