@@ -906,24 +906,14 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
 
         if (copyImage) {
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-          saveBtn.textContent = 'Image copied!';
         } else {
           const link = window.location.origin + '/' + SCREENSHOT_ID;
           await navigator.clipboard.writeText(link);
-          saveBtn.textContent = 'Link copied!';
         }
-        saveBtn.style.background = '#22c55e';
-        setTimeout(() => { saveBtn.textContent = 'Save'; saveBtn.style.background = ''; }, 2000);
 
-        // Reload editor image with cache bust
-        img.src = '/' + SCREENSHOT_ID + '?raw&t=' + Date.now();
-        // Reset drawing canvas
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        undoStack = [];
-        pushUndo();
+        // Redirect to the saved PNG viewer
         hasEdits = false;
-        penToggle.classList.remove('has-edits');
-        document.getElementById('floatingSave').style.display = 'none';
+        window.location.href = '/' + SCREENSHOT_ID;
       } catch (err) {
         alert('Save failed: ' + err.message);
         savingOverlay.classList.remove('show');
