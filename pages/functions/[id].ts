@@ -345,6 +345,24 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       margin-right: 4px;
     }
 
+    /* Measure tooltip */
+    .measure-tooltip {
+      position: fixed;
+      pointer-events: none;
+      z-index: 300;
+      display: none;
+      padding: 4px 10px;
+      background: rgba(10,10,10,0.92);
+      border: 1px solid #333;
+      border-radius: 4px;
+      font-size: 12px;
+      font-family: 'Geist', monospace;
+      color: #fff;
+      white-space: nowrap;
+      backdrop-filter: blur(6px);
+    }
+    .measure-tooltip.show { display: block; }
+
     /* Saving overlay */
     .saving-overlay {
       position: fixed;
@@ -418,6 +436,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         <button class="w-btn" data-tool="pen">Pen</button>
         <button class="w-btn" data-tool="crop">Crop</button>
         <button class="w-btn" data-tool="pick">Pick</button>
+        <button class="w-btn" data-tool="measure">Measure</button>
       </div>
       <!-- Colors -->
       <div class="widget-row">
@@ -463,6 +482,8 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
   </div>
 
   ${admin ? `<button class="admin-delete-btn" id="adminDeleteBtn" title="Delete screenshot permanently">Delete</button>` : ''}
+
+  <div class="measure-tooltip" id="measureTooltip"></div>
 
   <div class="pick-tooltip" id="pickTooltip">
     <div class="pick-loupe"><canvas id="loupeCanvas" width="9" height="9"></canvas></div>
@@ -623,6 +644,45 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         ctx.beginPath();
         ctx.moveTo(pos.x, pos.y);
         penPoints.push(pos);
+      } else if (currentTool === 'measure') {
+        ctx.putImageData(lastSnapshot, 0, 0);
+        const dx = pos.x - startX, dy = pos.y - startY;
+        const dist = Math.round(Math.sqrt(dx * dx + dy * dy));
+        const dxAbs = Math.round(Math.abs(dx)), dyAbs = Math.round(Math.abs(dy));
+        // Draw dashed line
+        ctx.strokeStyle = '#0070f3';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 4]);
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.lineTo(pos.x, pos.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // Draw endpoint dots
+        ctx.fillStyle = '#0070f3';
+        for (const p of [{x: startX, y: startY}, {x: pos.x, y: pos.y}]) {
+          ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill();
+        }
+        // Draw label at midpoint on canvas
+        const mx = (startX + pos.x) / 2, my = (startY + pos.y) / 2;
+        const label = dist + 'px' + (dxAbs > 5 && dyAbs > 5 ? '  (' + dxAbs + ' x ' + dyAbs + ')' : '');
+        ctx.font = '600 ' + Math.max(14, Math.round(canvas.width / 80)) + 'px Geist, sans-serif';
+        const tm = ctx.measureText(label);
+        const pad = 6, lh = 20;
+        ctx.fillStyle = 'rgba(10,10,10,0.85)';
+        ctx.beginPath();
+        ctx.roundRect(mx - tm.width / 2 - pad, my - lh / 2 - pad, tm.width + pad * 2, lh + pad * 2, 4);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, mx, my);
+        // Update floating tooltip near cursor
+        const measureTip = document.getElementById('measureTooltip');
+        measureTip.textContent = label;
+        measureTip.style.left = Math.min(e.clientX + 16, window.innerWidth - 140) + 'px';
+        measureTip.style.top = (e.clientY - 36) + 'px';
+        measureTip.classList.add('show');
       } else if (currentTool === 'crop') {
         // Draw crop overlay
         ctx.putImageData(lastSnapshot, 0, 0);
@@ -660,6 +720,24 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       isDrawing = false;
       const pos = getCoords(e);
       const dx = pos.x - startX, dy = pos.y - startY;
+
+      if (currentTool === 'measure') {
+        // Non-destructive: restore canvas, copy measurement
+        ctx.putImageData(lastSnapshot, 0, 0);
+        const dist = Math.round(Math.sqrt(dx * dx + dy * dy));
+        const measureTip = document.getElementById('measureTooltip');
+        if (dist > 3) {
+          const dxAbs = Math.round(Math.abs(dx)), dyAbs = Math.round(Math.abs(dy));
+          const text = dist + 'px' + (dxAbs > 5 && dyAbs > 5 ? ' (' + dxAbs + ' x ' + dyAbs + ')' : '');
+          navigator.clipboard.writeText(text).then(() => {
+            measureTip.textContent = text + ' — copied!';
+            setTimeout(() => measureTip.classList.remove('show'), 1500);
+          });
+        } else {
+          measureTip.classList.remove('show');
+        }
+        return;
+      }
 
       if (currentTool === 'crop') {
         if (Math.abs(dx) > 10 && Math.abs(dy) > 10) {
@@ -712,6 +790,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         currentTool = btn.dataset.tool;
         // Hide pick tooltip when switching tools
         if (currentTool !== 'pick') document.getElementById('pickTooltip').classList.remove('show');
+        if (currentTool !== 'measure') document.getElementById('measureTooltip').classList.remove('show');
       });
     });
 
@@ -981,6 +1060,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       if (e.key === '3') document.querySelector('.w-btn[data-tool="pen"]')?.click();
       if (e.key === '4') document.querySelector('.w-btn[data-tool="crop"]')?.click();
       if (e.key === '5') document.querySelector('.w-btn[data-tool="pick"]')?.click();
+      if (e.key === '6') document.querySelector('.w-btn[data-tool="measure"]')?.click();
       if (e.key === 'Escape') document.getElementById('closeEditBtn').click();
     });
     // Theme switcher
