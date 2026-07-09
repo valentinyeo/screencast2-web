@@ -1,19 +1,21 @@
 import { readTopicsIndex } from './_topics-utils';
+import { listAllR2Objects } from './_r2-list';
 
 interface Env {
   VIDEOS: R2Bucket;
   UPLOAD_SECRET: string;
 }
 
+const METADATA_READ_LIMIT = 600;
+
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  // Single R2 list call — no individual metadata reads
-  const listed = await context.env.VIDEOS.list({ limit: 1000 });
+  const objects = await listAllR2Objects(context.env.VIDEOS);
 
   const videoMap = new Map<string, { id: string; date: string; size: number; ext: string; hasJson: boolean }>();
   const screenshots: Array<{ id: string; date: string; size: number }> = [];
   let totalSize = 0;
 
-  for (const obj of listed.objects) {
+  for (const obj of objects) {
     totalSize += obj.size;
 
     if (obj.key.endsWith('.png')) {
@@ -41,20 +43,25 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const videos = [...videoMap.values()].filter(v => v.ext !== 'unknown').sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   screenshots.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-  // Build metadata map: read all .json files in parallel
-  const jsonKeys = listed.objects
+  const jsonIds = new Set(objects
     .filter(obj => obj.key.endsWith('.json') && obj.key !== '_topics-index.json')
-    .map(obj => obj.key);
+    .map(obj => obj.key.replace(/\.json$/, '')));
+
+  const metadataIds = [
+    ...videos.map(v => v.id),
+    ...screenshots.map(s => s.id.replace(/\.png$/, '')),
+  ]
+    .filter(id => jsonIds.has(id))
+    .slice(0, METADATA_READ_LIMIT);
 
   const metadataMap = new Map<string, { title: string; summary: string }>();
 
   const metaResults = await Promise.all(
-    jsonKeys.map(async (key) => {
+    metadataIds.map(async (id) => {
       try {
-        const obj = await context.env.VIDEOS.get(key);
+        const obj = await context.env.VIDEOS.get(`${id}.json`);
         if (!obj) return null;
         const meta = await obj.json() as any;
-        const id = key.replace(/\.json$/, '');
         return { id, title: meta.filename || '', summary: meta.summary || '' };
       } catch { return null; }
     })
@@ -77,7 +84,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       ...s,
       title: metadataMap.get(baseId)?.title || '',
       summary: metadataMap.get(baseId)?.summary || '',
-      hasJson: metadataMap.has(baseId),
+      hasJson: jsonIds.has(baseId),
     };
   });
 

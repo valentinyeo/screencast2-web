@@ -1,3 +1,5 @@
+import { listAllR2Objects } from '../_r2-list';
+
 interface Env {
   VIDEOS: R2Bucket;
   UPLOAD_SECRET: string;
@@ -16,8 +18,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    // List all objects in the bucket
-    const listed = await context.env.VIDEOS.list({ limit: 1000 });
+    const objects = await listAllR2Objects(context.env.VIDEOS);
 
     // Filter for screenshots (PNG files)
     const screenshots: Array<{
@@ -28,7 +29,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       url: string;
     }> = [];
 
-    for (const obj of listed.objects) {
+    for (const obj of objects) {
       if (obj.key.endsWith('.png')) {
         const id = obj.key.replace('.png', '');
         screenshots.push({

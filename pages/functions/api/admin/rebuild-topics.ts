@@ -1,4 +1,5 @@
 import { TopicsIndex, writeTopicsIndex } from '../../_topics-utils';
+import { listAllR2Objects } from '../../_r2-list';
 
 interface Env {
   VIDEOS: R2Bucket;
@@ -18,17 +19,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 
   try {
-    // List all objects in R2
-    const listed = await context.env.VIDEOS.list({ limit: 1000 });
+    const objects = await listAllR2Objects(context.env.VIDEOS);
 
     // Find all .json metadata files (exclude the index itself)
-    const jsonKeys = listed.objects
+    const jsonKeys = objects
       .filter(obj => obj.key.endsWith('.json') && obj.key !== '_topics-index.json')
       .map(obj => obj.key);
 
     // Build a set of existing media files for type detection
     const mediaFiles = new Set<string>();
-    for (const obj of listed.objects) {
+    for (const obj of objects) {
       if (obj.key.endsWith('.png') || obj.key.endsWith('.webm') || obj.key.endsWith('.mp4')) {
         mediaFiles.add(obj.key);
       }
