@@ -1,3 +1,5 @@
+import { listingMeta } from '../../_listing-meta';
+
 interface Env {
   VIDEOS: R2Bucket;
   UPLOAD_SECRET?: string;
@@ -47,7 +49,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     delete meta.keyframes;
 
     await context.env.VIDEOS.put(metaKey, JSON.stringify(meta), {
-      httpMetadata: { contentType: 'application/json' }
+      httpMetadata: { contentType: 'application/json' },
+      customMetadata: listingMeta(meta),
     });
 
     // Trigger re-processing if configured

@@ -6,13 +6,13 @@ interface Env {
   UPLOAD_SECRET: string;
 }
 
-const METADATA_READ_LIMIT = 600;
-
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const objects = await listAllR2Objects(context.env.VIDEOS);
 
   const videoMap = new Map<string, { id: string; date: string; size: number; ext: string; hasJson: boolean }>();
   const screenshots: Array<{ id: string; date: string; size: number }> = [];
+  // Title/summary come from each .json object's R2 custom metadata (returned by list()) — no per-item GET
+  const metadataMap = new Map<string, { title: string; summary: string }>();
   let totalSize = 0;
 
   for (const obj of objects) {
@@ -32,6 +32,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     const existing = videoMap.get(id);
     if (ext === 'json') {
+      const cm = obj.customMetadata;
+      if (cm && (cm.title || cm.summary)) {
+        metadataMap.set(id, { title: cm.title || '', summary: cm.summary || '' });
+      }
       if (existing) existing.hasJson = true;
       else videoMap.set(id, { id, date: obj.uploaded.toISOString(), size: 0, ext: 'unknown', hasJson: true });
     } else {
@@ -47,31 +51,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .filter(obj => obj.key.endsWith('.json') && obj.key !== '_topics-index.json')
     .map(obj => obj.key.replace(/\.json$/, '')));
 
-  const metadataIds = [
-    ...videos.map(v => v.id),
-    ...screenshots.map(s => s.id.replace(/\.png$/, '')),
-  ]
-    .filter(id => jsonIds.has(id))
-    .slice(0, METADATA_READ_LIMIT);
-
-  const metadataMap = new Map<string, { title: string; summary: string }>();
-
-  const metaResults = await Promise.all(
-    metadataIds.map(async (id) => {
-      try {
-        const obj = await context.env.VIDEOS.get(`${id}.json`);
-        if (!obj) return null;
-        const meta = await obj.json() as any;
-        return { id, title: meta.filename || '', summary: meta.summary || '' };
-      } catch { return null; }
-    })
-  );
-
-  for (const result of metaResults) {
-    if (result) metadataMap.set(result.id, { title: result.title, summary: result.summary });
-  }
-
-  // Enrich videos and screenshots with metadata
+  // Enrich videos and screenshots with metadata (metadataMap filled from custom metadata during the list loop)
   const enrichedVideos = videos.map(v => ({
     ...v,
     title: metadataMap.get(v.id)?.title || '',

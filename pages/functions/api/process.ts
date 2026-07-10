@@ -1,4 +1,5 @@
 import { TopicAssignment, slugify, readTopicsIndex, updateTopicsIndex } from '../_topics-utils';
+import { listingMeta } from '../_listing-meta';
 
 interface Env {
   VIDEOS: R2Bucket;
@@ -527,7 +528,8 @@ Rules:
   if (Object.keys(updates).length > 0) {
     const updatedMeta = { ...meta, ...updates };
     await env.VIDEOS.put(`${id}.json`, JSON.stringify(updatedMeta), {
-      httpMetadata: { contentType: 'application/json' }
+      httpMetadata: { contentType: 'application/json' },
+      customMetadata: listingMeta(updatedMeta),
     });
 
     // Update topics index if topics were classified
