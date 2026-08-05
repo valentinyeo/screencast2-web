@@ -202,6 +202,72 @@ The workflow (`.github/workflows/deploy.yml`) uses `cloudflare/wrangler-action@v
 1. **Worker Sessions**: Pick ticket → move to Doing → implement → move to Build → add comment. **DO NOT deploy.**
 2. **Build Coordinator Session**: Monitor Build section → git pull → bump version → commit → push to master (GitHub Actions auto-deploys) → move to Done.
 
+## Per-Project API Keys (External Uploads)
+
+Other projects/services can upload images/videos to screencast2 using per-project API keys. Each key is a unique `sc2_live_` token that can be individually revoked.
+
+### Management UI
+
+Visit **https://screencast2.com/api-keys** (protected by Cloudflare Access) to:
+- View all keys with status, created date, and last use
+- Create new keys with a project name
+- Revoke existing keys
+- Copy new keys to clipboard (shown only once)
+
+### How It Works
+
+- **Storage**: Keys are stored SHA-256 hashed in R2 at `_api-keys.json` (never plaintext).
+- **Auth**: The upload endpoints (`/api/upload-screenshot`, `/api/upload`) accept **either** the shared `UPLOAD_SECRET` (internal use) **or** a valid per-project API key.
+- **Attribution**: Uploads made with an API key get `source: "<project-name>"` written into the metadata JSON, so the dashboard can show which project uploaded what.
+- **ID safety**: API key uploads that collide with an existing object ID get a fresh random ID generated automatically.
+
+### Manage Keys via CLI
+
+```bash
+SC2_UPLOAD_SECRET=xxx bun run scripts/manage-api-keys.ts list
+SC2_UPLOAD_SECRET=xxx bun run scripts/manage-api-keys.ts create my-project
+SC2_UPLOAD_SECRET=xxx bun run scripts/manage-api-keys.ts revoke my-project
+```
+
+### Manage Keys via API
+
+Protected by UPLOAD_SECRET Bearer:
+```bash
+# List keys
+curl -H "Authorization: Bearer xxx" https://screencast2.com/api/admin/api-keys
+
+# Create
+curl -X POST -H "Authorization: Bearer xxx" -H "Content-Type: application/json" \
+  -d '{"action":"create","project":"my-app"}' https://screencast2.com/api/admin/api-keys
+
+# Revoke
+curl -X POST -H "Authorization: Bearer xxx" -H "Content-Type: application/json" \
+  -d '{"action":"revoke","project":"my-app"}' https://screencast2.com/api/admin/api-keys
+```
+
+### Client Usage
+
+Any HTTP client can upload images:
+```bash
+curl -X POST https://screencast2.com/api/upload-screenshot \
+  -H "Authorization: Bearer sc2_live_xxx" \
+  -F "screenshot=@image.png"
+```
+Returns `{ success: true, url: "https://screencast2.com/{id}.png", id }`.
+
+### Key Format
+
+Keys follow the format `sc2_live_` plus 32 random hex chars (128 bits of entropy). Example: `sc2_live_a1b2c3d4e5f6...`
+
+### Implementation
+
+- `pages/functions/_api-keys.ts` — Shared auth module (hash, validate, create, revoke, list)
+- `pages/functions/api-keys.ts` — Web UI for key management (CF Access auth)
+- `pages/functions/api/upload-screenshot.ts` — Accepts API keys, records attribution, ID collision safety
+- `pages/functions/api/upload.ts` — Same for video file uploads
+- `pages/functions/api/admin/api-keys.ts` — Admin CRUD endpoints (UPLOAD_SECRET auth)
+- `scripts/manage-api-keys.ts` — CLI wrapper
+
 ## Screencast2 MCP Server
 
 Upload screenshots from Claude Code directly to R2.

@@ -516,6 +516,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         <button class="btn-primary" onclick="document.getElementById('file-input').click()">Upload</button>
         <input type="file" id="file-input" multiple accept="video/webm,video/mp4,.webm,.mp4,image/png,.png,image/jpeg,.jpg,.jpeg" style="display:none" onchange="handleFiles(this.files)">
         <a href="/hubs" class="header-nav">Topics</a>
+        <a href="/api-keys" class="header-nav" title="API Keys" style="padding:8px 12px">&#128273;</a>
         <a href="/settings" class="header-nav" title="Settings" style="padding:8px 12px">&#9881;</a>
         <div class="theme-menu"><button class="theme-btn" onclick="document.getElementById('theme-dd').classList.toggle('open');event.stopPropagation()" title="Theme">&#9681;</button><div class="theme-dd" id="theme-dd"><button class="theme-opt" data-theme="light" onclick="setTheme('light')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme('dark')"><span class="theme-dot" style="background:#2a2a2a"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme('black')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div>
       </div>

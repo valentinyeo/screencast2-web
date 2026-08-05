@@ -1,4 +1,5 @@
 import { processMedia } from './process';
+import { checkUploadAuth, corsHeaders } from '../_api-keys';
 
 interface Env {
   VIDEOS: R2Bucket;
@@ -7,28 +8,47 @@ interface Env {
   OPENROUTER: string;
 }
 
-export const onRequestPost: PagesFunction<Env> = async (context) => {
-  // Simple auth check
-  const authHeader = context.request.headers.get('Authorization');
-  const expectedAuth = `Bearer ${context.env.UPLOAD_SECRET}`;
+function generateId(length = 8): string {
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  let result = '';
+  for (let i = 0; i < length; i++) {
+    result += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return result;
+}
 
-  if (authHeader !== expectedAuth) {
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  // Auth: internal UPLOAD_SECRET OR per-project API key
+  const auth = await checkUploadAuth(context.request, context.env);
+  if (!auth.authorized) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
       status: 401,
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json', ...corsHeaders }
     });
   }
 
   try {
     const formData = await context.request.formData();
     const screenshot = formData.get('screenshot') as File | null;
-    const id = formData.get('id') as string | null;
+    let id = formData.get('id') as string | null;
 
-    if (!screenshot || !id) {
-      return new Response(JSON.stringify({ error: 'Missing screenshot or id' }), {
+    if (!screenshot) {
+      return new Response(JSON.stringify({ error: 'Missing screenshot' }), {
         status: 400,
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json', ...corsHeaders }
       });
+    }
+
+    // If no id provided, generate one. If an id is provided but already exists
+    // (photos taken by projects with API keys), generate a fresh one rather
+    // than overwriting an existing image.
+    if (!id) {
+      id = generateId();
+    } else {
+      const existing = await context.env.VIDEOS.head(`${id}.png`);
+      if (existing && auth.project) {
+        id = generateId();
+      }
     }
 
     // Upload screenshot as PNG
@@ -38,6 +58,18 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     });
 
+    // Record attribution in metadata so the dashboard shows which project uploaded it
+    if (auth.project) {
+      try {
+        const existingMeta = await context.env.VIDEOS.get(`${id}.json`);
+        const meta = existingMeta ? await existingMeta.json() as Record<string, unknown> : {};
+        meta.source = auth.project;
+        await context.env.VIDEOS.put(`${id}.json`, JSON.stringify(meta), {
+          httpMetadata: { contentType: 'application/json' }
+        });
+      } catch {}
+    }
+
     const url = `https://screencast2.com/${id}.png`;
 
     // Auto-trigger AI processing in the background
@@ -46,24 +78,18 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return new Response(JSON.stringify({ success: true, url, id }), {
       headers: {
         'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin': '*'
+        ...corsHeaders
       }
     });
   } catch (error) {
     return new Response(JSON.stringify({ error: String(error) }), {
       status: 500,
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json', ...corsHeaders }
     });
   }
 };
 
 // Handle CORS preflight
 export const onRequestOptions: PagesFunction = async () => {
-  return new Response(null, {
-    headers: {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization'
-    }
-  });
+  return new Response(null, { headers: corsHeaders });
 };

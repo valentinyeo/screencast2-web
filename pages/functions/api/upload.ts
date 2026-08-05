@@ -1,3 +1,5 @@
+import { checkUploadAuth, corsHeaders } from '../_api-keys';
+
 interface Env {
   VIDEOS: R2Bucket;
   UPLOAD_SECRET: string;
@@ -5,15 +7,22 @@ interface Env {
   OPENROUTER: string;
 }
 
-export const onRequestPost: PagesFunction<Env> = async (context) => {
-  // Simple auth check
-  const authHeader = context.request.headers.get('Authorization');
-  const expectedAuth = `Bearer ${context.env.UPLOAD_SECRET}`;
+function generateId(length = 8): string {
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  let result = '';
+  for (let i = 0; i < length; i++) {
+    result += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return result;
+}
 
-  if (authHeader !== expectedAuth) {
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  // Auth: internal UPLOAD_SECRET OR per-project API key
+  const auth = await checkUploadAuth(context.request, context.env);
+  if (!auth.authorized) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
       status: 401,
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json', ...corsHeaders }
     });
   }
 
@@ -21,13 +30,25 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const formData = await context.request.formData();
     const video = formData.get('video') as File | null;
     const metadata = formData.get('metadata') as string | null;
-    const id = formData.get('id') as string | null;
+    let id = formData.get('id') as string | null;
 
-    if (!video || !id) {
-      return new Response(JSON.stringify({ error: 'Missing video or id' }), {
+    if (!video) {
+      return new Response(JSON.stringify({ error: 'Missing video' }), {
         status: 400,
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json', ...corsHeaders }
       });
+    }
+
+    // If no id provided, generate one. If an id is provided but already exists
+    // (from API-key projects), generate a fresh one rather than overwriting.
+    if (!id) {
+      id = generateId();
+    } else {
+      const extCheck = video.name.endsWith('.mp4') ? 'mp4' : 'webm';
+      const existing = await context.env.VIDEOS.head(`${id}.${extCheck}`);
+      if (existing && auth.project) {
+        id = generateId();
+      }
     }
 
     // Determine file extension
@@ -46,6 +67,18 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           contentType: 'application/json'
         }
       });
+    }
+
+    // Record attribution in metadata so the dashboard shows which project uploaded it
+    if (auth.project) {
+      try {
+        const existingMeta = await context.env.VIDEOS.get(`${id}.json`);
+        const meta = existingMeta ? await existingMeta.json() as Record<string, unknown> : {};
+        meta.source = auth.project;
+        await context.env.VIDEOS.put(`${id}.json`, JSON.stringify(meta), {
+          httpMetadata: { contentType: 'application/json' }
+        });
+      } catch {}
     }
 
     const url = `https://screencast2.com/${id}`;
@@ -77,24 +110,18 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return new Response(JSON.stringify({ success: true, url, id }), {
       headers: {
         'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin': '*'
+        ...corsHeaders
       }
     });
   } catch (error) {
     return new Response(JSON.stringify({ error: String(error) }), {
       status: 500,
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json', ...corsHeaders }
     });
   }
 };
 
 // Handle CORS preflight
 export const onRequestOptions: PagesFunction = async () => {
-  return new Response(null, {
-    headers: {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization'
-    }
-  });
+  return new Response(null, { headers: corsHeaders });
 };
