@@ -2,21 +2,10 @@ import { removeFromTopicsIndex } from '../../_topics-utils';
 
 interface Env {
   VIDEOS: R2Bucket;
-  UPLOAD_SECRET: string;
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  // Simple auth check
-  const authHeader = context.request.headers.get('Authorization');
-  const expectedAuth = `Bearer ${context.env.UPLOAD_SECRET}`;
-
-  if (authHeader !== expectedAuth) {
-    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-      status: 401,
-      headers: { 'Content-Type': 'application/json' }
-    });
-  }
-
+  // Auth: /api/admin/* is protected by Cloudflare Access, same as the other admin endpoints
   try {
     const body = await context.request.json() as { ids: string[] };
     const { ids } = body;
@@ -36,13 +25,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       const baseId = id.replace(/\.(png|json)$/, '');
       await removeFromTopicsIndex(context.env.VIDEOS, baseId).catch(() => {});
 
-      // Screenshots are stored as {id}.png
-      await context.env.VIDEOS.delete(`${id}.png`);
+      // Screenshots are stored as {id}.png; callers send ids with or without the extension
+      await context.env.VIDEOS.delete(`${baseId}.png`);
 
       // Verify deletion
-      const stillThere = await context.env.VIDEOS.head(`${id}.png`);
+      const stillThere = await context.env.VIDEOS.head(`${baseId}.png`);
       if (stillThere) {
-        stillExists.push(`${id}.png`);
+        stillExists.push(`${baseId}.png`);
       }
     }
 
