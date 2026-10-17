@@ -193,6 +193,8 @@ git push origin master
 
 The workflow (`.github/workflows/deploy.yml`) uses `cloudflare/wrangler-action@v3` to deploy to Cloudflare Pages automatically.
 
+Every push and PR runs `.github/workflows/gitleaks.yml` (gitleaks + trufflehog on the new commits), plus a full scan of every branch each Monday. Known placeholders go in `.gitleaks.toml` `[allowlist]`.
+
 **Preview URLs** (like `fc500eb8.screencast2.pages.dev`) are temporary — use `screencast2.com` for production.
 
 ## Multi-Session Build Coordination
