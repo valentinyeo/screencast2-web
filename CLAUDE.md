@@ -194,8 +194,10 @@ git push origin master
 The workflow (`.github/workflows/deploy.yml`) uses `cloudflare/wrangler-action@v3` to deploy to Cloudflare Pages automatically, after `.github/workflows/checks.yml` passes. That check also runs on every PR:
 
 ```bash
-cd pages && npm ci && npm run typecheck && npm test
+cd pages && npm ci && npm run typecheck && npm test && npm run build
 ```
+
+Deploy uses the `wrangler` pinned in `pages/package.json`.
 
 The type check is strict and covers `functions/`; tests live in `pages/test/` and use a fake R2 bucket.
 
