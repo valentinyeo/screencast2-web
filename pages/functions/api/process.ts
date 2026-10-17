@@ -566,6 +566,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     });
   }
 
+  return handleProcess(context);
+};
+
+export async function handleProcess(context: EventContext<Env, any, Record<string, unknown>>): Promise<Response> {
   try {
     const body = await context.request.json() as { id: string; force?: boolean; classifyOnly?: boolean };
 
@@ -603,7 +607,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
     });
   }
-};
+}
 
 // Export processMedia for use by upload.ts via waitUntil
 export { processMedia };

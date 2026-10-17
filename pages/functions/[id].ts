@@ -1,7 +1,5 @@
 interface Env {
   VIDEOS: R2Bucket;
-  OPENROUTER_KEY?: string;
-  UPLOAD_SECRET?: string;
 }
 
 function isAdmin(request: Request): boolean {
@@ -496,7 +494,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
 
   <script>
     const SCREENSHOT_ID = '${id}';
-    const SAVE_TOKEN = '${context.env.UPLOAD_SECRET || ''}';
     ${admin ? `
     // Admin: Delete screenshot
     document.getElementById('adminDeleteBtn').addEventListener('click', async function() {
@@ -896,7 +893,8 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         const fd = new FormData();
         fd.append('screenshot', blob, SCREENSHOT_ID);
         fd.append('id', SCREENSHOT_ID);
-        const res = await fetch('/api/save-screenshot', { method: 'POST', body: fd, headers: { 'x-save-token': SAVE_TOKEN } });
+        const res = await fetch('/api/admin/save-screenshot', { method: 'POST', body: fd, redirect: 'manual' });
+        if (res.type === 'opaqueredirect') throw new Error('log in at screencast2.com/admin first, then save again');
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Save failed (' + res.status + ')');
 
@@ -926,12 +924,14 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     async function deleteScreenshot() {
       if (!confirm('Delete this screenshot permanently? This cannot be undone.')) return;
       try {
-        const res = await fetch('/api/delete-screenshots', {
+        const res = await fetch('/api/admin/delete-screenshots', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ids: [SCREENSHOT_ID] })
+          body: JSON.stringify({ ids: [SCREENSHOT_ID] }),
+          redirect: 'manual'
         });
         if (res.ok) { window.location.href = '/admin'; }
+        else if (res.type === 'opaqueredirect') { alert('Delete failed: log in at screencast2.com/admin first'); }
         else { alert('Delete failed'); }
       } catch (e) { alert('Error: ' + e.message); }
     }
@@ -1906,7 +1906,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     ${admin ? `
     const VIDEO_ID = '${id}';
     const VIDEO_EXT = '${actualVideoKey.endsWith('.mp4') ? 'mp4' : 'webm'}';
-    const UPLOAD_SECRET = '${context.env.UPLOAD_SECRET || ''}';
 
     async function processVideo() {
       if (!confirm('Process this video with AI?')) return;
@@ -1914,9 +1913,9 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       btn.textContent = 'Processing...';
       btn.disabled = true;
       try {
-        const res = await fetch('/api/process', {
+        const res = await fetch('/api/admin/process', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: VIDEO_ID, force: true })
         });
         const data = await res.json();
