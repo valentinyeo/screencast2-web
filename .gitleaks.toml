@@ -21,3 +21,7 @@ regex = '''(?i)(?:token|secret|api[ _-]?key|password)[^\n]{0,60}?[`'"]([A-Za-z0-
 secretGroup = 1
 entropy = 4.0
 keywords = ["token", "secret", "key", "password"]
+
+# The API docs show `Bearer sc2_live_xxx` as a placeholder (SCRE-8).
+[allowlist]
+regexes = ['''sc2_live_xxx''']
