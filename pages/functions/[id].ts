@@ -1087,6 +1087,19 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     transcriptText?: string;
   }
 
+  interface VideoPageMeta {
+    filename: string;
+    transcript?: string;
+    summary?: string;
+    date: string;
+    transcriptSegments?: TranscriptSegment[];
+    keyframes?: Keyframe[];
+    scenes?: Scene[];
+    activeVersion?: string | null;
+    versions?: { key: string; date: string; size: number }[];
+    processingNote?: string;
+  }
+
   // Check if video exists first (don't require JSON metadata)
   const videoKey = `${id}.webm`;
   let videoHead = await context.env.VIDEOS.head(videoKey);
@@ -1109,22 +1122,11 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
   const metaObj = await context.env.VIDEOS.get(`${id}.json`);
 
   const meta = metaObj
-    ? await metaObj.json() as {
-        filename: string;
-        transcript?: string;
-        summary?: string;
-        date: string;
-        transcriptSegments?: TranscriptSegment[];
-        keyframes?: Keyframe[];
-        scenes?: Scene[];
-        activeVersion?: string | null;
-        versions?: { key: string; date: string; size: number }[];
-        processingNote?: string;
-      }
+    ? await metaObj.json() as VideoPageMeta
     : {
         filename: id,
         date: videoHead.uploaded?.toISOString() || new Date().toISOString(),
-      } as any;
+      } as VideoPageMeta;
 
   // Format file size for display
   const formatFileSize = (bytes: number): string => {
