@@ -260,7 +260,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   <script>
     const SCREENSHOT_ID = '${id}';
-    const SAVE_TOKEN = '${context.env.UPLOAD_SECRET || ''}';
     const bgCanvas = document.getElementById('bgCanvas');
     const drawCanvas = document.getElementById('drawCanvas');
     const bgCtx = bgCanvas.getContext('2d');
@@ -568,11 +567,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         formData.append('screenshot', blob, SCREENSHOT_ID);
         formData.append('id', SCREENSHOT_ID);
 
-        const res = await fetch('/api/save-screenshot', {
+        const res = await fetch('/api/admin/save-screenshot', {
           method: 'POST',
           body: formData,
-          headers: { 'x-save-token': SAVE_TOKEN }
+          redirect: 'manual'
         });
+        if (res.type === 'opaqueredirect') throw new Error('log in at screencast2.com/admin first, then save again');
 
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
