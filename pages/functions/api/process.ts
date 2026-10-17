@@ -85,7 +85,7 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
       }
 
       try {
-        const imageBytes = await mediaObj.arrayBuffer();
+        const imageBytes = await mediaObj!.arrayBuffer();
         const base64 = arrayBufferToBase64(imageBytes);
 
         const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -144,7 +144,7 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
 
       if (!transcript && env.GROQ_API_KEY) {
         try {
-          const videoBytes = await mediaObj.arrayBuffer();
+          const videoBytes = await mediaObj!.arrayBuffer();
           const videoSizeMB = videoBytes.byteLength / (1024 * 1024);
 
           if (videoSizeMB > 25) {
@@ -373,7 +373,7 @@ Example output:
     if (fallbackContent.length < 20) {
       // Not enough content to classify — run quick screenshot vision analysis
       try {
-        const imageBytes = await mediaObj.arrayBuffer();
+        const imageBytes = await mediaObj!.arrayBuffer();
         const base64 = arrayBufferToBase64(imageBytes);
 
         const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
