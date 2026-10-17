@@ -4,12 +4,14 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p test",
-    "test": "node --import tsx --test test/*.test.ts"
+    "test": "node --import tsx --test test/*.test.ts",
+    "build": "wrangler pages functions build --outdir dist"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261016.1",
     "@types/node": "22.20.5",
     "tsx": "4.23.15",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "wrangler": "4.151.1"
   }
 }
