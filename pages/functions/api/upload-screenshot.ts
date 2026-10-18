@@ -1,10 +1,11 @@
+import type { Ai } from '@cloudflare/workers-types';
 import { processMedia } from './process';
 import { checkUploadAuth, corsHeaders } from '../_api-keys';
 
 interface Env {
   VIDEOS: R2Bucket;
   UPLOAD_SECRET: string;
-  GROQ_API_KEY: string;
+  AI: Ai;
   OPENROUTER: string;
 }
 

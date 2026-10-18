@@ -1,10 +1,11 @@
+import type { Ai } from '@cloudflare/workers-types';
 import { TopicAssignment, slugify, readTopicsIndex, updateTopicsIndex } from '../_topics-utils';
 import { listingMeta } from '../_listing-meta';
 
 interface Env {
   VIDEOS: R2Bucket;
   UPLOAD_SECRET: string;
-  GROQ_API_KEY: string;
+  AI: Ai;
   OPENROUTER: string;
 }
 
@@ -138,62 +139,36 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
     } else {
       // Video: transcribe → title → summary
 
-      // Step 1: Transcription via Groq Whisper
       let transcript = meta.transcript || '';
       let transcriptSegments = meta.transcriptSegments || [];
 
-      if (!transcript && env.GROQ_API_KEY) {
+      if (!transcript && env.AI) {
         try {
           const videoBytes = await mediaObj!.arrayBuffer();
           const videoSizeMB = videoBytes.byteLength / (1024 * 1024);
 
           if (videoSizeMB > 25) {
-            console.log(`Video ${id} is ${videoSizeMB.toFixed(1)}MB, exceeds Groq 25MB limit — skipping transcription`);
+            console.log(`Video ${id} is ${videoSizeMB.toFixed(1)}MB, exceeds the 25MB transcription limit — skipping transcription`);
             updates.transcript = '';
             updates.processingNote = `Video is ${videoSizeMB.toFixed(0)}MB — exceeds 25MB transcription limit. Use the Process button to retry after trimming.`;
-            // Skip transcription entirely — Groq will reject files over 25MB
             transcript = '';
             transcriptSegments = [];
           } else {
-            const mimeType = ext === 'mp4' ? 'video/mp4' : 'video/webm';
-            const file = new File([videoBytes], `video.${ext}`, { type: mimeType });
-
-            const formData = new FormData();
-            formData.append('file', file);
-            formData.append('model', 'whisper-large-v3');
-            formData.append('response_format', 'verbose_json');
-            formData.append('timestamp_granularities[]', 'segment');
-
-            const transcriptResponse = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
-              method: 'POST',
-              headers: {
-                'Authorization': `Bearer ${env.GROQ_API_KEY}`
-              },
-              body: formData
-            });
-
-            if (transcriptResponse.ok) {
-              const transcriptData = await transcriptResponse.json() as any;
-              transcript = transcriptData.text || '';
-              transcriptSegments = (transcriptData.segments || []).map((seg: any) => ({
-                start: seg.start,
-                end: seg.end,
-                text: seg.text
-              }));
-              updates.transcript = transcript;
-              updates.transcriptSegments = transcriptSegments;
-            } else {
-              const errText = await transcriptResponse.text();
-              console.error(`Groq Whisper error for ${id}: ${transcriptResponse.status} - ${errText}`);
-            }
+            const result = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
+              audio: arrayBufferToBase64(videoBytes)
+            }) as { text: string; segments: Array<{ start: number; end: number; text: string }> };
+            transcript = result.text;
+            transcriptSegments = result.segments.map(({ start, end, text }) => ({ start, end, text }));
+            updates.transcript = transcript;
+            updates.transcriptSegments = transcriptSegments;
           }
         } catch (e) {
-          console.error(`Transcription error for ${id}:`, e);
+          console.error(`Whisper error for ${id}:`, e);
         }
       } else if (transcript) {
         console.log(`Video ${id} already has transcript, skipping transcription`);
-      } else if (!env.GROQ_API_KEY) {
-        console.error('GROQ_API_KEY not configured, cannot transcribe');
+      } else {
+        console.error('AI binding not configured, cannot transcribe');
       }
 
       // Step 2: Generate title from transcript
@@ -468,7 +443,7 @@ What to extract:
 - Project names (e.g., "Hypertask", "Screencast2", "inne", "Tiny Dictation")
 - Product/app names (e.g., "Figma", "VS Code", "Chrome DevTools", "Vercel")
 - Specific technologies/frameworks (e.g., "React", "Cloudflare Workers", "TypeScript", "D1 Database")
-- Service names (e.g., "GitHub Actions", "OpenRouter", "Groq", "R2 Storage")
+- Service names (e.g., "GitHub Actions", "OpenRouter", "Workers AI", "R2 Storage")
 - Website/platform names visible in the content
 
 What to NEVER return:
@@ -547,8 +522,8 @@ Rules:
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   let binary = '';
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
+  for (let i = 0; i < bytes.byteLength; i += 32 * 1024) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 32 * 1024) as unknown as number[]);
   }
   return btoa(binary);
 }

@@ -1,3 +1,5 @@
+import type { Ai } from '@cloudflare/workers-types';
+
 export class FakeBucket {
   objects = new Map<string, string>();
 
@@ -14,6 +16,7 @@ export class FakeBucket {
     return {
       json: async () => JSON.parse(body),
       text: async () => body,
+      arrayBuffer: async () => new TextEncoder().encode(body).buffer,
     };
   }
 
@@ -29,7 +32,20 @@ export class FakeBucket {
 }
 
 export function makeEnv(bucket = new FakeBucket()) {
-  return { VIDEOS: bucket as unknown as R2Bucket, UPLOAD_SECRET: 'internal-test-secret', GROQ_API_KEY: '', OPENROUTER: '' };
+  const ai = {
+    calls: [] as Array<{ model: string; input: unknown }>,
+    async run(model: string, input: unknown) {
+      this.calls.push({ model, input });
+      return {
+        text: ' hello world from the test',
+        segments: [
+          { start: 0, end: 1.5, text: ' hello world', words: [] },
+          { start: 1.5, end: 3, text: ' from the test', words: [] },
+        ],
+      };
+    },
+  };
+  return { VIDEOS: bucket as unknown as R2Bucket, UPLOAD_SECRET: 'internal-test-secret', AI: ai as unknown as Ai & typeof ai, OPENROUTER: '' };
 }
 
 export function makeContext(request: Request, env: ReturnType<typeof makeEnv>) {
