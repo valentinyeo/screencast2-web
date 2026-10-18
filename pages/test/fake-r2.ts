@@ -1,6 +1,13 @@
 export class FakeBucket {
   objects = new Map<string, string>();
 
+  async list() {
+    return {
+      objects: [...this.objects].map(([key, body]) => ({ key, size: body.length, uploaded: new Date(0), customMetadata: {} })),
+      truncated: false,
+    };
+  }
+
   async get(name: string) {
     const body = this.objects.get(name);
     if (body === undefined) return null;

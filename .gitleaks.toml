@@ -23,5 +23,6 @@ entropy = 4.0
 keywords = ["token", "secret", "key", "password"]
 
 # The API docs show `Bearer sc2_live_xxx` as a placeholder (SCRE-8).
+# The Zero Trust application audience tag is public: Cloudflare puts it in every login redirect (SCRE-11).
 [allowlist]
-regexes = ['''sc2_live_xxx''']
+regexes = ['''sc2_live_xxx''', '''cb2b40b860ee2cd7fa716d200b05161503d71029157863f2f62d4993f546b077''']

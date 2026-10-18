@@ -58,10 +58,11 @@ The admin dashboard (`admin.ts`) uses a CSS variable system. All new pages shoul
 
 Public pages (`[id].ts`) detect admin users via the `CF_Authorization` cookie set by Cloudflare Zero Trust:
 
-- **Admin detection**: Parse the JWT from the `CF_Authorization` cookie, check for a valid `email` claim
+- **Admin detection**: `functions/_access.ts` verifies the JWT signature against the team certs plus audience, issuer and expiry. Never decode the cookie without it.
 - **Admin-only features**: Delete button, Process/Reprocess button, Versions panel (video pages), with `Cache-Control: private, no-store`
 - **Public view**: No admin controls visible, normal caching applies
-- **Auth for API calls**: Admin delete uses `/api/admin/delete` and `/api/admin/delete-screenshots`. AI processing uses `/api/process` with `UPLOAD_SECRET` Bearer token
+- **Auth for API calls**: everything under `/api/admin/` is behind Zero Trust and `api/admin/_middleware.ts`. The admin page calls `/api/admin/upload`, `/api/admin/upload-screenshot` and `/api/admin/process`, which add `UPLOAD_SECRET` on the server, so the key never reaches a browser
+- **Chat**: `/api/chat` takes a recording `id` and reads its transcript from R2; it never takes a transcript or prompt from the browser
 
 ## 📋 Task Management (Hypertask)
 

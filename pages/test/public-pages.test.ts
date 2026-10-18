@@ -38,7 +38,9 @@ test('the public screenshot editor never contains the upload secret', async () =
 
 test('a forged login cookie does not reveal the upload secret on a video page', async () => {
   const r = await render(viewPage, '/vid', 'vid', forgedAdmin);
+  assert.equal(r.status, 200);
   assert.ok(!r.body.includes(SENTINEL));
+  assert.ok(!r.body.includes('id="delete-btn"'));
 });
 
 test('the old editor route never contains the upload secret', async () => {

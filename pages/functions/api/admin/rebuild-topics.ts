@@ -3,21 +3,9 @@ import { listAllR2Objects } from '../../_r2-list';
 
 interface Env {
   VIDEOS: R2Bucket;
-  UPLOAD_SECRET: string;
 }
 
-// POST /api/admin/rebuild-topics - Rebuild the topics index from all metadata files
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const authHeader = context.request.headers.get('Authorization');
-  const expectedAuth = `Bearer ${context.env.UPLOAD_SECRET}`;
-
-  if (authHeader !== expectedAuth) {
-    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-      status: 401,
-      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
-    });
-  }
-
   try {
     const objects = await listAllR2Objects(context.env.VIDEOS);
 

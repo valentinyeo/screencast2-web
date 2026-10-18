@@ -1,23 +1,13 @@
 // Manage API keys via a web UI at /api-keys
-// Auth: Cloudflare Access (CF_Authorization cookie with valid email)
 // - GET:  renders the key management page
 // - POST: creates or revokes keys (action = create | revoke, project = name)
 
+import { isAdmin } from './_access';
 import { createApiKey, revokeApiKey, listApiKeys } from './_api-keys';
 
 interface Env {
   VIDEOS: R2Bucket;
   UPLOAD_SECRET: string;
-}
-
-function isAdmin(request: Request): boolean {
-  try {
-    const cookie = request.headers.get('cookie') || '';
-    const match = cookie.match(/CF_Authorization=([^;]+)/);
-    if (!match) return false;
-    const payload = JSON.parse(atob(match[1].split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    return !!payload.email;
-  } catch { return false; }
 }
 
 function esc(s: string): string {
@@ -282,7 +272,7 @@ function renderPage(keys: Array<{ project: string; created: string; revoked?: bo
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  if (!isAdmin(context.request)) {
+  if (!await isAdmin(context.request)) {
     return new Response('Forbidden', { status: 403 });
   }
 
@@ -305,7 +295,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 };
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  if (!isAdmin(context.request)) {
+  if (!await isAdmin(context.request)) {
     return new Response('Forbidden', { status: 403 });
   }
 

@@ -1,22 +1,12 @@
+import { isAdmin } from './_access';
+
 interface Env {
   VIDEOS: R2Bucket;
 }
 
-function isAdmin(request: Request): boolean {
-  try {
-    const cookie = request.headers.get('cookie') || '';
-    const match = cookie.match(/CF_Authorization=([^;]+)/);
-    if (!match) return false;
-    const payload = JSON.parse(atob(match[1].split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    if (!payload.email) return false;
-    if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) return false;
-    return true;
-  } catch { return false; }
-}
-
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const id = context.params.id as string;
-  const admin = isAdmin(context.request);
+  const admin = await isAdmin(context.request);
 
   // Check if requesting a screenshot (direct PNG file)
   if (id.endsWith('.png')) {
@@ -2094,7 +2084,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            transcript: transcript,
+            id: ${JSON.stringify(id)},
             messages: conversationHistory
           })
         });
