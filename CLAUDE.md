@@ -7,7 +7,7 @@ Tickets: Hypertask board 8780 (prefix SCRE), https://app.hypertask.ai/project?id
 ## Build, test, ship
 
 - All commands run in `pages/`: `npm ci`, then `npm run typecheck`, `npm test`, `npm run build`. Use npm and npx; bun is not installed.
-- Tests live in `pages/test/` and use a fake R2 bucket (`pages/test/fake-r2.ts`). `pages/test/claude-md.test.ts` keeps this file short and true.
+- Tests live in `pages/test/` and use a fake R2 bucket (`pages/test/fake-r2.ts`). `pages/test/claude-md.test.ts` keeps this file short and true. `pages/test/repo-hygiene.test.ts` fails on anything that needs bun and on new code comments (`pages/test/comment-baseline.json` may only go down).
 - `.github/workflows/checks.yml` runs on every PR. A push to master runs it again, then `.github/workflows/deploy.yml` deploys with the wrangler pinned in `pages/package.json`.
 - `.github/workflows/gitleaks.yml` scans every push and PR for keys, plus every branch each Monday. Known placeholders go in `.gitleaks.toml`.
 

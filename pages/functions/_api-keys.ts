@@ -1,16 +1,3 @@
-// Per-project API keys for external projects that upload media to screencast2.
-//
-// Keys are stored SHA-256 hashed in R2 at `_api-keys.json` (never plaintext),
-// so a bucket listing leak doesn't expose usable credentials. Each key maps to
-// a project name, which is recorded on the uploaded metadata JSON (`source`)
-// for attribution on the dashboard.
-//
-// Key format: `sc2_live_` + 32 random hex chars (128 bits of entropy).
-//
-// Management:
-//   - CLI: `bun run pages/scripts/manage-api-keys.ts create|revoke|list ...`
-//   - API:  GET/POST /api/admin/api-keys (Bearer UPLOAD_SECRET)
-
 import type { PagesFunction } from '@cloudflare/workers-types';
 
 export interface ApiKeyEntry {

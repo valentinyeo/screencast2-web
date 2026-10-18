@@ -1,29 +1,14 @@
-#!/usr/bin/env bun
-/**
- * Screencast2 API Key Manager
- *
- * CLI to create, revoke, and list per-project API keys for external uploads.
- *
- * Usage:
- *   SC2_UPLOAD_SECRET=xxx bun run scripts/manage-api-keys.ts list
- *   SC2_UPLOAD_SECRET=xxx bun run scripts/manage-api-keys.ts create my-project
- *   SC2_UPLOAD_SECRET=xxx bun run scripts/manage-api-keys.ts revoke my-project
- *
- * Environment:
- *   SC2_UPLOAD_SECRET  — required, the internal upload secret for auth
- *   SC2_API_BASE       — optional, defaults to https://screencast2.com
- */
-
+#!/usr/bin/env -S npx tsx
 const API_BASE = process.env.SC2_API_BASE || 'https://screencast2.com';
 const SECRET = process.env.SC2_UPLOAD_SECRET;
 
 if (!SECRET) {
   console.error('❌ SC2_UPLOAD_SECRET environment variable is required');
   console.error('');
-  console.error('Usage:');
-  console.error('  SC2_UPLOAD_SECRET=xxx bun run scripts/manage-api-keys.ts list');
-  console.error('  SC2_UPLOAD_SECRET=xxx bun run scripts/manage-api-keys.ts create my-project');
-  console.error('  SC2_UPLOAD_SECRET=xxx bun run scripts/manage-api-keys.ts revoke my-project');
+  console.error('Usage, from pages/:');
+  console.error('  SC2_UPLOAD_SECRET=xxx npx tsx ../scripts/manage-api-keys.ts list');
+  console.error('  SC2_UPLOAD_SECRET=xxx npx tsx ../scripts/manage-api-keys.ts create my-project');
+  console.error('  SC2_UPLOAD_SECRET=xxx npx tsx ../scripts/manage-api-keys.ts revoke my-project');
   process.exit(1);
 }
 
