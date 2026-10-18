@@ -59,8 +59,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (!response.ok) {
       const errorText = await response.text();
       console.error('Gemini error:', errorText);
-      return new Response(JSON.stringify({ error: 'AI service error' }), {
-        status: 502,
+      return new Response(JSON.stringify({ error: response.status === 429
+        ? 'The AI is busy right now. Please try again in a minute.'
+        : 'AI service error' }), {
+        status: response.status === 429 ? 429 : 503,
         headers: { 'Content-Type': 'application/json' }
       });
     }

@@ -1,6 +1,6 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GEMINI_URL, GEMINI_MODEL, geminiChat } from '../functions/_gemini.ts';
+import { GEMINI_URL, GEMINI_MODEL, GEMINI_MODELS, geminiChat } from '../functions/_gemini.ts';
 import { onRequestPost as chat } from '../functions/api/chat.ts';
 import { onRequestPost as process } from '../functions/api/process.ts';
 import { FakeBucket, makeContext, makeEnv } from './fake-r2.ts';
@@ -60,7 +60,7 @@ test('processing an existing transcript writes Gemini title, summary, scenes and
     assert.equal(init?.method, 'POST');
     assert.equal(new Headers(init?.headers).get('Authorization'), `Bearer ${env.GEMINI_API_KEY}`);
     const body = JSON.parse(init?.body as string);
-    assert.equal(body.model, GEMINI_MODEL);
+    assert.equal(body.model, GEMINI_MODELS[0]);
     assert.equal(body.reasoning_effort, 'minimal');
     assert.equal(body.max_tokens, limits[calls]);
     assert.equal(body.messages[1].content, calls < 2 ? transcript : calls === 2
@@ -99,7 +99,7 @@ for (const classifyOnly of [false, true]) {
       assert.equal(String(input), GEMINI_URL);
       assert.equal(new Headers(init?.headers).get('Authorization'), `Bearer ${env.GEMINI_API_KEY}`);
       const body = JSON.parse(init?.body as string);
-      assert.equal(body.model, GEMINI_MODEL);
+      assert.equal(body.model, GEMINI_MODELS[0]);
       assert.equal(body.reasoning_effort, 'minimal');
       assert.equal(body.max_tokens, calls === 0 ? 200 : 300);
       if (calls === 0) {
@@ -131,8 +131,8 @@ for (const classifyOnly of [false, true]) {
 
 test('geminiChat supports omitted token limits and passes through provider errors', async t => {
   const messages = [{ role: 'user', content: 'Hello' }];
-  const providerResponse = new Response('rate limited', { status: 429 });
-  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+  const providerResponse = new Response('provider error', { status: 500 });
+  const fetch = t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     assert.equal(String(input), 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
     assert.equal(init?.method, 'POST');
     assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer key');
@@ -142,4 +142,76 @@ test('geminiChat supports omitted token limits and passes through provider error
     return providerResponse;
   });
   assert.equal(await geminiChat('key', { messages }), providerResponse);
+  assert.equal(fetch.mock.callCount(), 1);
 });
+
+test('Gemini models are ordered with the original model first', () => {
+  assert.deepEqual(GEMINI_MODELS, ['gemini-3-flash-preview', 'gemini-3.5-flash', 'gemini-3.5-flash-lite']);
+  assert.equal(GEMINI_MODEL, GEMINI_MODELS[0]);
+});
+
+for (const status of [429, 404]) {
+  test(`geminiChat falls back from ${status} to the second model`, async t => {
+    const messages = [{ role: 'user', content: 'Hello' }];
+    const models: string[] = [];
+    const providerResponse = Response.json({ choices: [{ message: { content: 'Hello back' } }] });
+    const fetch = t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      assert.equal(String(input), GEMINI_URL);
+      assert.equal(init?.method, 'POST');
+      assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer key');
+      const body = JSON.parse(init?.body as string);
+      models.push(body.model);
+      assert.deepEqual(body, { model: GEMINI_MODELS[models.length - 1], reasoning_effort: 'minimal', messages, max_tokens: 50 });
+      return models.length === 1 ? new Response('try another model', { status }) : providerResponse;
+    });
+    assert.equal(await geminiChat('key', { messages, max_tokens: 50 }), providerResponse);
+    assert.deepEqual(models, ['gemini-3-flash-preview', 'gemini-3.5-flash']);
+    assert.equal(fetch.mock.callCount(), 2);
+  });
+
+  test(`geminiChat returns the last response when every model returns ${status}`, async t => {
+    const responses = GEMINI_MODELS.map(model => new Response(model, { status }));
+    const models: string[] = [];
+    const fetch = t.mock.method(globalThis, 'fetch', async (_input: RequestInfo | URL, init?: RequestInit) => {
+      models.push(JSON.parse(init?.body as string).model);
+      return responses[models.length - 1];
+    });
+    const response = await geminiChat('key', { messages: [{ role: 'user', content: 'Hello' }] });
+    assert.equal(response, responses[2]);
+    assert.equal(response.status, status);
+    assert.equal(await response.text(), 'gemini-3.5-flash-lite');
+    assert.deepEqual(models, GEMINI_MODELS);
+    assert.equal(fetch.mock.callCount(), 3);
+  });
+}
+
+test('geminiChat propagates network exceptions without falling back', async t => {
+  const error = new Error('network unavailable');
+  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw error; });
+  await assert.rejects(geminiChat('key', { messages: [] }), error);
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+for (const status of [429, 500, 404]) {
+  test(`chat returns viewer-safe JSON for provider ${status}`, async t => {
+    const bucket = new FakeBucket();
+    bucket.objects.set('vid.json', JSON.stringify({ transcript: 'A recording transcript.' }));
+    const env = { ...makeEnv(bucket), GEMINI_API_KEY: 'key' };
+    const models: string[] = [];
+    const fetch = t.mock.method(globalThis, 'fetch', async (_input: RequestInfo | URL, init?: RequestInit) => {
+      models.push(JSON.parse(init?.body as string).model);
+      return new Response('provider error', { status });
+    });
+    const response = await chat(makeContext(new Request('https://screencast2.com/api/chat', {
+      method: 'POST',
+      body: JSON.stringify({ id: 'vid', messages: [{ role: 'user', content: 'What happened?' }] }),
+    }), env));
+    assert.equal(response.status, status === 429 ? 429 : 503);
+    assert.equal(response.headers.get('Content-Type'), 'application/json');
+    assert.deepEqual(await response.json(), { error: status === 429
+      ? 'The AI is busy right now. Please try again in a minute.'
+      : 'AI service error' });
+    assert.deepEqual(models, status === 500 ? [GEMINI_MODELS[0]] : GEMINI_MODELS);
+    assert.equal(fetch.mock.callCount(), status === 500 ? 1 : 3);
+  });
+}
