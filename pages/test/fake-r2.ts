@@ -45,7 +45,7 @@ export function makeEnv(bucket = new FakeBucket()) {
       };
     },
   };
-  return { VIDEOS: bucket as unknown as R2Bucket, UPLOAD_SECRET: 'internal-test-secret', AI: ai as unknown as Ai & typeof ai, OPENROUTER: '' };
+  return { VIDEOS: bucket as unknown as R2Bucket, UPLOAD_SECRET: 'internal-test-secret', AI: ai as unknown as Ai & typeof ai, GEMINI_API_KEY: '' };
 }
 
 export function makeContext(request: Request, env: ReturnType<typeof makeEnv>) {

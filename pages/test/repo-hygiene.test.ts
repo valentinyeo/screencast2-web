@@ -44,3 +44,13 @@ test('no file gains code comments', () => {
     .map(([f, n]) => `${f}: ${baseline[f] ?? 0} -> ${n}`);
   assert.deepEqual(grew, [], 'no new code comments; put the why in a name, a type, a test or the ticket');
 });
+
+test('Pages functions cannot use the retired AI host or binding', () => {
+  const forbidden = new RegExp(['open' + 'router\\.ai', 'OPEN' + 'ROUTER'].join('|'));
+  for (const p of files(join(root, 'pages/functions'))) {
+    assert.doesNotMatch(readFileSync(p, 'utf8'), forbidden, relative(root, p));
+  }
+  for (const retired of ['https://' + 'open' + 'router.ai/api/v1/chat/completions', 'OPEN' + 'ROUTER']) {
+    assert.throws(() => assert.doesNotMatch(retired, forbidden), assert.AssertionError);
+  }
+});

@@ -6,7 +6,7 @@ interface Env {
   VIDEOS: R2Bucket;
   UPLOAD_SECRET: string;
   AI: Ai;
-  OPENROUTER: string;
+  GEMINI_API_KEY: string;
 }
 
 function generateId(length = 8): string {

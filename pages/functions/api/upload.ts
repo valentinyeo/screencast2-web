@@ -5,7 +5,7 @@ interface Env {
   VIDEOS: R2Bucket;
   UPLOAD_SECRET: string;
   AI: Ai;
-  OPENROUTER: string;
+  GEMINI_API_KEY: string;
 }
 
 function generateId(length = 8): string {
@@ -93,7 +93,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       } catch {}
     }
 
-    if (!hasTranscript && (context.env.AI || context.env.OPENROUTER)) {
+    if (!hasTranscript && (context.env.AI || context.env.GEMINI_API_KEY)) {
       const processUrl = new URL('/api/process', context.request.url).toString();
       context.waitUntil(
         fetch(processUrl, {

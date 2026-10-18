@@ -1,6 +1,7 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
+import { GEMINI_URL, GEMINI_MODEL } from '../functions/_gemini.ts';
 import * as chat from '../functions/api/chat.ts';
 import { onRequestGet as viewPage } from '../functions/[id].ts';
 import { FakeBucket, makeContext, makeEnv } from './fake-r2.ts';
@@ -46,8 +47,8 @@ for (const [name, body] of invalidBodies) {
   test(`item 7: ${name} returns 400 without contacting the provider, even without a key`, async t => {
     let calls = 0;
     t.mock.method(globalThis, 'fetch', async () => { calls++; assert.fail('invalid input reached provider'); });
-    for (const OPENROUTER of ['', 'provider-key']) {
-      const response = await chat.onRequestPost(makeContext(request(body), { ...makeEnv(), OPENROUTER }));
+    for (const GEMINI_API_KEY of ['', 'provider-key']) {
+      const response = await chat.onRequestPost(makeContext(request(body), { ...makeEnv(), GEMINI_API_KEY }));
       assert.equal(response.status, 400);
       assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
     }
@@ -73,7 +74,7 @@ for (const [name, metadata] of [
     t.mock.method(globalThis, 'fetch', async () => { calls++; assert.fail('missing transcript reached provider'); });
     const bucket = new FakeBucket();
     if (metadata !== undefined) bucket.objects.set('vid.json', JSON.stringify(metadata));
-    const response = await chat.onRequestPost(makeContext(request({ id: 'vid', messages }), { ...makeEnv(bucket), OPENROUTER: 'provider-key' }));
+    const response = await chat.onRequestPost(makeContext(request({ id: 'vid', messages }), { ...makeEnv(bucket), GEMINI_API_KEY: 'provider-key' }));
     assert.equal(response.status, 404);
     assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
     assert.equal(calls, 0);
@@ -86,11 +87,11 @@ test('item 7: a real recording uses its server transcript and returns the provid
   let calls = 0;
   t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     calls++;
-    assert.equal(String(input), 'https://openrouter.ai/api/v1/chat/completions');
+    assert.equal(String(input), GEMINI_URL);
     assert.equal(init?.method, 'POST');
     assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer provider-key');
     const body = JSON.parse(init?.body as string);
-    assert.equal(body.model, 'google/gemini-3-flash-preview');
+    assert.equal(body.model, GEMINI_MODEL);
     assert.equal(body.max_tokens, 500);
     assert.equal(body.messages[0].role, 'system');
     assert.ok(body.messages[0].content.includes('Server transcript: the demo succeeded.'));
@@ -98,7 +99,7 @@ test('item 7: a real recording uses its server transcript and returns the provid
     assert.deepEqual(body.messages.slice(1), messages);
     return Response.json({ choices: [{ message: { content: 'The demo succeeded.' } }] });
   });
-  const response = await chat.onRequestPost(makeContext(request({ id: 'vid', messages, transcript: 'CLIENT INJECTION' }), { ...makeEnv(bucket), OPENROUTER: 'provider-key' }));
+  const response = await chat.onRequestPost(makeContext(request({ id: 'vid', messages, transcript: 'CLIENT INJECTION' }), { ...makeEnv(bucket), GEMINI_API_KEY: 'provider-key' }));
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { reply: 'The demo succeeded.' });
   assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
@@ -119,12 +120,13 @@ test('item 7: transcripts are capped at 60000 characters and boundary-size messa
     assert.deepEqual(body.messages.slice(1), history);
     return Response.json({ choices: [{ message: { content: 'reply' } }] });
   });
-  assert.equal((await chat.onRequestPost(makeContext(request({ id, messages: history }), { ...makeEnv(bucket), OPENROUTER: 'key' }))).status, 200);
+  assert.equal((await chat.onRequestPost(makeContext(request({ id, messages: history }), { ...makeEnv(bucket), GEMINI_API_KEY: 'key' }))).status, 200);
 });
 
 test('item 7: a valid request without an AI key still returns 503', async () => {
   const response = await chat.onRequestPost(makeContext(request({ id: 'vid', messages }), makeEnv()));
   assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: 'GEMINI_API_KEY not configured' });
   assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
 });
 
