@@ -6,7 +6,7 @@ pages_build_output_dir = "public"
 
 # Secrets set in Cloudflare Pages dashboard (not in repo for security):
 # UPLOAD_SECRET - Auth token for upload and process APIs
-# OPENROUTER - OpenRouter API key for title/summary generation
+# GEMINI_API_KEY - Google AI Studio key (1Password vault "Yeo UX Agents", item "Google Gemini Screencast2 Free API") for titles, summaries, scenes, topics, screenshot titles and chat
 
 [[r2_buckets]]
 binding = "VIDEOS"

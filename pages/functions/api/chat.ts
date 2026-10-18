@@ -1,5 +1,7 @@
+import { geminiChat } from '../_gemini';
+
 interface Env {
-  OPENROUTER: string;
+  GEMINI_API_KEY: string;
   VIDEOS: R2Bucket;
 }
 
@@ -25,9 +27,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     });
   }
 
-  const apiKey = context.env.OPENROUTER;
+  const apiKey = context.env.GEMINI_API_KEY;
   if (!apiKey) {
-    return new Response(JSON.stringify({ error: 'Chat not configured' }), {
+    return new Response(JSON.stringify({ error: 'GEMINI_API_KEY not configured' }), {
       status: 503,
       headers: { 'Content-Type': 'application/json' }
     });
@@ -43,30 +45,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       });
     }
 
-    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`,
-        'HTTP-Referer': 'https://screencast2.com',
-        'X-Title': 'Screencast 2'
-      },
-      body: JSON.stringify({
-        model: 'google/gemini-3-flash-preview',
-        messages: [
-          {
-            role: 'system',
-            content: `You are a helpful assistant that answers questions about a video based on its transcript. Be concise and helpful. Here is the transcript:\n\n${meta.transcript.slice(0, 60000)}`
-          },
-          ...body.messages.map(({ role, content }) => ({ role, content }))
-        ],
-        max_tokens: 500
-      })
+    const response = await geminiChat(apiKey, {
+      messages: [
+        {
+          role: 'system',
+          content: `You are a helpful assistant that answers questions about a video based on its transcript. Be concise and helpful. Here is the transcript:\n\n${meta.transcript.slice(0, 60000)}`
+        },
+        ...body.messages.map(({ role, content }) => ({ role, content }))
+      ],
+      max_tokens: 500
     });
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error('OpenRouter error:', errorText);
+      console.error('Gemini error:', errorText);
       return new Response(JSON.stringify({ error: 'AI service error' }), {
         status: 502,
         headers: { 'Content-Type': 'application/json' }

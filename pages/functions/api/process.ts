@@ -1,3 +1,4 @@
+import { geminiChat } from '../_gemini';
 import type { Ai } from '@cloudflare/workers-types';
 import { TopicAssignment, slugify, readTopicsIndex, updateTopicsIndex } from '../_topics-utils';
 import { listingMeta } from '../_listing-meta';
@@ -6,7 +7,7 @@ interface Env {
   VIDEOS: R2Bucket;
   UPLOAD_SECRET: string;
   AI: Ai;
-  OPENROUTER: string;
+  GEMINI_API_KEY: string;
 }
 
 interface Scene {
@@ -81,41 +82,31 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
   if (!options?.classifyOnly) {
     if (isScreenshot) {
       // Screenshot: use vision model to generate title and description
-      if (!env.OPENROUTER) {
-        return { success: false, error: 'OPENROUTER API key not configured' };
+      if (!env.GEMINI_API_KEY) {
+        return { success: false, error: 'GEMINI_API_KEY not configured' };
       }
 
       try {
         const imageBytes = await mediaObj!.arrayBuffer();
         const base64 = arrayBufferToBase64(imageBytes);
 
-        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${env.OPENROUTER}`,
-            'HTTP-Referer': 'https://screencast2.com',
-            'X-Title': 'Screencast 2'
-          },
-          body: JSON.stringify({
-            model: 'google/gemini-3-flash-preview',
-            messages: [
-              {
-                role: 'user',
-                content: [
-                  {
-                    type: 'image_url',
-                    image_url: { url: `data:image/png;base64,${base64}` }
-                  },
-                  {
-                    type: 'text',
-                    text: 'Generate a JSON object with two fields: "title" (3-6 word descriptive title for this screenshot) and "description" (1-2 sentence description of what the screenshot shows). Return ONLY valid JSON, no markdown.'
-                  }
-                ]
-              }
-            ],
-            max_tokens: 200
-          })
+        const response = await geminiChat(env.GEMINI_API_KEY, {
+          messages: [
+            {
+              role: 'user',
+              content: [
+                {
+                  type: 'image_url',
+                  image_url: { url: `data:image/png;base64,${base64}` }
+                },
+                {
+                  type: 'text',
+                  text: 'Generate a JSON object with two fields: "title" (3-6 word descriptive title for this screenshot) and "description" (1-2 sentence description of what the screenshot shows). Return ONLY valid JSON, no markdown.'
+                }
+              ]
+            }
+          ],
+          max_tokens: 200
         });
 
         if (response.ok) {
@@ -174,30 +165,20 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
       // Step 2: Generate title from transcript
       // Skip if filename already looks like an AI-generated title (contains spaces = human-readable)
       const hasGoodTitle = meta.filename && meta.filename.includes(' ') && !meta.filename.startsWith('SC2-');
-      if (transcript.length > 10 && !hasGoodTitle && env.OPENROUTER) {
+      if (transcript.length > 10 && !hasGoodTitle && env.GEMINI_API_KEY) {
         try {
-          const titleResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${env.OPENROUTER}`,
-              'HTTP-Referer': 'https://screencast2.com',
-              'X-Title': 'Screencast 2'
-            },
-            body: JSON.stringify({
-              model: 'google/gemini-3-flash-preview',
-              messages: [
-                {
-                  role: 'system',
-                  content: 'Generate a short, descriptive title (3-6 words) for this video based on its transcript. Return ONLY the title, no quotes or explanation.'
-                },
-                {
-                  role: 'user',
-                  content: transcript.slice(0, 2000)
-                }
-              ],
-              max_tokens: 50
-            })
+          const titleResponse = await geminiChat(env.GEMINI_API_KEY, {
+            messages: [
+              {
+                role: 'system',
+                content: 'Generate a short, descriptive title (3-6 words) for this video based on its transcript. Return ONLY the title, no quotes or explanation.'
+              },
+              {
+                role: 'user',
+                content: transcript.slice(0, 2000)
+              }
+            ],
+            max_tokens: 50
           });
 
           if (titleResponse.ok) {
@@ -213,22 +194,13 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
       }
 
       // Step 3: Generate summary from transcript
-      if (transcript.length > 10 && !meta.summary && env.OPENROUTER) {
+      if (transcript.length > 10 && !meta.summary && env.GEMINI_API_KEY) {
         try {
-          const summaryResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${env.OPENROUTER}`,
-              'HTTP-Referer': 'https://screencast2.com',
-              'X-Title': 'Screencast 2'
-            },
-            body: JSON.stringify({
-              model: 'google/gemini-3-flash-preview',
-              messages: [
-                {
-                  role: 'system',
-                  content: `Summarize this video transcript following these strict rules:
+          const summaryResponse = await geminiChat(env.GEMINI_API_KEY, {
+            messages: [
+              {
+                role: 'system',
+                content: `Summarize this video transcript following these strict rules:
 - Format as HTML (no markdown, no code blocks)
 - Maximum 2 sentences per paragraph
 - Maximum 20 words per sentence where possible
@@ -240,14 +212,13 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
 - NEVER use these words: delve, embark, enlightening, esteemed, shed light, craft, imagine, realm, game-changer, unlock, discover, revolutionize, landscape, navigate, utilize, leverage, testament, robust, streamline, enhance, optimize, facilitate, empower, innovative, cutting-edge, state-of-the-art, paradigm, synergy, holistic, comprehensive, dynamic, proactive, strategic
 - Keep it brief and scannable
 - Preserve the human voice and context`
-                },
-                {
-                  role: 'user',
-                  content: transcript
-                }
-              ],
-              max_tokens: 300
-            })
+              },
+              {
+                role: 'user',
+                content: transcript
+              }
+            ],
+            max_tokens: 300
           });
 
           if (summaryResponse.ok) {
@@ -263,7 +234,7 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
       }
 
       // Step 4: Scene detection from transcript segments
-      if (transcriptSegments.length > 1 && !meta.scenes && env.OPENROUTER) {
+      if (transcriptSegments.length > 1 && !meta.scenes && env.GEMINI_API_KEY) {
         try {
           const segmentsForAI = transcriptSegments.map(seg => ({
             start: seg.start,
@@ -271,20 +242,11 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
             text: seg.text
           }));
 
-          const sceneResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${env.OPENROUTER}`,
-              'HTTP-Referer': 'https://screencast2.com',
-              'X-Title': 'Screencast 2'
-            },
-            body: JSON.stringify({
-              model: 'google/gemini-3-flash-preview',
-              messages: [
-                {
-                  role: 'system',
-                  content: `You are a video scene analyzer. Given timestamped transcript segments, identify distinct scenes where the topic, activity, or visual context changes.
+          const sceneResponse = await geminiChat(env.GEMINI_API_KEY, {
+            messages: [
+              {
+                role: 'system',
+                content: `You are a video scene analyzer. Given timestamped transcript segments, identify distinct scenes where the topic, activity, or visual context changes.
 
 Rules:
 - Return a JSON array of scenes
@@ -298,14 +260,13 @@ Rules:
 
 Example output:
 [{"title":"Setting Up the Project","summary":"Creating a new React project with TypeScript configuration.","startTime":0,"endTime":45},{"title":"Adding Components","summary":"Building the header and navigation components.","startTime":45,"endTime":120}]`
-                },
-                {
-                  role: 'user',
-                  content: JSON.stringify(segmentsForAI)
-                }
-              ],
-              max_tokens: 1000
-            })
+              },
+              {
+                role: 'user',
+                content: JSON.stringify(segmentsForAI)
+              }
+            ],
+            max_tokens: 1000
           });
 
           if (sceneResponse.ok) {
@@ -339,7 +300,7 @@ Example output:
   }
 
   // Fallback: if classifyOnly but not enough content to classify, generate content for screenshots
-  if (options?.classifyOnly && isScreenshot && env.OPENROUTER) {
+  if (options?.classifyOnly && isScreenshot && env.GEMINI_API_KEY) {
     const title = updates.filename || meta.filename || '';
     const summary = (updates.summary || meta.summary || '').replace(/<[^>]+>/g, '');
     let fallbackContent = '';
@@ -351,33 +312,23 @@ Example output:
         const imageBytes = await mediaObj!.arrayBuffer();
         const base64 = arrayBufferToBase64(imageBytes);
 
-        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${env.OPENROUTER}`,
-            'HTTP-Referer': 'https://screencast2.com',
-            'X-Title': 'Screencast 2'
-          },
-          body: JSON.stringify({
-            model: 'google/gemini-3-flash-preview',
-            messages: [
-              {
-                role: 'user',
-                content: [
-                  {
-                    type: 'image_url',
-                    image_url: { url: `data:image/png;base64,${base64}` }
-                  },
-                  {
-                    type: 'text',
-                    text: 'Generate a JSON object with two fields: "title" (3-6 word descriptive title for this screenshot) and "description" (1-2 sentence description of what the screenshot shows). Return ONLY valid JSON, no markdown.'
-                  }
-                ]
-              }
-            ],
-            max_tokens: 200
-          })
+        const response = await geminiChat(env.GEMINI_API_KEY, {
+          messages: [
+            {
+              role: 'user',
+              content: [
+                {
+                  type: 'image_url',
+                  image_url: { url: `data:image/png;base64,${base64}` }
+                },
+                {
+                  type: 'text',
+                  text: 'Generate a JSON object with two fields: "title" (3-6 word descriptive title for this screenshot) and "description" (1-2 sentence description of what the screenshot shows). Return ONLY valid JSON, no markdown.'
+                }
+              ]
+            }
+          ],
+          max_tokens: 200
         });
 
         if (response.ok) {
@@ -399,7 +350,7 @@ Example output:
   }
 
   // Step 5: Topic classification
-  if ((!meta.topics || options?.classifyOnly) && env.OPENROUTER) {
+  if ((!meta.topics || options?.classifyOnly) && env.GEMINI_API_KEY) {
     try {
       // Get existing topic labels for reuse
       const topicsIndex = await readTopicsIndex(env.VIDEOS);
@@ -424,26 +375,17 @@ Example output:
           ? `\n\nExisting topics (REUSE these when applicable, using the exact same label): ${existingLabels.join(', ')}`
           : '';
 
-        const classifyResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${env.OPENROUTER}`,
-            'HTTP-Referer': 'https://screencast2.com',
-            'X-Title': 'Screencast 2'
-          },
-          body: JSON.stringify({
-            model: 'google/gemini-3-flash-preview',
-            messages: [
-              {
-                role: 'system',
-                content: `Identify 1-5 specific projects, products, tools, or services mentioned in or shown in this screencast/screenshot. Return a JSON array of objects with "label" (Title Case proper noun) and "confidence" (0.0-1.0).
+        const classifyResponse = await geminiChat(env.GEMINI_API_KEY, {
+          messages: [
+            {
+              role: 'system',
+              content: `Identify 1-5 specific projects, products, tools, or services mentioned in or shown in this screencast/screenshot. Return a JSON array of objects with "label" (Title Case proper noun) and "confidence" (0.0-1.0).
 
 What to extract:
 - Project names (e.g., "Hypertask", "Screencast2", "inne", "Tiny Dictation")
 - Product/app names (e.g., "Figma", "VS Code", "Chrome DevTools", "Vercel")
 - Specific technologies/frameworks (e.g., "React", "Cloudflare Workers", "TypeScript", "D1 Database")
-- Service names (e.g., "GitHub Actions", "OpenRouter", "Workers AI", "R2 Storage")
+- Service names (e.g., "GitHub Actions", "Google Gemini", "Workers AI", "R2 Storage")
 - Website/platform names visible in the content
 
 What to NEVER return:
@@ -455,14 +397,13 @@ Rules:
 - Only add a new topic if nothing existing fits
 - Confidence must be >= 0.6 to include
 - Return ONLY valid JSON array, no markdown${existingLabelsStr}`
-              },
-              {
-                role: 'user',
-                content: contentForClassification
-              }
-            ],
-            max_tokens: 300
-          })
+            },
+            {
+              role: 'user',
+              content: contentForClassification
+            }
+          ],
+          max_tokens: 300
         });
 
         if (classifyResponse.ok) {

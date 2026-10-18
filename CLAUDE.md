@@ -28,9 +28,9 @@ Tickets: Hypertask board 8780 (prefix SCRE), https://app.hypertask.ai/project?id
 
 ## AI
 
-- Videos: Cloudflare Workers AI Whisper (whisper-large-v3-turbo) writes the transcript through the Pages AI binding (free daily allowance), skipped above 25 MB; then Gemini 3 Flash through OpenRouter writes the title, summary, chapters and topics.
+- Videos: Cloudflare Workers AI Whisper (whisper-large-v3-turbo) writes the transcript through the Pages AI binding (free daily allowance), skipped above 25 MB; then Google Gemini 3 Flash directly writes titles, summaries, scenes and topics.
 - Screenshots: Gemini 3 Flash writes the title, description and topics.
-- Settings on the Pages project, never in the repo: `UPLOAD_SECRET`, `OPENROUTER`. Keys live in 1Password.
+- Settings on the Pages project, never in the repo: `UPLOAD_SECRET`, `GEMINI_API_KEY`. The latter is the Google AI Studio key for titles, summaries, scenes, topics, screenshot titles and chat: 1Password vault "Yeo UX Agents", item "Google Gemini Screencast2 Free API".
 
 ## Upload keys
 
