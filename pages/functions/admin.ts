@@ -1,12 +1,15 @@
+import { requireAccess } from './_access';
 import { readTopicsIndex } from './_topics-utils';
 import { listAllR2Objects } from './_r2-list';
 
 interface Env {
   VIDEOS: R2Bucket;
-  UPLOAD_SECRET: string;
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
+  const denied = await requireAccess(context.request);
+  if (denied) return denied;
+
   const objects = await listAllR2Objects(context.env.VIDEOS);
 
   const videoMap = new Map<string, { id: string; date: string; size: number; ext: string; hasJson: boolean }>();
@@ -606,7 +609,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   </div>
 
   <script>
-    const UPLOAD_SECRET = ${JSON.stringify(context.env.UPLOAD_SECRET || '')};
     const PAGE_SIZE = 12;
 
     const allVideos = ${JSON.stringify(enrichedVideos)};
@@ -882,9 +884,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       addLog('Starting AI processing for ' + id + '...', 'info');
 
       try {
-        const res = await fetch('/api/process', {
+        const res = await fetch('/api/admin/process', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id, force: hasJson })
         });
         const data = await res.json();
@@ -928,7 +930,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       try {
         const res = await fetch('/api/admin/rebuild-topics', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET }
+          headers: { 'Content-Type': 'application/json' }
         });
         const data = await res.json();
         if (res.ok && data.success) {
@@ -981,9 +983,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         btn.textContent = (processed + failed + 1) + ' / ' + allUnclassified.length;
         addLog('Classifying ' + item.id + ' (' + item.type + ')...', 'info');
         try {
-          const res = await fetch('/api/process', {
+          const res = await fetch('/api/admin/process', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ id: item.id, classifyOnly: true })
           });
           const data = await res.json();
@@ -1032,9 +1034,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         btn.textContent = (processed + failed + 1) + ' / ' + unprocessed.length;
         addLog('Processing ' + baseId + '...', 'info');
         try {
-          const res = await fetch('/api/process', {
+          const res = await fetch('/api/admin/process', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ id: baseId })
           });
           const data = await res.json();
@@ -1091,7 +1093,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         }
 
         const id = generateId();
-        const endpoint = isVideo ? '/api/upload' : '/api/upload-screenshot';
+        const endpoint = isVideo ? '/api/admin/upload' : '/api/admin/upload-screenshot';
         const fieldName = isVideo ? 'video' : 'screenshot';
 
         addLog('[' + (i + 1) + '/' + files.length + '] ' + file.name + ' (' + formatSize(file.size) + ') → ' + id, 'info');
@@ -1105,9 +1107,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           if (isScreenshot) {
             addLog('  Processing ' + id + '...', 'info');
             try {
-              const res = await fetch('/api/process', {
+              const res = await fetch('/api/admin/process', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ id })
               });
               const data = await res.json();
@@ -1174,7 +1176,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
         xhr.onerror = () => reject(new Error('Network error'));
         xhr.open('POST', endpoint);
-        xhr.setRequestHeader('Authorization', 'Bearer ' + UPLOAD_SECRET);
         xhr.send(formData);
       });
     }

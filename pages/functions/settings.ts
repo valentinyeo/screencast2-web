@@ -1,19 +1,11 @@
+import { isAdmin } from './_access';
+
 interface Env {
   VIDEOS: R2Bucket;
 }
 
-function isAdmin(request: Request): boolean {
-  try {
-    const cookie = request.headers.get('cookie') || '';
-    const match = cookie.match(/CF_Authorization=([^;]+)/);
-    if (!match) return false;
-    const payload = JSON.parse(atob(match[1].split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    return !!payload.email;
-  } catch { return false; }
-}
-
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  if (!isAdmin(context.request)) {
+  if (!await isAdmin(context.request)) {
     return new Response('Forbidden', { status: 403 });
   }
 
