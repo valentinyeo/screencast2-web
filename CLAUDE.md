@@ -28,9 +28,9 @@ Tickets: Hypertask board 8780 (prefix SCRE), https://app.hypertask.ai/project?id
 
 ## AI
 
-- Videos: Groq Whisper (whisper-large-v3) writes the transcript, skipped above Groq's 25 MB limit; then Gemini 3 Flash through OpenRouter writes the title, summary, chapters and topics.
+- Videos: Cloudflare Workers AI Whisper (whisper-large-v3-turbo) writes the transcript through the Pages AI binding (free daily allowance), skipped above 25 MB; then Gemini 3 Flash through OpenRouter writes the title, summary, chapters and topics.
 - Screenshots: Gemini 3 Flash writes the title, description and topics.
-- Settings on the Pages project, never in the repo: `UPLOAD_SECRET`, `GROQ_API_KEY`, `OPENROUTER`. Keys live in 1Password.
+- Settings on the Pages project, never in the repo: `UPLOAD_SECRET`, `OPENROUTER`. Keys live in 1Password.
 
 ## Upload keys
 

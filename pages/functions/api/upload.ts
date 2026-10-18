@@ -1,9 +1,10 @@
+import type { Ai } from '@cloudflare/workers-types';
 import { checkUploadAuth, corsHeaders } from '../_api-keys';
 
 interface Env {
   VIDEOS: R2Bucket;
   UPLOAD_SECRET: string;
-  GROQ_API_KEY: string;
+  AI: Ai;
   OPENROUTER: string;
 }
 
@@ -92,8 +93,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       } catch {}
     }
 
-    // Trigger server-side AI processing in background if no transcript exists
-    if (!hasTranscript && (context.env.GROQ_API_KEY || context.env.OPENROUTER)) {
+    if (!hasTranscript && (context.env.AI || context.env.OPENROUTER)) {
       const processUrl = new URL('/api/process', context.request.url).toString();
       context.waitUntil(
         fetch(processUrl, {

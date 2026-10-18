@@ -6,9 +6,11 @@ pages_build_output_dir = "public"
 
 # Secrets set in Cloudflare Pages dashboard (not in repo for security):
 # UPLOAD_SECRET - Auth token for upload and process APIs
-# GROQ_API_KEY - Groq Whisper API key for transcription
 # OPENROUTER - OpenRouter API key for title/summary generation
 
 [[r2_buckets]]
 binding = "VIDEOS"
 bucket_name = "screencast2-videos"
+
+[ai]
+binding = "AI"
