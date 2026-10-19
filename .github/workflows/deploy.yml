@@ -30,3 +30,9 @@ jobs:
           accountId: "7865043d9ae730882b77f3d5d670c158"
           command: pages deploy public --project-name screencast2 --branch main
           workingDirectory: pages
+
+      - name: Check the live site
+        working-directory: pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx tsx ../scripts/live-check.ts https://screencast2.com --commit "$GITHUB_SHA"
