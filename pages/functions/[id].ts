@@ -96,6 +96,16 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       });
     }
 
+    if (!admin && !url.searchParams.has('login')) {
+      return new Response(null, {
+        status: 302,
+        headers: {
+          'Location': `/admin/edit/${id}`,
+          'Cache-Control': 'private, no-store'
+        }
+      });
+    }
+
     // ?edit → Serve HTML editor page
     const head = await context.env.VIDEOS.head(screenshotKey);
     if (!head) {

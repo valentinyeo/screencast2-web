@@ -1,3 +1,5 @@
+import { isAdmin } from '../_access';
+
 interface Env {
   VIDEOS: R2Bucket;
   UPLOAD_SECRET: string;
@@ -9,6 +11,18 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   // Validate it's a PNG key
   if (!id.endsWith('.png')) {
     return new Response('Not a screenshot', { status: 400 });
+  }
+
+  const admin = await isAdmin(context.request);
+  const url = new URL(context.request.url);
+  if (!admin && !url.searchParams.has('login')) {
+    return new Response(null, {
+      status: 302,
+      headers: {
+        'Location': `/admin/edit/${id}`,
+        'Cache-Control': 'private, no-store'
+      }
+    });
   }
 
   // Check it exists
