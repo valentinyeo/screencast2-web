@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { onRequestGet as viewPage } from '../functions/[id].ts';
 import { onRequestGet as editPage } from '../functions/edit/[id].ts';
+import { onRequestGet as adminEditPage } from '../functions/admin/edit/[id].ts';
 import { FakeBucket, makeContext, makeEnv } from './fake-r2.ts';
 
 const SENTINEL = 'sentinel-upload-secret-123';
@@ -26,14 +27,62 @@ async function render(handler: Function, path: string, id: string, cookie?: stri
   const ctx = makeContext(page(path, cookie), env()) as any;
   ctx.params = { id };
   const res: Response = await handler(ctx);
-  return { status: res.status, body: await res.text() };
+  return { status: res.status, headers: res.headers, body: await res.text() };
 }
 
 test('the public screenshot editor never contains the upload secret', async () => {
-  const r = await render(viewPage, '/abc.png?edit', 'abc.png');
+  const r = await render(viewPage, '/abc.png?edit&login=1', 'abc.png');
   assert.equal(r.status, 200);
   assert.ok(r.body.includes('/api/admin/save-screenshot'));
   assert.ok(!r.body.includes(SENTINEL));
+});
+
+test('a logged-out browser editor redirects through Access', async () => {
+  const r = await render(viewPage, '/abc.png?edit', 'abc.png');
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get('Location'), '/admin/edit/abc.png');
+  assert.equal(r.headers.get('Cache-Control'), 'private, no-store');
+});
+
+test('the screenshot editor login guard prevents a redirect loop', async () => {
+  const r = await render(viewPage, '/abc.png?edit&login=1', 'abc.png');
+  assert.equal(r.status, 200);
+  assert.ok(r.body.includes('/api/admin/save-screenshot'));
+});
+
+test('a forged login cookie still redirects the screenshot editor', async () => {
+  const r = await render(viewPage, '/abc.png?edit', 'abc.png', forgedAdmin);
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get('Location'), '/admin/edit/abc.png');
+  assert.equal(r.headers.get('Cache-Control'), 'private, no-store');
+});
+
+test('the admin editor hop returns to the public editor with the login guard', async () => {
+  const r = await render(adminEditPage, '/admin/edit/abc.png', 'abc.png');
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get('Location'), '/abc.png?edit=1&login=1');
+  assert.equal(r.headers.get('Cache-Control'), 'private, no-store');
+});
+
+test('the admin editor hop rejects invalid screenshot IDs', async () => {
+  for (const id of ['../evil.png', 'evil.js', 'https://x/a.png']) {
+    const r = await render(adminEditPage, '/admin/edit/' + id, id);
+    assert.equal(r.status, 400, id);
+    assert.equal(r.headers.get('Location'), null, id);
+  }
+});
+
+test('the old editor route redirects logged-out browsers through Access', async () => {
+  const r = await render(editPage, '/edit/abc.png', 'abc.png');
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get('Location'), '/admin/edit/abc.png');
+  assert.equal(r.headers.get('Cache-Control'), 'private, no-store');
+});
+
+test('the old editor login guard prevents a redirect loop', async () => {
+  const r = await render(editPage, '/edit/abc.png?login=1', 'abc.png');
+  assert.equal(r.status, 200);
+  assert.ok(r.body.includes('/api/admin/save-screenshot'));
 });
 
 test('a forged login cookie does not reveal the upload secret on a video page', async () => {
@@ -44,7 +93,8 @@ test('a forged login cookie does not reveal the upload secret on a video page', 
 });
 
 test('the old editor route never contains the upload secret', async () => {
-  const r = await render(editPage, '/edit/abc.png', 'abc.png', forgedAdmin);
+  const r = await render(editPage, '/edit/abc.png?login=1', 'abc.png', forgedAdmin);
+  assert.equal(r.status, 200);
   assert.ok(!r.body.includes(SENTINEL));
 });
 
