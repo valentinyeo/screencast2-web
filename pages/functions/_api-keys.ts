@@ -9,7 +9,7 @@ export interface ApiKeyEntry {
 
 interface ApiKeysFile {
   version: number;
-  keys: Record<string, ApiKeyEntry>; // keyed by sha256 hash of the key
+  keys: Record<string, ApiKeyEntry>;
 }
 
 const KEYS_FILE = '_api-keys.json';
@@ -20,7 +20,6 @@ export interface Env {
   UPLOAD_SECRET: string;
 }
 
-// SHA-256 hex digest of a key (Web Crypto is available in Workers + Node 22)
 async function sha256Hex(input: string): Promise<string> {
   const data = new TextEncoder().encode(input);
   const digest = await crypto.subtle.digest('SHA-256', data);
@@ -54,7 +53,6 @@ async function writeKeysFile(env: Env, file: ApiKeysFile): Promise<void> {
   });
 }
 
-// Create a new API key for a project. Returns the plaintext key (only shown once).
 export async function createApiKey(env: Env, project: string): Promise<string> {
   const key = generateApiKey();
   const hash = await sha256Hex(key);
@@ -64,7 +62,6 @@ export async function createApiKey(env: Env, project: string): Promise<string> {
   return key;
 }
 
-// Revoke a project's key(s). Returns number of keys revoked.
 export async function revokeApiKey(env: Env, project: string): Promise<number> {
   const file = await readKeysFile(env);
   let revoked = 0;
@@ -78,21 +75,17 @@ export async function revokeApiKey(env: Env, project: string): Promise<number> {
   return revoked;
 }
 
-// List keys (never the plaintext — just project + dates).
 export async function listApiKeys(env: Env): Promise<Array<ApiKeyEntry & { hash: string }>> {
   const file = await readKeysFile(env);
   return Object.entries(file.keys).map(([hash, entry]) => ({ ...entry, hash }));
 }
 
-// Validate a Bearer token: returns the project name if it's a valid, non-revoked
-// API key, or null. Updates lastUsed timestamp on valid use.
 export async function validateApiKey(env: Env, token: string): Promise<string | null> {
   if (!token.startsWith(KEY_PREFIX)) return null;
   const hash = await sha256Hex(token);
   const file = await readKeysFile(env);
   const entry = file.keys[hash];
   if (!entry || entry.revoked) return null;
-  // Fire-and-forget lastUsed update (don't block upload on this write)
   if (entry.lastUsed !== new Date().toISOString().slice(0, 10)) {
     file.keys[hash] = { ...entry, lastUsed: new Date().toISOString() };
     writeKeysFile(env, file).catch(() => {});
@@ -100,9 +93,6 @@ export async function validateApiKey(env: Env, token: string): Promise<string | 
   return entry.project;
 }
 
-// Full auth check used by upload endpoints: accepts either the internal
-// UPLOAD_SECRET or a valid per-project API key.
-// Returns { authorized, project } — project is set when an API key was used.
 export async function checkUploadAuth(
   request: Request,
   env: Env
@@ -112,19 +102,16 @@ export async function checkUploadAuth(
 
   if (!token) return { authorized: false };
 
-  // Internal shared secret (desktop app, MCP server, admin)
   if (env.UPLOAD_SECRET && token === env.UPLOAD_SECRET) {
     return { authorized: true, internal: true };
   }
 
-  // Per-project API key
   const project = await validateApiKey(env, token);
   if (project) return { authorized: true, project };
 
   return { authorized: false };
 }
 
-// CORS headers shared by upload endpoints
 export const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',

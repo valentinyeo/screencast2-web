@@ -1,9 +1,3 @@
-// Admin API key management endpoints
-// GET  /api/admin/api-keys           — list all keys (no plaintext shown)
-// POST /api/admin/api-keys           — create/revoke keys
-//   { action: "create", project: "name" } → returns { key: "sc2_live_..." }
-//   { action: "revoke", project: "name" }  → returns { revoked: number }
-// Auth: Bearer UPLOAD_SECRET
 
 import { createApiKey, revokeApiKey, listApiKeys, corsHeaders } from '../../_api-keys';
 
@@ -13,7 +7,6 @@ interface Env {
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  // Auth: UPLOAD_SECRET only (admin operation)
   const authHeader = context.request.headers.get('Authorization');
   if (authHeader !== `Bearer ${context.env.UPLOAD_SECRET}`) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
@@ -24,7 +17,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   try {
     const keys = await listApiKeys(context.env);
-    // Return metadata without the hash (not useful externally)
     const safe = keys.map(({ hash: _hash, ...rest }) => rest);
     return new Response(JSON.stringify({ success: true, keys: safe }), {
       headers: { 'Content-Type': 'application/json', ...corsHeaders }
@@ -38,7 +30,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 };
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  // Auth: UPLOAD_SECRET only (admin operation)
   const authHeader = context.request.headers.get('Authorization');
   if (authHeader !== `Bearer ${context.env.UPLOAD_SECRET}`) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
@@ -94,7 +85,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 };
 
-// Handle CORS preflight
 export const onRequestOptions: PagesFunction = async () => {
   return new Response(null, { headers: corsHeaders });
 };

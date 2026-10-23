@@ -1,17 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const self = fileURLToPath(import.meta.url);
-const baselinePath = fileURLToPath(new URL('./comment-baseline.json', import.meta.url));
 const SKIP = new Set(['node_modules', '.git', 'dist', '.wrangler']);
-const CODE = /\.(ts|js|mjs|html|css)$/;
 const BUN_FILE = /^bun\.lockb?$|^bunfig\.toml$/;
 const BUN_TEXT = [/^#!.*\bbun\b/m, /\bbunx?\s+(run|install|add|x|--watch)\b/, /@types\/bun\b|\bbun-types\b/];
-const COMMENT = /^\s*(\/\/|\/\*|<!--|\*(?!\s*[{,]))|[;{})]\s+\/\/\s/;
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -32,17 +30,11 @@ test('nothing in the repo needs bun, which is not installed', () => {
 });
 
 test('no file gains code comments', () => {
-  const counts: Record<string, number> = {};
-  for (const p of all.filter((p) => CODE.test(p))) {
-    const n = readFileSync(p, 'utf8').split('\n').filter((l) => COMMENT.test(l)).length;
-    if (n) counts[relative(root, p)] = n;
-  }
-  if (process.env.UPDATE_COMMENT_BASELINE) writeFileSync(baselinePath, JSON.stringify(counts, null, 2) + '\n');
-  const baseline: Record<string, number> = JSON.parse(readFileSync(baselinePath, 'utf8'));
-  const grew = Object.entries(counts)
-    .filter(([f, n]) => n > (baseline[f] ?? 0))
-    .map(([f, n]) => `${f}: ${baseline[f] ?? 0} -> ${n}`);
-  assert.deepEqual(grew, [], 'no new code comments; put the why in a name, a type, a test or the ticket');
+  const result = spawnSync(process.execPath, ['scripts/strip-comments.mjs', '--check'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.error?.message || result.stderr || result.stdout);
 });
 
 test('Pages functions cannot use the retired AI host or binding', () => {

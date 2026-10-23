@@ -6,7 +6,6 @@ interface Env {
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  // Simple auth check (optional for listing)
   const authHeader = context.request.headers.get('Authorization');
   const expectedAuth = `Bearer ${context.env.UPLOAD_SECRET}`;
 
@@ -20,7 +19,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   try {
     const objects = await listAllR2Objects(context.env.VIDEOS);
 
-    // Filter for screenshots (PNG files)
     const screenshots: Array<{
       id: string;
       filename: string;
@@ -42,7 +40,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       }
     }
 
-    // Sort by date (newest first)
     screenshots.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
     return new Response(JSON.stringify({
@@ -63,7 +60,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 };
 
-// Handle CORS preflight
 export const onRequestOptions: PagesFunction = async () => {
   return new Response(null, {
     headers: {

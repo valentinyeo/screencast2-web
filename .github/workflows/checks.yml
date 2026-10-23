@@ -16,6 +16,9 @@ jobs:
         working-directory: pages
     steps:
       - uses: actions/checkout@v4
+      - name: No code comments
+        working-directory: .
+        run: node scripts/strip-comments.mjs --check
       - uses: actions/setup-node@v4
         with:
           node-version: 22

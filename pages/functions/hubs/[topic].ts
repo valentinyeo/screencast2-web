@@ -13,7 +13,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     return new Response('Topic not found', { status: 404 });
   }
 
-  // Sort items by date (newest first)
   const sortedItems = [...topic.items].sort(
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
   );
@@ -239,7 +238,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       });
       shown += batch.length;
 
-      // Setup hover-to-play for videos
       grid.querySelectorAll('video:not([data-hover-bound])').forEach(video => {
         video.setAttribute('data-hover-bound', '1');
         video.playbackRate = 1.3;

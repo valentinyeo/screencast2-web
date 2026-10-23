@@ -18,7 +18,6 @@ function generateId(length = 8): string {
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  // Auth: internal UPLOAD_SECRET OR per-project API key
   const auth = await checkUploadAuth(context.request, context.env);
   if (!auth.authorized) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
@@ -40,8 +39,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       });
     }
 
-    // If no id provided, generate one. If an id is provided but already exists
-    // (from API-key projects), generate a fresh one rather than overwriting.
     if (!id) {
       id = generateId();
     } else {
@@ -52,16 +49,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     }
 
-    // Determine file extension
     const ext = video.name.endsWith('.mp4') ? 'mp4' : video.name.endsWith('.png') ? 'png' : 'webm';
 
-    // Upload video/screenshot
     const contentType = ext === 'png' ? 'image/png' : video.type || `video/${ext}`;
     await context.env.VIDEOS.put(`${id}.${ext}`, video.stream(), {
       httpMetadata: { contentType }
     });
 
-    // Upload metadata if provided
     if (metadata) {
       await context.env.VIDEOS.put(`${id}.json`, metadata, {
         httpMetadata: {
@@ -70,7 +64,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       });
     }
 
-    // Record attribution in metadata so the dashboard shows which project uploaded it
     if (auth.project) {
       try {
         const existingMeta = await context.env.VIDEOS.get(`${id}.json`);
@@ -84,7 +77,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     const url = `https://screencast2.com/${id}`;
 
-    // Check if metadata already has transcript — if so, skip server-side processing
     let hasTranscript = false;
     if (metadata) {
       try {
@@ -121,7 +113,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 };
 
-// Handle CORS preflight
 export const onRequestOptions: PagesFunction = async () => {
   return new Response(null, { headers: corsHeaders });
 };
