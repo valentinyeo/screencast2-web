@@ -10,7 +10,7 @@ permissions:
 jobs:
   typecheck-and-test:
     name: typecheck-and-test
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: pages
@@ -24,9 +24,7 @@ jobs:
       - run: npm ci
       - name: Check for code comments
         working-directory: .
-        run: |
-          node /home/valentin/projects/multiprompt/tools/strip-comments.mjs --check --exempt-file /home/valentin/projects/multiprompt/tools/strip-comments-exemptions.json .
-          node scripts/check-comments.mjs .
+        run: node tools/strip-comments.mjs --check .
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
