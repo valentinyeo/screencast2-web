@@ -1,12 +1,7 @@
 name = "screencast2"
-# account_id is set via CLOUDFLARE_ACCOUNT_ID env var (Pages doesn't support it in config)
-# Yeo UX account: 7865043d9ae730882b77f3d5d670c158
 compatibility_date = "2024-01-01"
 pages_build_output_dir = "public"
 
-# Secrets set in Cloudflare Pages dashboard (not in repo for security):
-# UPLOAD_SECRET - Auth token for upload and process APIs
-# GEMINI_API_KEY - Google AI Studio key (1Password vault "Yeo UX Agents", item "Google Gemini Screencast2 Free API") for titles, summaries, scenes, topics, screenshot titles and chat
 
 [[r2_buckets]]
 binding = "VIDEOS"

@@ -10,7 +10,7 @@ permissions:
 jobs:
   typecheck-and-test:
     name: typecheck-and-test
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     defaults:
       run:
         working-directory: pages
@@ -22,6 +22,11 @@ jobs:
           cache: npm
           cache-dependency-path: pages/package-lock.json
       - run: npm ci
+      - name: Check for code comments
+        working-directory: .
+        run: |
+          node /home/valentin/projects/multiprompt/tools/strip-comments.mjs --check --exempt-file /home/valentin/projects/multiprompt/tools/strip-comments-exemptions.json .
+          node scripts/check-comments.mjs .
       - run: npm run typecheck
       - run: npm test
       - run: npm run build

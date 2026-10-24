@@ -8,7 +8,6 @@ interface Env {
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const id = context.params.id as string;
 
-  // Validate it's a PNG key
   if (!id.endsWith('.png')) {
     return new Response('Not a screenshot', { status: 400 });
   }
@@ -25,7 +24,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     });
   }
 
-  // Check it exists
   const head = await context.env.VIDEOS.head(id);
   if (!head) {
     return new Response('Screenshot not found', { status: 404 });
@@ -53,7 +51,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       color: #fff;
     }
 
-    /* Toolbar */
     .toolbar {
       height: 48px;
       background: #0a0a0a;
@@ -90,7 +87,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .tool-btn.active { color: #fff; border-color: #0070f3; background: #0a1628; }
     .tool-btn:focus-visible { outline: 2px solid #0070f3; outline-offset: 2px; }
 
-    /* Color swatches */
     .swatch {
       width: 22px;
       height: 22px;
@@ -103,7 +99,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .swatch.active { border-color: #fff; }
     .swatch:focus-visible { outline: 2px solid #0070f3; outline-offset: 2px; }
 
-    /* Width buttons */
     .width-btn {
       padding: 4px 10px;
       font-size: 12px;
@@ -118,7 +113,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .width-btn:hover { color: #fff; }
     .width-btn.active { color: #fff; border-color: #444; }
 
-    /* Action buttons */
     .action-btn {
       padding: 6px 14px;
       font-size: 13px;
@@ -144,7 +138,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     .spacer { flex: 1; }
 
-    /* Canvas area */
     .canvas-area {
       height: calc(100vh - 48px - 37px);
       display: flex;
@@ -167,7 +160,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     #bgCanvas { position: relative; }
     #drawCanvas { cursor: crosshair; }
 
-    /* Status bar */
     .status {
       position: absolute;
       bottom: 12px;
@@ -184,7 +176,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
     .status.hidden { opacity: 0; }
 
-    /* Admin back link */
     .admin-back {
       font-size: 13px;
       color: var(--fg-secondary, #888);
@@ -195,7 +186,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
     .admin-back:hover { color: #fff; }
 
-    /* Saving overlay */
     .saving-overlay {
       position: fixed;
       inset: 0;
@@ -282,7 +272,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const status = document.getElementById('status');
     const savingOverlay = document.getElementById('savingOverlay');
 
-    // State
     let currentTool = 'arrow';
     let currentColor = '#ff3333';
     let currentWidth = 4;
@@ -293,7 +282,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     let lastSnapshot = null;
     let penPoints = [];
 
-    // Load image
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
@@ -304,11 +292,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
       bgCtx.drawImage(img, 0, 0);
 
-      // CSS scale to fit viewport
       fitCanvasToViewport();
       window.addEventListener('resize', fitCanvasToViewport);
 
-      // Save initial state
       pushUndo();
       setStatus('Ready - draw with ' + currentTool);
       setTimeout(() => status.classList.add('hidden'), 2000);
@@ -338,7 +324,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       status.classList.remove('hidden');
     }
 
-    // Coordinate mapping
     function getCanvasCoords(e) {
       const rect = drawCanvas.getBoundingClientRect();
       const scaleX = drawCanvas.width / rect.width;
@@ -349,7 +334,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       };
     }
 
-    // Undo stack
     function pushUndo() {
       if (undoStack.length >= MAX_UNDO) undoStack.shift();
       undoStack.push(drawCtx.getImageData(0, 0, drawCanvas.width, drawCanvas.height));
@@ -366,11 +350,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       pushUndo();
     }
 
-    // Copy to clipboard
     async function copyToClipboard() {
       const copyBtn = document.getElementById('copyBtn');
       try {
-        // Composite both canvases
         const outCanvas = document.createElement('canvas');
         outCanvas.width = bgCanvas.width;
         outCanvas.height = bgCanvas.height;
@@ -386,7 +368,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           new ClipboardItem({ 'image/png': blob })
         ]);
 
-        // Visual feedback
         const origText = copyBtn.textContent;
         copyBtn.textContent = 'Copied!';
         copyBtn.style.color = '#22c55e';
@@ -397,13 +378,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           copyBtn.style.borderColor = '';
         }, 2000);
       } catch (err) {
-        // Fallback: show error in status bar
         setStatus('Copy failed: ' + err.message);
         setTimeout(() => status.classList.add('hidden'), 3000);
       }
     }
 
-    // Drawing tools
     function drawArrow(ctx, x1, y1, x2, y2, color, width) {
       const headLen = Math.max(width * 4, 16);
       const angle = Math.atan2(y2 - y1, x2 - x1);
@@ -412,13 +391,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
-      // Shaft
       ctx.beginPath();
       ctx.moveTo(x1, y1);
       ctx.lineTo(x2, y2);
       ctx.stroke();
 
-      // Arrowhead
       ctx.beginPath();
       ctx.moveTo(x2, y2);
       ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
@@ -437,7 +414,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       );
     }
 
-    // Pointer events
     drawCanvas.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       isDrawing = true;
@@ -445,7 +421,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       startX = pos.x;
       startY = pos.y;
 
-      // Save state before this stroke for live preview restore
       lastSnapshot = drawCtx.getImageData(0, 0, drawCanvas.width, drawCanvas.height);
 
       if (currentTool === 'pen') {
@@ -472,7 +447,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         drawCtx.moveTo(pos.x, pos.y);
         penPoints.push(pos);
       } else {
-        // Live preview: restore last snapshot, then draw shape
         drawCtx.putImageData(lastSnapshot, 0, 0);
         if (currentTool === 'arrow') {
           drawArrow(drawCtx, startX, startY, pos.x, pos.y, currentColor, currentWidth);
@@ -488,10 +462,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       const pos = getCanvasCoords(e);
 
       if (currentTool === 'pen') {
-        drawCtx.beginPath(); // end the path
+        drawCtx.beginPath();
       }
 
-      // Don't save undo for zero-length drags
       const dx = pos.x - startX;
       const dy = pos.y - startY;
       if (currentTool !== 'pen' && Math.abs(dx) < 2 && Math.abs(dy) < 2) {
@@ -503,7 +476,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       lastSnapshot = null;
     });
 
-    // Tool selection
     document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.tool-btn[data-tool]').forEach(b => b.classList.remove('active'));
@@ -512,7 +484,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       });
     });
 
-    // Color selection
     document.querySelectorAll('.swatch').forEach(sw => {
       sw.addEventListener('click', () => {
         document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
@@ -521,7 +492,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       });
     });
 
-    // Width selection
     document.querySelectorAll('.width-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.width-btn').forEach(b => b.classList.remove('active'));
@@ -530,7 +500,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       });
     });
 
-    // Actions
     document.getElementById('undoBtn').addEventListener('click', undo);
     document.getElementById('clearBtn').addEventListener('click', () => {
       if (confirm('Clear all annotations?')) clearAll();
@@ -540,7 +509,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       window.location.href = '/admin';
     });
 
-    // Delete
     document.getElementById('deleteBtn').addEventListener('click', async () => {
       if (!confirm('Delete this screenshot permanently? This cannot be undone.')) return;
       const deleteBtn = document.getElementById('deleteBtn');
@@ -557,17 +525,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       } catch (e) { deleteBtn.textContent = 'Error'; alert('Error: ' + e.message); }
     });
 
-    // Save
     document.getElementById('saveBtn').addEventListener('click', save);
 
-    // afterSave: 'redirect' (default), 'copyLink', 'copyImage'
     async function save(afterSave = 'redirect') {
       const saveBtn = document.getElementById('saveBtn');
       saveBtn.disabled = true;
       savingOverlay.classList.remove('hidden');
 
       try {
-        // Composite both canvases
         const outCanvas = document.createElement('canvas');
         outCanvas.width = bgCanvas.width;
         outCanvas.height = bgCanvas.height;
@@ -610,7 +575,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           status.classList.remove('hidden');
           setTimeout(() => status.classList.add('hidden'), 2500);
         } else {
-          // Default: redirect back to admin with cache-bust
           window.location.href = '/admin?saved=' + Date.now();
         }
       } catch (err) {
@@ -620,7 +584,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       }
     }
 
-    // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       if (e.ctrlKey && e.key === 'z') {
         e.preventDefault();

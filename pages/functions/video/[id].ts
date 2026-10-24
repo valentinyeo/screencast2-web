@@ -8,7 +8,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const downloadFilename = url.searchParams.get('download');
   const versionParam = url.searchParams.get('version');
 
-  // Determine the base extension (webm or mp4)
   let ext = 'webm';
   let baseExists = await context.env.VIDEOS.head(`${id}.webm`);
   if (!baseExists) {
@@ -19,17 +18,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     return new Response('Video not found', { status: 404 });
   }
 
-  // Determine which key to serve
   let serveKey = `${id}.${ext}`;
 
   if (versionParam === 'original') {
-    // Explicitly requested original
     serveKey = `${id}.${ext}`;
   } else if (versionParam) {
-    // Explicitly requested a specific version
     serveKey = `${id}_${versionParam}.${ext}`;
   } else {
-    // No version param — check metadata for activeVersion
     try {
       const metaObj = await context.env.VIDEOS.get(`${id}.json`);
       if (metaObj) {
@@ -41,10 +36,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     } catch {}
   }
 
-  // Fetch the video
   let video = await context.env.VIDEOS.get(serveKey);
 
-  // Fallback to original if versioned file doesn't exist
   if (!video && serveKey !== `${id}.${ext}`) {
     serveKey = `${id}.${ext}`;
     video = await context.env.VIDEOS.get(serveKey);
@@ -60,7 +53,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   headers.set('Content-Type', contentType);
   headers.set('Accept-Ranges', 'bytes');
 
-  // If download param is set, force download with Content-Disposition
   if (downloadFilename) {
     const filename = downloadFilename.endsWith(`.${ext}`) ? downloadFilename : `${downloadFilename}.${ext}`;
     headers.set('Content-Disposition', `attachment; filename="${filename}"`);
@@ -70,7 +62,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     headers.set('Content-Length', video.size.toString());
   }
 
-  // Handle range requests for video seeking
   const range = context.request.headers.get('Range');
   if (range && video.size) {
     const [start, end] = range.replace('bytes=', '').split('-').map(Number);
@@ -80,7 +71,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     headers.set('Content-Range', `bytes ${start}-${chunkEnd}/${video.size}`);
     headers.set('Content-Length', chunkSize.toString());
 
-    // R2 supports range requests natively
     const rangedVideo = await context.env.VIDEOS.get(serveKey, {
       range: { offset: start, length: chunkSize }
     });

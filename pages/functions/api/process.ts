@@ -28,14 +28,11 @@ interface VideoMeta {
   date?: string;
 }
 
-// Process a video or screenshot: transcribe, generate title, generate summary
 async function processMedia(env: Env, id: string, options?: { classifyOnly?: boolean }): Promise<{ success: boolean; error?: string; updates?: Record<string, any> }> {
-  // Find the media file in R2 (respecting active version for videos)
   let mediaObj: R2ObjectBody | null = null;
   let ext = '';
   let isScreenshot = false;
 
-  // Check metadata for active version
   let activeVersion: string | null = null;
   try {
     const metaCheck = await env.VIDEOS.get(`${id}.json`);
@@ -46,7 +43,6 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
   } catch {}
 
   for (const tryExt of ['webm', 'mp4', 'png']) {
-    // Try active version first for video files
     if (activeVersion && tryExt !== 'png') {
       mediaObj = await env.VIDEOS.get(`${id}_${activeVersion}.${tryExt}`);
       if (mediaObj) {
@@ -54,7 +50,6 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
         break;
       }
     }
-    // Fall back to original
     mediaObj = await env.VIDEOS.get(`${id}.${tryExt}`);
     if (mediaObj) {
       ext = tryExt;
@@ -67,7 +62,6 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
     return { success: false, error: 'Media file not found in R2' };
   }
 
-  // Read existing metadata
   let meta: VideoMeta = {};
   try {
     const metaObj = await env.VIDEOS.get(`${id}.json`);
@@ -78,10 +72,8 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
 
   const updates: Record<string, any> = {};
 
-  // If classifyOnly, skip to topic classification
   if (!options?.classifyOnly) {
     if (isScreenshot) {
-      // Screenshot: use vision model to generate title and description
       if (!env.GEMINI_API_KEY) {
         return { success: false, error: 'GEMINI_API_KEY not configured' };
       }
@@ -113,13 +105,11 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
           const data = await response.json() as any;
           const content = data.choices[0]?.message?.content?.trim() || '';
           try {
-            // Try to parse JSON from the response (handle markdown code blocks)
             const jsonStr = content.replace(/```json?\n?/g, '').replace(/```/g, '').trim();
             const parsed = JSON.parse(jsonStr);
             updates.filename = parsed.title || meta.filename;
             updates.summary = parsed.description ? `<p>${parsed.description}</p>` : meta.summary;
           } catch {
-            // If JSON parsing fails, use the raw content as title
             updates.filename = content.slice(0, 100);
           }
         }
@@ -128,7 +118,6 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
         return { success: false, error: `Screenshot processing failed: ${e}` };
       }
     } else {
-      // Video: transcribe → title → summary
 
       let transcript = meta.transcript || '';
       let transcriptSegments = meta.transcriptSegments || [];
@@ -162,8 +151,6 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
         console.error('AI binding not configured, cannot transcribe');
       }
 
-      // Step 2: Generate title from transcript
-      // Skip if filename already looks like an AI-generated title (contains spaces = human-readable)
       const hasGoodTitle = meta.filename && meta.filename.includes(' ') && !meta.filename.startsWith('SC2-');
       if (transcript.length > 10 && !hasGoodTitle && env.GEMINI_API_KEY) {
         try {
@@ -193,7 +180,6 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
         }
       }
 
-      // Step 3: Generate summary from transcript
       if (transcript.length > 10 && !meta.summary && env.GEMINI_API_KEY) {
         try {
           const summaryResponse = await geminiChat(env.GEMINI_API_KEY, {
@@ -233,7 +219,6 @@ async function processMedia(env: Env, id: string, options?: { classifyOnly?: boo
         }
       }
 
-      // Step 4: Scene detection from transcript segments
       if (transcriptSegments.length > 1 && !meta.scenes && env.GEMINI_API_KEY) {
         try {
           const segmentsForAI = transcriptSegments.map(seg => ({
@@ -276,7 +261,6 @@ Example output:
               const jsonStr = content.replace(/```json?\n?/g, '').replace(/```/g, '').trim();
               const scenes = JSON.parse(jsonStr);
               if (Array.isArray(scenes) && scenes.length > 0) {
-                // Add transcript text from segments for each scene
                 const enrichedScenes = scenes.map((scene: any) => {
                   const sceneSegments = transcriptSegments.filter(
                     seg => seg.start >= scene.startTime && seg.start < scene.endTime
@@ -299,7 +283,6 @@ Example output:
     }
   }
 
-  // Fallback: if classifyOnly but not enough content to classify, generate content for screenshots
   if (options?.classifyOnly && isScreenshot && env.GEMINI_API_KEY) {
     const title = updates.filename || meta.filename || '';
     const summary = (updates.summary || meta.summary || '').replace(/<[^>]+>/g, '');
@@ -307,7 +290,6 @@ Example output:
     if (title) fallbackContent += title;
     if (summary) fallbackContent += summary;
     if (fallbackContent.length < 20) {
-      // Not enough content to classify — run quick screenshot vision analysis
       try {
         const imageBytes = await mediaObj!.arrayBuffer();
         const base64 = arrayBufferToBase64(imageBytes);
@@ -349,14 +331,11 @@ Example output:
     }
   }
 
-  // Step 5: Topic classification
   if ((!meta.topics || options?.classifyOnly) && env.GEMINI_API_KEY) {
     try {
-      // Get existing topic labels for reuse
       const topicsIndex = await readTopicsIndex(env.VIDEOS);
       const existingLabels = Object.values(topicsIndex.topics).map(t => t.label);
 
-      // Build content summary for classification
       const title = updates.filename || meta.filename || '';
       const summary = (updates.summary || meta.summary || '').replace(/<[^>]+>/g, '');
       const transcript = meta.transcript || updates.transcript || '';
@@ -435,12 +414,10 @@ Rules:
     }
   }
 
-  // Ensure date is always present in metadata
   if (!meta.date) {
     updates.date = new Date().toISOString();
   }
 
-  // Step 6: Write updated metadata back to R2
   if (Object.keys(updates).length > 0) {
     const updatedMeta = { ...meta, ...updates };
     await env.VIDEOS.put(`${id}.json`, JSON.stringify(updatedMeta), {
@@ -448,7 +425,6 @@ Rules:
       customMetadata: listingMeta(updatedMeta),
     });
 
-    // Update topics index if topics were classified
     if (updates.topics && updates.topics.length > 0) {
       const title = updates.filename || meta.filename || id;
       const type: 'video' | 'screenshot' = isScreenshot ? 'screenshot' : 'video';
@@ -469,9 +445,7 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(binary);
 }
 
-// POST /api/process - Trigger AI processing for a media ID
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  // Auth check
   const authHeader = context.request.headers.get('Authorization');
   const expectedAuth = `Bearer ${context.env.UPLOAD_SECRET}`;
 
@@ -496,13 +470,11 @@ export async function handleProcess(context: EventContext<Env, any, Record<strin
       });
     }
 
-    // If force=true, clear existing metadata first so processing runs fresh
     if (body.force) {
       try {
         const metaObj = await context.env.VIDEOS.get(`${body.id}.json`);
         if (metaObj) {
           const meta = await metaObj.json() as VideoMeta;
-          // Keep date but clear AI-generated fields
           const cleaned: VideoMeta = { date: meta.date };
           await context.env.VIDEOS.put(`${body.id}.json`, JSON.stringify(cleaned), {
             httpMetadata: { contentType: 'application/json' }
@@ -525,10 +497,8 @@ export async function handleProcess(context: EventContext<Env, any, Record<strin
   }
 }
 
-// Export processMedia for use by upload.ts via waitUntil
 export { processMedia };
 
-// Handle CORS preflight
 export const onRequestOptions: PagesFunction = async () => {
   return new Response(null, {
     headers: {

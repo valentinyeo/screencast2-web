@@ -27,7 +27,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     const meta = await metaObj.json() as Record<string, any>;
 
-    // Validate that the requested version exists
     if (version !== 'original' && meta.versions) {
       const found = meta.versions.find((v: { key: string }) => v.key === version);
       if (!found) {
@@ -38,10 +37,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     }
 
-    // Update active version (null means original)
     meta.activeVersion = version === 'original' ? null : version;
 
-    // Clear AI metadata so it can be reprocessed for the active version
     delete meta.transcript;
     delete meta.transcriptSegments;
     delete meta.summary;
@@ -53,7 +50,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       customMetadata: listingMeta(meta),
     });
 
-    // Trigger re-processing if configured
     if (context.env.UPLOAD_SECRET) {
       const processUrl = new URL('/api/process', context.request.url).toString();
       context.waitUntil(

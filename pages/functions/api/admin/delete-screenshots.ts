@@ -5,7 +5,6 @@ interface Env {
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  // Auth: /api/admin/* is protected by Cloudflare Access, same as the other admin endpoints
   try {
     const body = await context.request.json() as { ids: string[] };
     const { ids } = body;
@@ -17,18 +16,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       });
     }
 
-    // Delete each screenshot and track verification
     const stillExists: string[] = [];
 
     for (const id of ids) {
-      // Extract base ID for topics index cleanup
       const baseId = id.replace(/\.(png|json)$/, '');
       await removeFromTopicsIndex(context.env.VIDEOS, baseId).catch(() => {});
 
-      // Screenshots are stored as {id}.png; callers send ids with or without the extension
       await context.env.VIDEOS.delete(`${baseId}.png`);
 
-      // Verify deletion
       const stillThere = await context.env.VIDEOS.head(`${baseId}.png`);
       if (stillThere) {
         stillExists.push(`${baseId}.png`);
@@ -63,7 +58,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 };
 
-// Handle CORS preflight
 export const onRequestOptions: PagesFunction = async () => {
   return new Response(null, {
     headers: {

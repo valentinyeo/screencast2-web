@@ -19,7 +19,6 @@ function generateId(length = 8): string {
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  // Auth: internal UPLOAD_SECRET OR per-project API key
   const auth = await checkUploadAuth(context.request, context.env);
   if (!auth.authorized) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
@@ -40,9 +39,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       });
     }
 
-    // If no id provided, generate one. If an id is provided but already exists
-    // (photos taken by projects with API keys), generate a fresh one rather
-    // than overwriting an existing image.
     if (!id) {
       id = generateId();
     } else {
@@ -52,14 +48,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     }
 
-    // Upload screenshot as PNG
     await context.env.VIDEOS.put(`${id}.png`, screenshot.stream(), {
       httpMetadata: {
         contentType: 'image/png'
       }
     });
 
-    // Record attribution in metadata so the dashboard shows which project uploaded it
     if (auth.project) {
       try {
         const existingMeta = await context.env.VIDEOS.get(`${id}.json`);
@@ -73,7 +67,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     const url = `https://screencast2.com/${id}.png`;
 
-    // Auto-trigger AI processing in the background
     context.waitUntil(processMedia(context.env, id));
 
     return new Response(JSON.stringify({ success: true, url, id }), {
@@ -90,7 +83,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 };
 
-// Handle CORS preflight
 export const onRequestOptions: PagesFunction = async () => {
   return new Response(null, { headers: corsHeaders });
 };

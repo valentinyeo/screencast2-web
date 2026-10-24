@@ -22,7 +22,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       });
     }
 
-    // Check that the object exists before overwriting
     const existing = await context.env.VIDEOS.head(id);
     if (!existing) {
       return new Response(JSON.stringify({ error: 'Screenshot not found in R2' }), {
@@ -31,7 +30,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       });
     }
 
-    // Overwrite with the edited version
     await context.env.VIDEOS.put(id, screenshot.stream(), {
       httpMetadata: { contentType: 'image/png' }
     });
