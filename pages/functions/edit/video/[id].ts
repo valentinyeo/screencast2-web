@@ -5,7 +5,6 @@ interface Env {
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const id = context.params.id as string;
 
-  // Check video exists (try webm then mp4)
   let ext = 'webm';
   let videoHead = await context.env.VIDEOS.head(`${id}.webm`);
   if (!videoHead) {
@@ -20,7 +19,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const fileSize = videoHead.size;
   const fileSizeMB = (fileSize / (1024 * 1024)).toFixed(1);
 
-  // Get metadata for filename
   let filename = id;
   try {
     const metaObj = await context.env.VIDEOS.get(`${id}.json`);
@@ -86,7 +84,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       flex-direction: column;
     }
 
-    /* Toolbar */
     .toolbar {
       display: flex;
       align-items: center;
@@ -132,7 +129,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       text-align: center;
     }
 
-    /* Video area */
     .video-area {
       flex: 1;
       display: flex;
@@ -148,7 +144,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       width: 100%;
     }
 
-    /* Warning overlay for large files */
     .size-warning {
       position: absolute;
       top: 12px;
@@ -161,7 +156,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       color: var(--warning);
     }
 
-    /* Timeline */
     .timeline-container {
       flex-shrink: 0;
       padding: 12px 16px 16px;
@@ -196,7 +190,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       touch-action: manipulation;
     }
 
-    /* Thumbnail & waveform canvases */
     .timeline-thumbnails, .timeline-waveform {
       position: absolute;
       top: 0;
@@ -209,7 +202,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .timeline-thumbnails { opacity: 0.35; z-index: 1; }
     .timeline-waveform { z-index: 2; }
 
-    /* Progress bar */
     .timeline-progress {
       position: absolute;
       top: 0;
@@ -222,7 +214,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       z-index: 3;
     }
 
-    /* Playhead */
     .timeline-playhead {
       position: absolute;
       top: 0;
@@ -248,7 +239,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       transition: none;
     }
 
-    /* Timeline ruler */
     .timeline-ruler {
       position: relative;
       height: 20px;
@@ -272,7 +262,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       background: var(--fg-tertiary);
     }
 
-    /* Processing log */
     .processing-log {
       margin-top: 16px;
       max-height: 200px;
@@ -288,7 +277,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       width: 400px;
     }
 
-    /* Time tooltip */
     .timeline-tooltip {
       position: absolute;
       top: -30px;
@@ -309,7 +297,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .timeline:hover .timeline-tooltip,
     .timeline.dragging .timeline-tooltip { opacity: 1; }
 
-    /* Drag preview */
     .drag-preview {
       position: absolute;
       top: 0;
@@ -322,7 +309,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       z-index: 6;
     }
 
-    /* Cut zones */
     .cut-zone {
       position: absolute;
       top: 0;
@@ -350,7 +336,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       pointer-events: none;
     }
 
-    /* Resize handles */
     .cut-zone-handle {
       position: absolute;
       top: 0;
@@ -362,7 +347,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .cut-zone-handle.left { left: -3px; }
     .cut-zone-handle.right { right: -3px; }
 
-    /* Cut start marker (for I/O fallback) */
     .cut-start-marker {
       position: absolute;
       top: 0;
@@ -373,7 +357,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       pointer-events: none;
     }
 
-    /* Cuts list */
     .cuts-list {
       display: flex;
       flex-wrap: wrap;
@@ -409,7 +392,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
     .cut-chip-remove:hover { color: #ff6666; }
 
-    /* Onboarding hint */
     .onboarding-hint {
       position: absolute;
       bottom: 160px;
@@ -428,7 +410,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
     .onboarding-hint.hidden { opacity: 0; }
 
-    /* Shortcuts panel */
     .shortcuts-panel {
       position: fixed;
       top: 50%;
@@ -470,7 +451,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
     .shortcuts-backdrop.show { display: block; }
 
-    /* Processing overlay */
     .overlay {
       position: fixed;
       inset: 0;
@@ -507,7 +487,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       transition: width 0.3s;
     }
 
-    /* Back to Admin link */
     .back-to-admin {
       font-size: 13px;
       color: var(--fg-secondary);
@@ -536,11 +515,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   <script>!function(){var h=document.documentElement,s=localStorage.getItem('sc2-theme');if(s==='light'){h.classList.add('light');h.style.colorScheme='light'}else if(s==='black'){h.classList.add('black')}}()</script>
 </head>
 <body>
-  <!-- Back to Admin -->
   <a href="/admin" class="back-to-admin">\u2190 Admin</a>
   <div class="theme-menu"><button class="theme-btn" onclick="document.getElementById('theme-dd').classList.toggle('open');event.stopPropagation()" title="Theme">&#9681;</button><div class="theme-dd" id="theme-dd"><button class="theme-opt" data-theme="light" onclick="setTheme('light')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme('dark')"><span class="theme-dot" style="background:#2a2a2a"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme('black')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div>
 
-  <!-- Toolbar -->
   <div class="toolbar">
     <div class="toolbar-left">
       <button class="btn" id="cancelBtn" title="Cancel (Esc)">Cancel</button>
@@ -555,7 +532,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     </div>
   </div>
 
-  <!-- Video -->
   <div class="video-area">
     <video id="video" preload="auto" controls>
       <source src="/video/${id}" type="video/${ext}">
@@ -563,10 +539,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     ${parseFloat(fileSizeMB) > 200 ? '<div class="size-warning">Large file (' + fileSizeMB + ' MB) — editing may be slow</div>' : ''}
   </div>
 
-  <!-- Onboarding hint -->
   <div class="onboarding-hint" id="onboardingHint">Drag on timeline to select sections to cut</div>
 
-  <!-- Timeline -->
   <div class="timeline-container">
     <div class="timeline-controls">
       <button class="btn" id="playPauseBtn" title="Play/Pause (Space)">Play</button>
@@ -589,7 +563,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     <div class="cuts-list" id="cutsList"></div>
   </div>
 
-  <!-- Shortcuts panel -->
   <div class="shortcuts-backdrop" id="shortcutsBackdrop"></div>
   <div class="shortcuts-panel" id="shortcutsPanel">
     <h3>Keyboard Shortcuts</h3>
@@ -605,7 +578,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     </table>
   </div>
 
-  <!-- Processing overlay -->
   <div class="overlay" id="processingOverlay">
     <div class="overlay-box">
       <div class="overlay-title">Processing Video</div>
@@ -649,27 +621,23 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const processingLog = document.getElementById('processingLog');
     const removeSilencesBtn = document.getElementById('removeSilencesBtn');
 
-    let cuts = []; // Array of { start, end } in seconds
-    let cutStartTime = null; // Pending cut start (I/O fallback)
+    let cuts = [];
+    let cutStartTime = null;
     let duration = 0;
     let selectedCutIdx = -1;
 
-    // Scrub state
     let isScrubbing = false;
 
-    // Drag state
     let isDragging = false;
     let dragStartX = 0;
     let dragStartTime = 0;
     let dragCurrentTime = 0;
     const DRAG_THRESHOLD = 5;
 
-    // Resize state
     let isResizing = false;
     let resizeIdx = -1;
     let resizeEdge = null;
 
-    // Onboarding hint auto-dismiss
     let onboardingTimer = setTimeout(() => {
       onboardingHint.classList.add('hidden');
     }, 6000);
@@ -679,7 +647,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       onboardingHint.classList.add('hidden');
     }
 
-    // Format time as M:SS or H:MM:SS
     function fmtTime(s) {
       if (isNaN(s)) return '0:00';
       const h = Math.floor(s / 3600);
@@ -689,7 +656,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return m + ':' + String(sec).padStart(2, '0');
     }
 
-    // Render time ruler below timeline
     function renderRuler() {
       timelineRuler.innerHTML = '';
       if (!duration) return;
@@ -707,7 +673,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       }
     }
 
-    // Log a step to the processing log panel
     function logStep(msg) {
       const line = document.createElement('div');
       line.textContent = msg;
@@ -716,12 +681,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       console.log('[save]', msg);
     }
 
-    // Update time display
     function updateTime() {
       timeDisplay.textContent = fmtTime(video.currentTime) + ' / ' + fmtTime(duration);
     }
 
-    // Update playhead position
     function updatePlayhead() {
       if (!duration) return;
       const pct = (video.currentTime / duration) * 100;
@@ -743,20 +706,17 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     video.addEventListener('play', () => { playPauseBtn.textContent = 'Pause'; });
     video.addEventListener('pause', () => { playPauseBtn.textContent = 'Play'; });
 
-    // Play/Pause
     playPauseBtn.addEventListener('click', () => {
       if (video.paused) video.play();
       else video.pause();
     });
 
-    // Helper: get time from mouse position on timeline
     function getTimeFromEvent(e) {
       const rect = timeline.getBoundingClientRect();
       const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
       return pct * duration;
     }
 
-    // Timeline hover tooltip
     timeline.addEventListener('mousemove', (e) => {
       if (isResizing) return;
       const t = getTimeFromEvent(e);
@@ -781,7 +741,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       timelineTooltip.style.opacity = '1';
     });
 
-    // Playhead scrubbing
     playhead.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
       e.stopPropagation();
@@ -806,7 +765,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       document.addEventListener('mouseup', onScrubUp);
     });
 
-    // Drag-to-select state machine
     timeline.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
       if (isResizing) return;
@@ -850,7 +808,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             addCut(start, end);
           }
         } else {
-          // Short click — seek
           const t = getTimeFromEvent(ev);
           video.currentTime = t;
           updatePlayhead();
@@ -870,7 +827,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       dragPreview.style.width = widthPct + '%';
     }
 
-    // Cut zone resize
     function startResize(idx, edge, e) {
       e.stopPropagation();
       e.preventDefault();
@@ -899,7 +855,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         document.removeEventListener('mousemove', onMouseMove);
         document.removeEventListener('mouseup', onMouseUp);
         isResizing = false;
-        // Re-merge after resize
         cuts.sort((a, b) => a.start - b.start);
         const merged = [cuts[0]];
         for (let i = 1; i < cuts.length; i++) {
@@ -919,11 +874,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     function addCut(start, end) {
-      // Merge overlapping cuts
       cuts.push({ start, end });
       cuts.sort((a, b) => a.start - b.start);
 
-      // Merge overlapping
       const merged = [cuts[0]];
       for (let i = 1; i < cuts.length; i++) {
         const prev = merged[merged.length - 1];
@@ -954,7 +907,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     function renderCuts() {
-      // Render cut zones on timeline
       cutZonesContainer.innerHTML = '';
       cuts.forEach((cut, idx) => {
         const leftPct = (cut.start / duration) * 100;
@@ -975,7 +927,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         cutZonesContainer.appendChild(zone);
       });
 
-      // Render cuts list chips
       cutsList.innerHTML = '';
       if (cuts.length === 0) {
         cutsList.innerHTML = '<span style="font-size: 11px; color: var(--fg-tertiary);">No cuts yet</span>';
@@ -997,7 +948,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       });
     }
 
-    // Clear all cuts
     clearCutsBtn.addEventListener('click', () => {
       if (cuts.length === 0) return;
       if (!confirm('Clear all ' + cuts.length + ' cut(s)?')) return;
@@ -1009,7 +959,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       saveBtn.disabled = true;
     });
 
-    // Undo last cut
     undoBtn.addEventListener('click', () => {
       if (cuts.length === 0) return;
       cuts.pop();
@@ -1018,13 +967,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       saveBtn.disabled = cuts.length === 0;
     });
 
-    // Cancel
     cancelBtn.addEventListener('click', () => {
       if (cuts.length > 0 && !confirm('Discard all edits?')) return;
       window.location.href = '/' + VIDEO_ID;
     });
 
-    // Shortcuts panel toggle
     function toggleShortcuts() {
       const show = !shortcutsPanel.classList.contains('show');
       shortcutsPanel.classList.toggle('show', show);
@@ -1033,7 +980,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     shortcutsBtn.addEventListener('click', toggleShortcuts);
     shortcutsBackdrop.addEventListener('click', toggleShortcuts);
 
-    // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (shortcutsPanel.classList.contains('show')) {
@@ -1051,7 +997,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         e.preventDefault();
         playPauseBtn.click();
       }
-      // I/O power-user fallback
       if (e.key === 'i' || e.key === 'I') {
         cutStartTime = video.currentTime;
         const pct = (cutStartTime / duration) * 100;
@@ -1081,7 +1026,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         e.preventDefault();
         if (!saveBtn.disabled) saveBtn.click();
       }
-      // Arrow keys for fine seeking
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
         video.currentTime = Math.max(0, video.currentTime - (e.shiftKey ? 5 : 1));
@@ -1092,7 +1036,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       }
     });
 
-    // Skip cut zones during playback
     video.addEventListener('timeupdate', () => {
       for (const cut of cuts) {
         if (video.currentTime >= cut.start && video.currentTime < cut.end) {
@@ -1102,7 +1045,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       }
     });
 
-    // --- Thumbnail generation ---
     async function generateThumbnails() {
       if (!duration || duration < 1) return;
       const rect = timeline.getBoundingClientRect();
@@ -1113,7 +1055,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       const ctx = thumbnailCanvas.getContext('2d');
 
       try {
-        // Use a hidden video element for seeking without interrupting playback
         const thumbVideo = document.createElement('video');
         thumbVideo.preload = 'auto';
         thumbVideo.muted = true;
@@ -1145,10 +1086,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       }
     }
 
-    // --- Waveform generation ---
     async function generateWaveform() {
       if (!duration || duration < 1) return;
-      // Skip waveform for very large files (>150 MB) to avoid excessive download
       if (FILE_SIZE_MB > 150) {
         console.info('Skipping waveform: file too large (' + FILE_SIZE_MB + ' MB)');
         return;
@@ -1174,7 +1113,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         for (let x = 0; x < width; x++) {
           const offset = x * samplesPerPixel;
           let max = 0;
-          // Sample a subset for performance
           const sampleStep = Math.max(1, Math.floor(samplesPerPixel / 100));
           for (let j = 0; j < samplesPerPixel; j += sampleStep) {
             const abs = Math.abs(channelData[offset + j] || 0);
@@ -1191,14 +1129,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       }
     }
 
-    // --- Remove silences ---
     async function detectSilences() {
       if (!duration || duration < 1) return;
       removeSilencesBtn.disabled = true;
       removeSilencesBtn.textContent = 'Analyzing...';
 
       try {
-        // Fetch and decode audio
         const response = await fetch('/video/' + VIDEO_ID);
         const arrayBuffer = await response.arrayBuffer();
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -1206,16 +1142,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         const channelData = audioBuffer.getChannelData(0);
         const sampleRate = audioBuffer.sampleRate;
 
-        // Parameters
-        const windowSec = 0.05; // 50ms analysis windows
-        const silenceThreshold = 0.01; // amplitude threshold (~ -40dB)
-        const minSilenceDuration = 0.5; // minimum silence to cut (seconds)
-        const padding = 0.15; // keep 150ms padding around speech
+        const windowSec = 0.05;
+        const silenceThreshold = 0.01;
+        const minSilenceDuration = 0.5;
+        const padding = 0.15;
 
         const windowSamples = Math.floor(sampleRate * windowSec);
         const numWindows = Math.floor(channelData.length / windowSamples);
 
-        // Calculate RMS energy per window
         const silentWindows = [];
         for (let i = 0; i < numWindows; i++) {
           const offset = i * windowSamples;
@@ -1228,7 +1162,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           silentWindows.push(rms < silenceThreshold);
         }
 
-        // Group consecutive silent windows into regions
         const silentRegions = [];
         let regionStart = null;
         for (let i = 0; i < numWindows; i++) {
@@ -1247,7 +1180,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             }
           }
         }
-        // Handle trailing silence
         if (regionStart !== null) {
           const regionEnd = numWindows * windowSec;
           if (regionEnd - regionStart >= minSilenceDuration) {
@@ -1260,7 +1192,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
         audioCtx.close();
 
-        // Filter out regions that became too short after padding
         const validRegions = silentRegions.filter(r => r.end - r.start >= 0.3);
 
         if (validRegions.length === 0) {
@@ -1268,7 +1199,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           return;
         }
 
-        // Add each silence as a cut
         for (const region of validRegions) {
           addCut(region.start, region.end);
         }
@@ -1292,7 +1222,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       detectSilences();
     });
 
-    // Save: process with ffmpeg.wasm
     saveBtn.addEventListener('click', async () => {
       if (cuts.length === 0) return;
       saveBtn.disabled = true;
@@ -1304,10 +1233,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       logStep('Cuts: ' + JSON.stringify(cuts.map(c => ({start: +c.start.toFixed(2), end: +c.end.toFixed(2)}))));
 
       try {
-        // Dynamic import of ffmpeg.wasm
         const { fetchFile, toBlobURL } = await import('https://esm.sh/@ffmpeg/util@0.12.1');
 
-        // Self-contained worker blob (no relative imports that break in blob context)
         const workerCode = \`
 const CORE_URL = "https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.js";
 const FFMessageType = { LOAD:"LOAD",EXEC:"EXEC",WRITE_FILE:"WRITE_FILE",READ_FILE:"READ_FILE",DELETE_FILE:"DELETE_FILE",RENAME:"RENAME",CREATE_DIR:"CREATE_DIR",LIST_DIR:"LIST_DIR",DELETE_DIR:"DELETE_DIR",ERROR:"ERROR",DOWNLOAD:"DOWNLOAD",PROGRESS:"PROGRESS",LOG:"LOG",MOUNT:"MOUNT",UNMOUNT:"UNMOUNT" };
@@ -1363,7 +1290,6 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
         const workerBlob = new Blob([workerCode], { type: 'text/javascript' });
         const workerBlobURL = URL.createObjectURL(workerBlob);
 
-        // Override Worker constructor — FFmpeg creates a cross-origin Worker
         const _W = Worker;
         Worker = class extends _W {
           constructor(u, o) { super(workerBlobURL, o); }
@@ -1390,7 +1316,6 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
         processingStatus.textContent = 'Downloading video...';
         progressFill.style.width = '15%';
 
-        // Download video
         const videoUrl = '/video/' + VIDEO_ID;
         const videoData = await fetchFile(videoUrl);
         logStep('Input file: ' + videoData.byteLength + ' bytes');
@@ -1400,7 +1325,6 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
         processingStatus.textContent = 'Processing cuts...';
         progressFill.style.width = '20%';
 
-        // Calculate kept segments (inverse of cuts)
         const keptSegments = [];
         let lastEnd = 0;
         for (const cut of cuts) {
@@ -1422,8 +1346,6 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
           return;
         }
 
-        // Build trim+concat filter for precise cutting with re-encoding
-        // (stream copy can't cut between keyframes, causing larger output)
         const outputName = 'output.' + VIDEO_EXT;
         const trimFilters = [];
         const concatInputs = [];
@@ -1440,7 +1362,6 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
 
         logStep('Filter: ' + keptSegments.length + ' segments, re-encoding for precise cuts');
 
-        // Codec settings: libx264 for MP4, libvpx (VP8) for WebM
         const encArgs = VIDEO_EXT === 'mp4'
           ? ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-c:a', 'aac']
           : ['-c:v', 'libvpx', '-cpu-used', '16', '-deadline', 'realtime', '-crf', '10', '-b:v', '1M', '-c:a', 'libvorbis'];
@@ -1452,7 +1373,6 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
         let ret = await ffmpeg.exec(ffmpegArgs);
         logStep('ffmpeg returned: ' + ret);
 
-        // If failed (e.g. no audio track), retry video-only
         if (ret !== 0) {
           logStep('Retrying without audio...');
           const vFilters = [];
@@ -1486,7 +1406,6 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
         processingStatus.textContent = 'Uploading to server... 0%';
         progressFill.style.width = '90%';
 
-        // Upload edited video with progress tracking via XHR
         const formData = new FormData();
         formData.append('video', blob, 'edited.' + VIDEO_EXT);
         formData.append('id', VIDEO_ID);
@@ -1510,7 +1429,7 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
           xhr.onload = () => resolve({ status: xhr.status, response: xhr.responseText });
           xhr.onerror = () => reject(new Error('Upload network error'));
           xhr.ontimeout = () => reject(new Error('Upload timed out'));
-          xhr.timeout = 300000; // 5 min timeout
+          xhr.timeout = 300000;
           xhr.send(formData);
         });
 
@@ -1541,10 +1460,8 @@ self.onmessage=async({data:{id,type,data:_data}})=>{
       }
     });
 
-    // Initial render
     renderCuts();
 
-    // Theme switcher
     (function(){var h=document.documentElement;function g(){var s=localStorage.getItem('sc2-theme');return(s==='light'||s==='dark'||s==='black')?s:'dark'}function a(t){h.classList.remove('light','black');if(t==='light'){h.classList.add('light');h.style.colorScheme='light'}else{if(t==='black')h.classList.add('black');h.style.colorScheme='dark'}document.querySelectorAll('.theme-opt').forEach(function(o){o.classList.toggle('active',o.dataset.theme===t)})}window.setTheme=function(t){localStorage.setItem('sc2-theme',t);a(t);var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')};document.addEventListener('click',function(e){if(!e.target.closest('.theme-menu')){var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')}});a(g())})();
   </script>
 </body>

@@ -7,7 +7,6 @@ interface Env {
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const topicsIndex = await readTopicsIndex(context.env.VIDEOS);
 
-  // Sort topics by item count (most populated first)
   const sortedTopics = Object.values(topicsIndex.topics)
     .sort((a, b) => b.count - a.count);
 

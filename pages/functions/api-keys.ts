@@ -1,6 +1,3 @@
-// Manage API keys via a web UI at /api-keys
-// - GET:  renders the key management page
-// - POST: creates or revokes keys (action = create | revoke, project = name)
 
 import { isAdmin } from './_access';
 import { createApiKey, revokeApiKey, listApiKeys } from './_api-keys';
@@ -278,7 +275,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   try {
     const keys = await listApiKeys(context.env);
-    // Sort: active first, then by created date
     keys.sort((a, b) => {
       if (a.revoked !== b.revoked) return a.revoked ? 1 : -1;
       return new Date(b.created).getTime() - new Date(a.created).getTime();
@@ -320,7 +316,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         return new Date(b.created).getTime() - new Date(a.created).getTime();
       });
 
-      // Render with the new key revealed prominently
       const page = renderPage(keys, { type: 'success', message: `Key created for "${project}".` });
       const keyReveal = `
     <div class="key-reveal" id="key-reveal">

@@ -9,12 +9,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   try {
     const objects = await listAllR2Objects(context.env.VIDEOS);
 
-    // Find all .json metadata files (exclude the index itself)
     const jsonKeys = objects
       .filter(obj => obj.key.endsWith('.json') && obj.key !== '_topics-index.json')
       .map(obj => obj.key);
 
-    // Build a set of existing media files for type detection
     const mediaFiles = new Set<string>();
     for (const obj of objects) {
       if (obj.key.endsWith('.png') || obj.key.endsWith('.webm') || obj.key.endsWith('.mp4')) {

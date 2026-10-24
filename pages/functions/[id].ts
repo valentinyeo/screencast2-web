@@ -8,16 +8,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const id = context.params.id as string;
   const admin = await isAdmin(context.request);
 
-  // Check if requesting a screenshot (direct PNG file)
   if (id.endsWith('.png')) {
     const screenshotKey = id;
     const url = new URL(context.request.url);
 
-    // Content negotiation:
-    // - Browser navigation (Sec-Fetch-Dest: document) → lightweight HTML viewer
-    // - Everything else (curl, <img> tags, AI tools, bots) → raw PNG
-    // - ?edit → annotation editor
-    // - ?raw → force raw PNG (bypass content negotiation)
     const fetchDest = context.request.headers.get('sec-fetch-dest');
     const ua = (context.request.headers.get('user-agent') || '').toLowerCase();
     const isBot = /bot|crawl|spider|claude|anthropic|openai|gpt|chatgpt|perplexity|cohere|ai2|wget|curl|httpie|python|node|go-http|java\/|ruby|perl|php/i.test(ua);
@@ -36,7 +30,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       });
     }
 
-    // Browser navigation → serve lightweight HTML viewer (instant paint, image loads progressively)
     if (isBrowserNav && !url.searchParams.has('edit')) {
       const head = await context.env.VIDEOS.head(screenshotKey);
       if (!head) {
@@ -106,13 +99,11 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       });
     }
 
-    // ?edit → Serve HTML editor page
     const head = await context.env.VIDEOS.head(screenshotKey);
     if (!head) {
       return new Response('Screenshot not found', { status: 404 });
     }
 
-    // Serve HTML page with annotation widget
     const screenshotHtml = `<!DOCTYPE html>
 <html lang="en" style="color-scheme: dark;">
 <head>
@@ -142,7 +133,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       justify-content: center;
     }
 
-    /* Image container */
     .img-wrap {
       position: relative;
       max-width: 100vw;
@@ -157,7 +147,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       -webkit-user-drag: none;
     }
 
-    /* Drawing canvas overlays the image exactly */
     #drawCanvas {
       position: absolute;
       top: 0;
@@ -171,7 +160,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       pointer-events: auto;
     }
 
-    /* Floating pen widget */
     .widget {
       position: fixed;
       bottom: 20px;
@@ -183,7 +171,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       gap: 8px;
     }
 
-    /* Expanded toolbar */
     .widget-toolbar {
       display: none;
       flex-direction: column;
@@ -258,7 +245,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     }
     .w-secondary:hover { color: #fff; background: rgba(255,255,255,0.06); }
 
-    /* Pen toggle button */
     .pen-toggle {
       width: 44px;
       height: 44px;
@@ -297,7 +283,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     .widget-circle svg { width: 20px; height: 20px; }
     .widget-circle.copied { color: #22c55e; border-color: #22c55e; }
 
-    /* Color picker tooltip */
     .pick-tooltip {
       position: fixed;
       pointer-events: none;
@@ -343,7 +328,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       margin-right: 4px;
     }
 
-    /* Measure tooltip */
     .measure-tooltip {
       position: fixed;
       pointer-events: none;
@@ -361,7 +345,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     }
     .measure-tooltip.show { display: block; }
 
-    /* Saving overlay */
     .saving-overlay {
       position: fixed;
       inset: 0;
@@ -427,7 +410,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
 
   <div class="widget">
     <div class="widget-toolbar" id="toolbar">
-      <!-- Tools -->
       <div class="widget-row">
         <button class="w-btn active" data-tool="arrow">Arrow</button>
         <button class="w-btn" data-tool="rect">Rect</button>
@@ -436,7 +418,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         <button class="w-btn" data-tool="pick">Pick</button>
         <button class="w-btn" data-tool="measure">Measure</button>
       </div>
-      <!-- Colors -->
       <div class="widget-row">
         <div class="w-swatch active" data-color="#ff3333" style="background:#ff3333;" title="Red"></div>
         <div class="w-swatch" data-color="#ffcc00" style="background:#ffcc00;" title="Yellow"></div>
@@ -444,13 +425,11 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         <div class="w-swatch" data-color="#3b82f6" style="background:#3b82f6;" title="Blue"></div>
         <div class="w-swatch" data-color="#ffffff" style="background:#ffffff;" title="White"></div>
       </div>
-      <!-- Widths -->
       <div class="widget-row">
         <button class="w-btn" data-width="2">Thin</button>
         <button class="w-btn active" data-width="4">Med</button>
         <button class="w-btn" data-width="8">Thick</button>
       </div>
-      <!-- Actions -->
       <div class="widget-row" style="gap: 6px;">
         <button class="w-secondary" id="undoBtn" style="flex:1;">Undo</button>
         <button class="w-secondary" id="clearBtn" style="flex:1;">Clear</button>
@@ -495,7 +474,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
   <script>
     const SCREENSHOT_ID = '${id}';
     ${admin ? `
-    // Admin: Delete screenshot
     document.getElementById('adminDeleteBtn').addEventListener('click', async function() {
       if (!confirm('Delete this screenshot permanently? This cannot be undone.')) return;
       this.textContent = 'Deleting...';
@@ -528,13 +506,11 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     let lastSnapshot = null;
     let penPoints = [];
     let hasEdits = false;
-    let cropRect = null; // {x, y, w, h} in canvas coords
+    let cropRect = null;
 
-    // Size canvas to match image native resolution
     function sizeCanvas() {
       canvas.width = img.naturalWidth;
       canvas.height = img.naturalHeight;
-      // Restore last state if we had one
       if (undoStack.length > 0) {
         ctx.putImageData(undoStack[undoStack.length - 1], 0, 0);
       }
@@ -543,12 +519,10 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     img.addEventListener('load', () => {
       sizeCanvas();
       pushUndo();
-      // Auto-open toolbar with arrow tool ready
       toolbar.classList.add('open');
       canvas.classList.add('active');
     });
 
-    // Coordinate mapping: CSS pixel → canvas pixel
     function getCoords(e) {
       const rect = canvas.getBoundingClientRect();
       return {
@@ -557,7 +531,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       };
     }
 
-    // Undo stack
     function pushUndo() {
       if (undoStack.length >= MAX_UNDO) undoStack.shift();
       undoStack.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
@@ -580,7 +553,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       document.getElementById('floatingSave').style.display = 'none';
     }
 
-    // Drawing functions
     function drawArrow(cx, x1, y1, x2, y2, color, width) {
       const headLen = Math.max(width * 4, 16);
       const angle = Math.atan2(y2 - y1, x2 - x1);
@@ -607,7 +579,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       cx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
     }
 
-    // Pointer events — drawing works immediately
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       isDrawing = true;
@@ -646,7 +617,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         const dx = pos.x - startX, dy = pos.y - startY;
         const dist = Math.round(Math.sqrt(dx * dx + dy * dy));
         const dxAbs = Math.round(Math.abs(dx)), dyAbs = Math.round(Math.abs(dy));
-        // Draw dashed line
         ctx.strokeStyle = '#0070f3';
         ctx.lineWidth = 2;
         ctx.setLineDash([8, 4]);
@@ -655,12 +625,10 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         ctx.lineTo(pos.x, pos.y);
         ctx.stroke();
         ctx.setLineDash([]);
-        // Draw endpoint dots
         ctx.fillStyle = '#0070f3';
         for (const p of [{x: startX, y: startY}, {x: pos.x, y: pos.y}]) {
           ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill();
         }
-        // Draw label at midpoint on canvas
         const mx = (startX + pos.x) / 2, my = (startY + pos.y) / 2;
         const label = dist + 'px' + (dxAbs > 5 && dyAbs > 5 ? '  (' + dxAbs + ' x ' + dyAbs + ')' : '');
         ctx.font = '600 ' + Math.max(14, Math.round(canvas.width / 80)) + 'px Geist, sans-serif';
@@ -674,23 +642,18 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(label, mx, my);
-        // Update floating tooltip near cursor
         const measureTip = document.getElementById('measureTooltip');
         measureTip.textContent = label;
         measureTip.style.left = Math.min(e.clientX + 16, window.innerWidth - 140) + 'px';
         measureTip.style.top = (e.clientY - 36) + 'px';
         measureTip.classList.add('show');
       } else if (currentTool === 'crop') {
-        // Draw crop overlay
         ctx.putImageData(lastSnapshot, 0, 0);
         const cx = Math.min(startX, pos.x), cy = Math.min(startY, pos.y);
         const cw = Math.abs(pos.x - startX), ch = Math.abs(pos.y - startY);
-        // Dim everything outside crop
         ctx.fillStyle = 'rgba(0,0,0,0.5)';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        // Clear the crop area to show original
         ctx.clearRect(cx, cy, cw, ch);
-        // Restore annotations inside crop area
         if (lastSnapshot) {
           const tempCanvas = document.createElement('canvas');
           tempCanvas.width = canvas.width;
@@ -699,7 +662,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
           tempCtx.putImageData(lastSnapshot, 0, 0);
           ctx.drawImage(tempCanvas, cx, cy, cw, ch, cx, cy, cw, ch);
         }
-        // Draw crop border
         ctx.strokeStyle = '#fff';
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 4]);
@@ -719,7 +681,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       const dx = pos.x - startX, dy = pos.y - startY;
 
       if (currentTool === 'measure') {
-        // Non-destructive: restore canvas, copy measurement
         ctx.putImageData(lastSnapshot, 0, 0);
         const dist = Math.round(Math.sqrt(dx * dx + dy * dy));
         const measureTip = document.getElementById('measureTooltip');
@@ -744,11 +705,9 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
             w: Math.abs(dx),
             h: Math.abs(dy)
           };
-          // Show apply button and open toolbar
           document.getElementById('applyCropBtn').style.display = 'block';
           toolbar.classList.add('open');
         } else {
-          // Too small, cancel
           ctx.putImageData(lastSnapshot, 0, 0);
         }
         return;
@@ -768,30 +727,25 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       lastSnapshot = null;
     });
 
-    // Toggle toolbar
     penToggle.addEventListener('click', () => {
       toolbar.classList.toggle('open');
       canvas.classList.toggle('active', toolbar.classList.contains('open'));
-      // Ensure arrow tool is visually selected on first open
       if (toolbar.classList.contains('open') && !document.querySelector('.w-btn[data-tool].active')) {
         document.querySelector('.w-btn[data-tool="arrow"]').classList.add('active');
         currentTool = 'arrow';
       }
     });
 
-    // Tool selection
     document.querySelectorAll('.w-btn[data-tool]').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.w-btn[data-tool]').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         currentTool = btn.dataset.tool;
-        // Hide pick tooltip when switching tools
         if (currentTool !== 'pick') document.getElementById('pickTooltip').classList.remove('show');
         if (currentTool !== 'measure') document.getElementById('measureTooltip').classList.remove('show');
       });
     });
 
-    // Color selection
     document.querySelectorAll('.w-swatch').forEach(sw => {
       sw.addEventListener('click', () => {
         document.querySelectorAll('.w-swatch').forEach(s => s.classList.remove('active'));
@@ -800,7 +754,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       });
     });
 
-    // Width selection
     document.querySelectorAll('.w-btn[data-width]').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.w-btn[data-width]').forEach(b => b.classList.remove('active'));
@@ -809,23 +762,19 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       });
     });
 
-    // Undo / Clear / Delete
     document.getElementById('undoBtn').addEventListener('click', undo);
     document.getElementById('clearBtn').addEventListener('click', () => {
       if (confirm('Clear all annotations?')) clearAll();
     });
     document.getElementById('deleteBtn').addEventListener('click', deleteScreenshot);
 
-    // Apply Crop
     document.getElementById('applyCropBtn').addEventListener('click', () => {
       if (!cropRect) return;
-      // Composite original image + annotations
       const comp = document.createElement('canvas');
       comp.width = img.naturalWidth;
       comp.height = img.naturalHeight;
       const compCtx = comp.getContext('2d');
       compCtx.drawImage(img, 0, 0);
-      // Draw annotations (restore pre-crop snapshot, which has the real annotations)
       if (lastSnapshot) {
         const annot = document.createElement('canvas');
         annot.width = canvas.width;
@@ -833,24 +782,20 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         annot.getContext('2d').putImageData(lastSnapshot, 0, 0);
         compCtx.drawImage(annot, 0, 0);
       }
-      // Crop
       const cropped = document.createElement('canvas');
       cropped.width = Math.round(cropRect.w);
       cropped.height = Math.round(cropRect.h);
       const croppedCtx = cropped.getContext('2d');
       croppedCtx.drawImage(comp, cropRect.x, cropRect.y, cropRect.w, cropRect.h, 0, 0, cropRect.w, cropRect.h);
-      // Update image to cropped version — wait for load before enabling save
       document.getElementById('saveBtn').disabled = true;
       document.getElementById('floatingSave').disabled = true;
       img.onload = function() {
         img.onload = null;
-        // Reset canvas to match cropped dimensions
         canvas.width = img.naturalWidth;
         canvas.height = img.naturalHeight;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         undoStack = [];
         pushUndo();
-        // Mark as edited
         hasEdits = true;
         penToggle.classList.add('has-edits');
         document.getElementById('floatingSave').style.display = 'block';
@@ -861,11 +806,9 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       cropRect = null;
       document.getElementById('applyCropBtn').style.display = 'none';
       lastSnapshot = null;
-      // Switch back to arrow tool
       document.querySelector('.w-btn[data-tool="arrow"]').click();
     });
 
-    // Save — copyImage: false (default, copies link) or true (copies image)
     document.getElementById('saveBtn').addEventListener('click', () => save());
     document.getElementById('floatingSave').addEventListener('click', () => save());
 
@@ -909,7 +852,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
           await navigator.clipboard.writeText(link);
         }
 
-        // Redirect to the saved PNG viewer
         hasEdits = false;
         window.location.href = '/' + SCREENSHOT_ID;
       } catch (err) {
@@ -920,7 +862,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       }
     }
 
-    // Delete screenshot
     async function deleteScreenshot() {
       if (!confirm('Delete this screenshot permanently? This cannot be undone.')) return;
       try {
@@ -936,7 +877,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       } catch (e) { alert('Error: ' + e.message); }
     }
 
-    // Copy image to clipboard (without saving)
     document.getElementById('copyImageBtn').addEventListener('click', async () => {
       const btn = document.getElementById('copyImageBtn');
       try {
@@ -957,20 +897,17 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       }
     });
 
-    // Close editor → back to viewer
     document.getElementById('closeEditBtn').addEventListener('click', () => {
       if (hasEdits && !confirm('You have unsaved changes. Leave anyway?')) return;
       window.location.href = '/' + SCREENSHOT_ID;
     });
 
-    // Color picker tool
     const pickTooltip = document.getElementById('pickTooltip');
     const loupeCanvas = document.getElementById('loupeCanvas');
     const loupeCtx = loupeCanvas.getContext('2d');
     const pickHex = document.getElementById('pickHex');
     const pickSwatch = document.getElementById('pickSwatch');
 
-    // Hidden canvas to sample pixel colors from the original image
     const sampleCanvas = document.createElement('canvas');
     const sampleCtx = sampleCanvas.getContext('2d');
     let sampleReady = false;
@@ -989,46 +926,39 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
 
     canvas.addEventListener('pointermove', (e) => {
       if (currentTool !== 'pick' || !sampleReady) { pickTooltip.classList.remove('show'); return; }
-      if (isDrawing) return; // don't interfere with other tools
+      if (isDrawing) return;
       const pos = getCoords(e);
       const px = Math.round(pos.x), py = Math.round(pos.y);
       if (px < 0 || py < 0 || px >= sampleCanvas.width || py >= sampleCanvas.height) { pickTooltip.classList.remove('show'); return; }
 
-      // Sample color
       const pixel = sampleCtx.getImageData(px, py, 1, 1).data;
       const hex = rgbToHex(pixel[0], pixel[1], pixel[2]);
 
-      // Update loupe — draw 9x9 pixel region magnified
       const radius = 4;
       const srcX = Math.max(0, px - radius), srcY = Math.max(0, py - radius);
       const srcW = Math.min(9, sampleCanvas.width - srcX), srcH = Math.min(9, sampleCanvas.height - srcY);
       loupeCtx.clearRect(0, 0, 9, 9);
       loupeCtx.drawImage(sampleCanvas, srcX, srcY, srcW, srcH, 0, 0, srcW, srcH);
-      // Draw crosshair on center pixel
       loupeCtx.strokeStyle = 'rgba(255,255,255,0.8)';
       loupeCtx.lineWidth = 0.15;
       loupeCtx.strokeRect(px - srcX - 0.5, py - srcY - 0.5, 1, 1);
 
-      // Update label
       pickHex.textContent = hex.toUpperCase();
       pickSwatch.style.background = hex;
 
-      // Position tooltip near cursor
       const tipX = e.clientX + 20, tipY = e.clientY - 60;
       pickTooltip.style.left = Math.min(tipX, window.innerWidth - 110) + 'px';
       pickTooltip.style.top = Math.max(tipY, 8) + 'px';
       pickTooltip.classList.add('show');
     });
 
-    // Hide tooltip when pointer leaves canvas
     canvas.addEventListener('pointerleave', () => {
       if (currentTool === 'pick') pickTooltip.classList.remove('show');
     });
 
-    // Click to copy hex
     canvas.addEventListener('pointerdown', (e) => {
       if (currentTool !== 'pick' || !sampleReady) return;
-      e.stopImmediatePropagation(); // Prevent drawing
+      e.stopImmediatePropagation();
       const pos = getCoords(e);
       const px = Math.round(pos.x), py = Math.round(pos.y);
       if (px < 0 || py < 0 || px >= sampleCanvas.width || py >= sampleCanvas.height) return;
@@ -1038,9 +968,8 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         pickHex.textContent = hex + ' copied!';
         setTimeout(() => { pickHex.textContent = hex; }, 1200);
       });
-    }, true); // capture phase to run before drawing handler
+    }, true);
 
-    // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       if (e.ctrlKey && e.key === 'z') { e.preventDefault(); undo(); }
       if (e.ctrlKey && e.key === 's') { e.preventDefault(); save(e.shiftKey); }
@@ -1053,7 +982,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       if (e.key === '6') document.querySelector('.w-btn[data-tool="measure"]')?.click();
       if (e.key === 'Escape') document.getElementById('closeEditBtn').click();
     });
-    // Theme switcher
     (function(){var h=document.documentElement;function g(){var s=localStorage.getItem('sc2-theme');return(s==='light'||s==='dark'||s==='black')?s:'dark'}function a(t){h.classList.remove('light','black');if(t==='light'){h.classList.add('light');h.style.colorScheme='light'}else{if(t==='black')h.classList.add('black');h.style.colorScheme='dark'}document.querySelectorAll('.theme-opt').forEach(function(o){o.classList.toggle('active',o.dataset.theme===t)})}window.setTheme=function(t){localStorage.setItem('sc2-theme',t);a(t);var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')};document.addEventListener('click',function(e){if(!e.target.closest('.theme-menu')){var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')}});a(g())})();
   </script>
 </body>
@@ -1100,11 +1028,9 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     processingNote?: string;
   }
 
-  // Check if video exists first (don't require JSON metadata)
   const videoKey = `${id}.webm`;
   let videoHead = await context.env.VIDEOS.head(videoKey);
 
-  // Try mp4 if webm doesn't exist
   let actualVideoKey = videoKey;
   if (!videoHead) {
     const mp4Head = await context.env.VIDEOS.head(`${id}.mp4`);
@@ -1118,7 +1044,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     return new Response('Video not found', { status: 404 });
   }
 
-  // Fetch metadata (optional — video still works without it)
   const metaObj = await context.env.VIDEOS.get(`${id}.json`);
 
   const meta = metaObj
@@ -1128,7 +1053,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         date: videoHead.uploaded?.toISOString() || new Date().toISOString(),
       } as VideoPageMeta;
 
-  // Format file size for display
   const formatFileSize = (bytes: number): string => {
     if (bytes < 1024 * 1024) {
       return `${(bytes / 1024).toFixed(1)} KB`;
@@ -1141,7 +1065,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
 
   const fileSize = videoHead?.size ? formatFileSize(videoHead.size) : null;
 
-  // Escape for HTML
   const escapeHtml = (str: string) => str
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -1149,7 +1072,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
 
-  // Escape transcript for safe embedding in JS
   const escapeForJS = (str: string) => str
     .replace(/\\/g, '\\\\')
     .replace(/'/g, "\\'")
@@ -1169,7 +1091,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
   <title>${meta.filename || id} - Screencast2</title>
   <link rel="stylesheet" href="https://cdn.plyr.io/3.7.8/plyr.css" />
   <style>
-    /* Geist Font */
     @font-face {
       font-family: 'Geist';
       src: url('https://cdn.vercel.com/fonts/geist/GeistVF.woff2') format('woff2');
@@ -1183,7 +1104,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       font-display: swap;
     }
 
-    /* Theme CSS Variables — default is dark (gray) */
     :root {
       --bg: #2a2a2a;
       --bg-secondary: #222222;
@@ -1239,7 +1159,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       gap: 0;
     }
 
-    /* Left: Video area */
     .video-section {
       flex: 1;
       min-width: 0;
@@ -1264,7 +1183,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       height: auto;
     }
 
-    /* Plyr theme overrides */
     .plyr--video {
       background: var(--bg);
     }
@@ -1277,17 +1195,14 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       background: rgba(255, 255, 255, 1);
     }
 
-    /* Keyframe hover effect */
     .keyframe-item:hover {
       background: var(--bg-tertiary) !important;
     }
 
-    /* Scene card hover */
     .scene-card:hover {
       border-color: var(--border) !important;
     }
 
-    /* Timestamp button hover */
     .timestamp-btn:hover {
       text-decoration: underline;
     }
@@ -1361,7 +1276,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       flex-shrink: 0;
     }
 
-    /* Theme dropdown */
     .theme-menu{position:relative;display:inline-flex}
     .theme-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;background:transparent;border:1px solid var(--border);border-radius:4px;color:var(--fg-secondary);cursor:pointer;transition:background .1s,color .1s;font-size:16px;line-height:1}
     .theme-btn:hover{background:var(--bg-tertiary);color:var(--fg)}
@@ -1371,7 +1285,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     .theme-opt.active{color:var(--accent)}
     .theme-dot{width:14px;height:14px;border-radius:50%;border:1px solid rgba(128,128,128,.3);flex-shrink:0}
 
-    /* Right: Transcript panel */
     .transcript-panel {
       width: 380px;
       flex-shrink: 0;
@@ -1432,7 +1345,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       flex-direction: column;
     }
 
-    /* Transcript tab */
     .transcript-text {
       padding: 16px;
       font-size: 0.8125rem;
@@ -1448,7 +1360,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       font-size: 0.875rem;
     }
 
-    /* Chat tab */
     .chat-container {
       display: flex;
       flex-direction: column;
@@ -1589,7 +1500,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       30% { transform: translateY(-4px); opacity: 1; }
     }
 
-    /* Mobile responsive */
     @media (max-width: 768px) {
       .layout {
         flex-direction: column;
@@ -1608,7 +1518,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       }
     }
 
-    /* Footer */
     .footer {
       display: flex;
       align-items: center;
@@ -1924,7 +1833,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       } catch(e) { btn.textContent = 'Error'; alert(e.message); }
     }
 
-    // Versions panel toggle
     const versionsBtn = document.getElementById('versions-btn');
     const versionsPanel = document.getElementById('versions-panel');
     if (versionsBtn && versionsPanel) {
@@ -1933,7 +1841,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       });
     }
 
-    // Revert to version
     document.querySelectorAll('.revert-btn').forEach(btn => {
       btn.addEventListener('click', async function() {
         const version = this.getAttribute('data-version');
@@ -1970,7 +1877,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     }
     ` : ''}
 
-    // Initialize Plyr
     const player = new Plyr('#player', {
       controls: ['play-large', 'play', 'progress', 'current-time', 'mute', 'volume', 'settings', 'fullscreen'],
       settings: ['speed'],
@@ -1978,7 +1884,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       keyboard: { focused: true, global: false }
     });
 
-    // Tab switching
     const tabs = document.querySelectorAll('.panel-tab');
     const panes = document.querySelectorAll('.tab-pane');
 
@@ -1994,7 +1899,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       const paneId = tabElement.getAttribute('aria-controls');
       document.getElementById(paneId).classList.add('active');
 
-      // Auto-focus chat input when switching to chat tab
       if (paneId === 'chat-pane') {
         setTimeout(() => {
           const chatInput = document.getElementById('chat-input');
@@ -2009,7 +1913,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       });
     });
 
-    // Timestamp click handlers
     document.querySelectorAll('.timestamp-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const time = parseFloat(btn.getAttribute('data-time'));
@@ -2020,7 +1923,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       });
     });
 
-    // Keyframe click handlers
     document.querySelectorAll('.keyframe-item').forEach(item => {
       item.addEventListener('click', () => {
         const time = parseFloat(item.getAttribute('data-time'));
@@ -2031,7 +1933,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       });
     });
 
-    // Chat functionality
     const transcript = '${transcriptJS}';
     const chatMessages = document.getElementById('chat-messages');
     const chatForm = document.getElementById('chat-form');
@@ -2068,7 +1969,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       return div.innerHTML;
     }
 
-    // Chat input: Enter to send, Shift+Enter for newline
     chatInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
@@ -2083,7 +1983,7 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
 
       addMessage('user', message);
       chatInput.value = '';
-      chatInput.style.height = 'auto'; // Reset height after send
+      chatInput.style.height = 'auto';
       chatSubmit.disabled = true;
       addTypingIndicator();
 
@@ -2124,18 +2024,14 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       }
     });
 
-    // Auto-resize textarea as user types
     chatInput.addEventListener('input', () => {
       chatInput.style.height = 'auto';
       chatInput.style.height = chatInput.scrollHeight + 'px';
     });
 
-    // Global keyboard shortcuts
     document.addEventListener('keydown', (e) => {
-      // Ignore shortcuts when typing in chat input (except Ctrl+ shortcuts)
       const isTypingInChat = e.target === chatInput;
 
-      // Spacebar: Play/Pause (Task #41)
       if (e.code === 'Space' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && !isTypingInChat) {
         e.preventDefault();
         if (player.paused) {
@@ -2145,7 +2041,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         }
       }
 
-      // Tab: Cycle through tabs (Task #43)
       if (e.code === 'Tab' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && !isTypingInChat) {
         e.preventDefault();
         const tabsArray = Array.from(tabs);
@@ -2154,7 +2049,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         switchToTab(tabsArray[nextIndex]);
       }
 
-      // Ctrl+D: Download video (Task #42)
       if (e.ctrlKey && e.key === 'd' && !e.shiftKey && !e.altKey && !e.metaKey) {
         e.preventDefault();
         const videoDownloadBtn = document.querySelector('.download-btn[href^="/video/"]');
@@ -2163,7 +2057,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         }
       }
 
-      // Ctrl+Shift+C: Copy transcript to clipboard
       if (e.ctrlKey && e.shiftKey && e.key === 'C' && !e.altKey && !e.metaKey) {
         e.preventDefault();
         const copyTranscriptBtn = document.getElementById('copy-transcript-btn');
@@ -2172,7 +2065,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         }
       }
 
-      // Ctrl+T: Download transcript (Task #42)
       if (e.ctrlKey && e.key === 't' && !e.shiftKey && !e.altKey && !e.metaKey) {
         e.preventDefault();
         const downloadTranscriptBtn = document.getElementById('download-transcript');
@@ -2181,39 +2073,32 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         }
       }
 
-      // Ctrl+Q: Refocus chat input
       if (e.ctrlKey && e.key === 'q') {
         e.preventDefault();
         const chatTab = document.getElementById('chat-tab');
         const chatPane = document.getElementById('chat-pane');
 
-        // Switch to chat tab if not already active
         if (!chatPane.classList.contains('active')) {
           switchToTab(chatTab);
         } else {
-          // Already on chat tab, just focus input
           chatInput.focus();
         }
       }
 
-      // Ctrl+Shift+O: Toggle AI chat panel (open/close)
       if (e.ctrlKey && e.shiftKey && e.key === 'O') {
         e.preventDefault();
         const chatTab = document.getElementById('chat-tab');
         const chatPane = document.getElementById('chat-pane');
 
         if (chatPane.classList.contains('active')) {
-          // Chat is open, switch to summary tab
           const summaryTab = document.getElementById('summary-tab');
           switchToTab(summaryTab);
         } else {
-          // Chat is closed, open it
           switchToTab(chatTab);
         }
       }
     });
 
-    // Copy transcript to clipboard
     const copyTranscriptBtn = document.getElementById('copy-transcript-btn');
     if (copyTranscriptBtn && transcript) {
       copyTranscriptBtn.addEventListener('click', () => {
@@ -2233,7 +2118,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       });
     }
 
-    // Transcript download
     const downloadTranscriptBtn = document.getElementById('download-transcript');
     if (downloadTranscriptBtn && transcript) {
       downloadTranscriptBtn.addEventListener('click', () => {
@@ -2249,10 +2133,8 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       });
     }
 
-    // Scene data and interactions
     const scenes = ${meta.scenes ? JSON.stringify(meta.scenes) : '[]'};
 
-    // Scene card click handlers — seek to scene start
     document.querySelectorAll('.scene-card').forEach(card => {
       card.addEventListener('click', (e) => {
         if (e.target.closest('button') || e.target.closest('a') || e.target.closest('details')) return;
@@ -2265,7 +2147,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       card.style.cursor = 'pointer';
     });
 
-    // Copy single scene
     document.querySelectorAll('.copy-scene-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -2289,7 +2170,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       });
     });
 
-    // Copy all scenes
     const copyAllBtn = document.getElementById('copy-all-scenes-btn');
     if (copyAllBtn && scenes.length > 0) {
       copyAllBtn.addEventListener('click', () => {
@@ -2315,7 +2195,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       });
     }
 
-    // Capture screenshots at scene timestamps using video + canvas
     const captureBtn = document.getElementById('capture-scenes-btn');
     if (captureBtn && scenes.length > 0) {
       captureBtn.addEventListener('click', async () => {
@@ -2326,7 +2205,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         const videoEl = document.querySelector('video');
         if (!videoEl) { captureBtn.disabled = false; textSpan.textContent = 'Capture'; return; }
 
-        // Wait for video to be loaded enough to seek
         if (videoEl.readyState < 2) {
           await new Promise(resolve => {
             videoEl.addEventListener('loadeddata', resolve, { once: true });
@@ -2342,7 +2220,6 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
           const scene = scenes[i];
           textSpan.textContent = 'Scene ' + (i + 1) + '/' + scenes.length;
 
-          // Capture 2 frames at 25% and 75% through the scene
           const duration = scene.endTime - scene.startTime;
           const times = [
             scene.startTime + duration * 0.25,
@@ -2395,12 +2272,10 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     }
 
     ${admin ? `
-    // Admin button event listeners
     document.getElementById('process-btn').addEventListener('click', processVideo);
     document.getElementById('delete-btn').addEventListener('click', deleteVideo);
     ` : ''}
 
-    // Theme switcher
     (function(){var h=document.documentElement;function g(){var s=localStorage.getItem('sc2-theme');return(s==='light'||s==='dark'||s==='black')?s:'dark'}function a(t){h.classList.remove('light','black');if(t==='light'){h.classList.add('light');h.style.colorScheme='light'}else{if(t==='black')h.classList.add('black');h.style.colorScheme='dark'}document.querySelectorAll('.theme-opt').forEach(function(o){o.classList.toggle('active',o.dataset.theme===t)})}window.setTheme=function(t){localStorage.setItem('sc2-theme',t);a(t);document.querySelectorAll('.theme-dd,.admin-theme-dd').forEach(function(d){d.classList.remove('open')})};document.addEventListener('click',function(e){if(!e.target.closest('.theme-menu')&&!e.target.closest('.admin-theme-menu')){document.querySelectorAll('.theme-dd,.admin-theme-dd').forEach(function(d){d.classList.remove('open')})}});a(g())})();
   </script>
 </body>

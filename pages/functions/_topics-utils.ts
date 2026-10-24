@@ -1,4 +1,3 @@
-// Shared types and utilities for topic hubs
 
 export interface TopicAssignment {
   slug: string;
@@ -84,7 +83,6 @@ export async function updateTopicsIndex(
 ): Promise<void> {
   const index = await readTopicsIndex(bucket);
 
-  // Remove this item from all topics first (in case topics changed)
   for (const slug of Object.keys(index.topics)) {
     const topic = index.topics[slug];
     topic.items = topic.items.filter(item => item.id !== id);
@@ -94,7 +92,6 @@ export async function updateTopicsIndex(
     }
   }
 
-  // Add to new topics
   for (const assignment of topics) {
     if (!index.topics[assignment.slug]) {
       index.topics[assignment.slug] = {

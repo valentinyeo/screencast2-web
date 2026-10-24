@@ -5,11 +5,6 @@ interface Env {
   UPLOAD_SECRET: string;
 }
 
-// One-time backfill: copy title/summary from each existing {id}.json body into
-// the object's R2 custom metadata, so the admin list view needs no per-item GET.
-// Cursor-paginated (small page → GET+PUT stays under the Worker subrequest cap).
-// Re-runnable: already-backfilled objects are skipped via their custom metadata.
-// POST /api/admin/backfill-listing-meta[?cursor=...]  (Bearer UPLOAD_SECRET)
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (context.request.headers.get('Authorization') !== `Bearer ${context.env.UPLOAD_SECRET}`) {
     return json({ error: 'Unauthorized' }, 401);
@@ -32,7 +27,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (!meta) continue;
 
     const cm = listingMeta(meta);
-    if (!cm.title && !cm.summary) { skipped++; continue; } // unprocessed item, nothing to store
+    if (!cm.title && !cm.summary) { skipped++; continue; }
 
     await context.env.VIDEOS.put(obj.key, JSON.stringify(meta), {
       httpMetadata: { contentType: 'application/json' },

@@ -6,7 +6,6 @@ interface Env {
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  // Simple auth check
   const authHeader = context.request.headers.get('Authorization');
   const expectedAuth = `Bearer ${context.env.UPLOAD_SECRET}`;
 
@@ -28,17 +27,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       });
     }
 
-    // Remove from topics index before deleting
     await removeFromTopicsIndex(context.env.VIDEOS, id).catch(() => {});
 
-    // Delete video files (try both mp4 and webm)
     await context.env.VIDEOS.delete(`${id}.mp4`);
     await context.env.VIDEOS.delete(`${id}.webm`);
 
-    // Delete metadata
     await context.env.VIDEOS.delete(`${id}.json`);
 
-    // Verify deletion - check that files no longer exist
     const [mp4Still, webmStill, jsonStill] = await Promise.all([
       context.env.VIDEOS.head(`${id}.mp4`),
       context.env.VIDEOS.head(`${id}.webm`),
@@ -77,7 +72,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 };
 
-// Handle CORS preflight
 export const onRequestOptions: PagesFunction = async () => {
   return new Response(null, {
     headers: {
