@@ -176,7 +176,7 @@ function lex(source, language) {
   while (i < source.length) {
     const start = i, c = source[i];
     if (white(c)) { i++; continue; }
-    if (i === 0 && source.startsWith('#!')) { comment(i, lineEnd(i)); continue; }
+    if (i === 0 && source.startsWith('#!')) { i = lineEnd(i); continue; }
     if (language === 'zig' && source.startsWith('\\\\', i)) {
       i = lineEnd(i); token(start, i, 'string'); expression = false; continue;
     }
