@@ -1,19 +1,17 @@
-import { requireAccess } from './_access';
 import { readTopicsIndex } from './_topics-utils';
 import { listAllR2Objects } from './_r2-list';
 
 interface Env {
   VIDEOS: R2Bucket;
+  UPLOAD_SECRET: string;
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const denied = await requireAccess(context.request);
-  if (denied) return denied;
-
   const objects = await listAllR2Objects(context.env.VIDEOS);
 
   const videoMap = new Map<string, { id: string; date: string; size: number; ext: string; hasJson: boolean }>();
   const screenshots: Array<{ id: string; date: string; size: number }> = [];
+  // Title/summary come from each .json object's R2 custom metadata (returned by list()) — no per-item GET
   const metadataMap = new Map<string, { title: string; summary: string }>();
   let totalSize = 0;
 
@@ -25,6 +23,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       continue;
     }
 
+    // Skip internal index files
     if (obj.key.startsWith('_')) continue;
 
     const match = obj.key.match(/^([^.]+)\.(webm|mp4|json)$/);
@@ -52,6 +51,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .filter(obj => obj.key.endsWith('.json') && obj.key !== '_topics-index.json')
     .map(obj => obj.key.replace(/\.json$/, '')));
 
+  // Enrich videos and screenshots with metadata (metadataMap filled from custom metadata during the list loop)
   const enrichedVideos = videos.map(v => ({
     ...v,
     title: metadataMap.get(v.id)?.title || '',
@@ -68,10 +68,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     };
   });
 
+  // Read topics index (single R2 GET)
   const topicsIndex = await readTopicsIndex(context.env.VIDEOS);
   const topicsList = Object.values(topicsIndex.topics)
     .sort((a, b) => b.count - a.count);
 
+  // Build set of classified IDs for the "Classify All" feature
   const classifiedIds = new Set<string>();
   for (const topic of topicsList) {
     for (const item of topic.items) {
@@ -139,6 +141,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
     .container { max-width: none; margin: 0; padding: 24px 32px; }
 
+    /* Header */
     .header {
       display: flex;
       align-items: center;
@@ -187,6 +190,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .btn:hover { background: var(--bg-tertiary); color: var(--fg); border-color: var(--border-hover); }
     .btn.delete:hover { background: var(--danger-bg); color: var(--danger); border-color: var(--danger-border); }
 
+    /* Stats bar */
     .stats {
       display: flex;
       gap: 32px;
@@ -208,6 +212,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .stat-bar { width: 120px; height: 4px; background: var(--border); border-radius: 2px; margin-top: 4px; overflow: hidden; }
     .stat-bar-fill { height: 100%; background: var(--accent); border-radius: 2px; }
 
+    /* Tabs */
     .tab-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0; }
     .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); }
     .tab {
@@ -228,6 +233,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .section { display: none; padding-top: 24px; }
     .section.active { display: block; }
 
+    /* YouTube-style card grid */
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
@@ -317,6 +323,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       margin-top: 2px;
     }
 
+    /* Hover actions overlay */
     .card-actions {
       position: absolute;
       top: 0;
@@ -344,6 +351,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .card-action:hover { background: rgba(60,60,60,0.9); }
     .card-action.danger:hover { background: rgba(180,30,30,0.9); }
 
+    /* Load more */
     .load-more {
       display: flex;
       justify-content: center;
@@ -351,6 +359,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
     .load-more .btn { padding: 10px 32px; }
 
+    /* Batch bar for screenshots */
     .batch-bar {
       display: flex;
       align-items: center;
@@ -376,6 +385,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     .empty { text-align: center; padding: 60px; color: var(--fg-tertiary); font-size: 14px; }
 
+    /* Process log drawer */
     .log-drawer {
       position: fixed;
       bottom: 0;
@@ -437,6 +447,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       outline-offset: 2px;
     }
 
+    /* Topics section */
     .topics-toolbar {
       display: flex;
       gap: 8px;
@@ -465,6 +476,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .topic-items-list { list-style: none; font-size: 12px; color: var(--fg-tertiary); }
     .topic-items-list li { padding: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+    /* Drag-and-drop overlay */
     .drop-overlay {
       position: fixed;
       inset: 0;
@@ -594,6 +606,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   </div>
 
   <script>
+    const UPLOAD_SECRET = ${JSON.stringify(context.env.UPLOAD_SECRET || '')};
     const PAGE_SIZE = 12;
 
     const allVideos = ${JSON.stringify(enrichedVideos)};
@@ -637,6 +650,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return d.textContent || '';
     }
 
+    // Render video cards
     function renderVideoCard(v) {
       return '<div class="card" onclick="window.location.href=\\'/'+esc(v.id)+'\\'">' +
         '<div class="card-thumb">' +
@@ -659,6 +673,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       '</div>';
     }
 
+    // Render screenshot cards
     function renderScreenshotCard(s) {
       return '<div class="card" data-screenshot-id="'+esc(s.id)+'" onclick="window.location.href=\\'/'+esc(s.id)+'\\'">' +
         '<input type="checkbox" class="card-select screenshot-checkbox" value="'+esc(s.id)+'" onclick="event.stopPropagation()" onchange="updateSelection()">' +
@@ -686,6 +701,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         grid.insertAdjacentHTML('beforeend', renderVideoCard(v));
       });
       videosShown += batch.length;
+      // Setup hover-to-play for new videos
       grid.querySelectorAll('video:not([data-hover-bound])').forEach(video => {
         video.setAttribute('data-hover-bound', '1');
         video.playbackRate = 1.3;
@@ -705,6 +721,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       document.getElementById('screenshots-load-more').style.display = screenshotsShown < allScreenshots.length ? '' : 'none';
     }
 
+    // Render topics
     function renderTopics() {
       const grid = document.getElementById('topics-grid');
       if (allTopics.length === 0) {
@@ -723,12 +740,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       }).join('');
     }
 
+    // Initial render
     if (allVideos.length > 0) loadMoreVideos();
     else document.getElementById('videos-grid').innerHTML = '<div class="empty">No videos uploaded yet</div>';
     if (allScreenshots.length > 0) loadMoreScreenshots();
     else document.getElementById('screenshots-grid').innerHTML = '<div class="empty">No screenshots uploaded yet</div>';
     renderTopics();
 
+    // Restore tab from URL hash (e.g. after browser Back navigation)
     if (location.hash === '#screenshots') {
       const screenshotsTab = document.querySelector('.tab:nth-child(2)');
       if (screenshotsTab) switchTab('screenshots', screenshotsTab);
@@ -747,6 +766,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     function copyUrl(id) {
       navigator.clipboard.writeText(window.location.origin + '/' + id).then(() => {
+        // Brief visual feedback could go here
       });
     }
 
@@ -830,6 +850,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       } catch (e) { alert('Error: ' + e.message); btn.disabled = false; updateSelection(); }
     }
 
+    // Log drawer
     function openLogDrawer(title) {
       document.getElementById('log-body').innerHTML = '';
       document.getElementById('log-title').textContent = title || 'Processing...';
@@ -861,9 +882,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       addLog('Starting AI processing for ' + id + '...', 'info');
 
       try {
-        const res = await fetch('/api/admin/process', {
+        const res = await fetch('/api/process', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET },
           body: JSON.stringify({ id, force: hasJson })
         });
         const data = await res.json();
@@ -876,6 +897,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             if (data.updates.topics) addLog('  Topics: ' + data.updates.topics.map(t => t.label).join(', '), 'success');
           }
           finishLog();
+          // Update the card badge and title
           const card = btn.closest('.card');
           if (card) {
             const badge = card.querySelector('.card-ai');
@@ -894,6 +916,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       btn.style.opacity = '';
     }
 
+    // Topics management
     async function rebuildTopicsIndex() {
       const btn = document.getElementById('rebuild-topics-btn');
       btn.disabled = true;
@@ -905,7 +928,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       try {
         const res = await fetch('/api/admin/rebuild-topics', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' }
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET }
         });
         const data = await res.json();
         if (res.ok && data.success) {
@@ -931,6 +954,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       btn.disabled = true;
       btn.textContent = 'Classifying...';
 
+      // Find items with metadata (hasJson) but no topics
       const classifiedSet = new Set(classifiedIds);
       const unclassifiedVideos = allVideos.filter(v => v.hasJson && !classifiedSet.has(v.id));
       const unclassifiedScreenshots = allScreenshots.filter(s => {
@@ -957,9 +981,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         btn.textContent = (processed + failed + 1) + ' / ' + allUnclassified.length;
         addLog('Classifying ' + item.id + ' (' + item.type + ')...', 'info');
         try {
-          const res = await fetch('/api/admin/process', {
+          const res = await fetch('/api/process', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET },
             body: JSON.stringify({ id: item.id, classifyOnly: true })
           });
           const data = await res.json();
@@ -1008,9 +1032,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         btn.textContent = (processed + failed + 1) + ' / ' + unprocessed.length;
         addLog('Processing ' + baseId + '...', 'info');
         try {
-          const res = await fetch('/api/admin/process', {
+          const res = await fetch('/api/process', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET },
             body: JSON.stringify({ id: baseId })
           });
           const data = await res.json();
@@ -1037,15 +1061,18 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       setTimeout(() => location.reload(), 2000);
     }
 
+    // Upload: ID generation
     function generateId() {
       const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
       const arr = crypto.getRandomValues(new Uint8Array(5));
       return Array.from(arr, b => chars[b % chars.length]).join('');
     }
 
+    // Upload: handle files (sequential upload with progress)
     async function handleFiles(fileList) {
       if (!fileList || fileList.length === 0) return;
       const files = Array.from(fileList);
+      // Reset file input so same files can be re-selected
       document.getElementById('file-input').value = '';
 
       openLogDrawer('Uploading ' + files.length + ' file' + (files.length > 1 ? 's' : ''));
@@ -1064,7 +1091,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         }
 
         const id = generateId();
-        const endpoint = isVideo ? '/api/admin/upload' : '/api/admin/upload-screenshot';
+        const endpoint = isVideo ? '/api/upload' : '/api/upload-screenshot';
         const fieldName = isVideo ? 'video' : 'screenshot';
 
         addLog('[' + (i + 1) + '/' + files.length + '] ' + file.name + ' (' + formatSize(file.size) + ') → ' + id, 'info');
@@ -1074,12 +1101,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           addLog('  Uploaded ' + id + ' successfully', 'success');
           succeeded++;
 
+          // Trigger AI processing for screenshots (videos auto-trigger)
           if (isScreenshot) {
             addLog('  Processing ' + id + '...', 'info');
             try {
-              const res = await fetch('/api/admin/process', {
+              const res = await fetch('/api/process', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + UPLOAD_SECRET },
                 body: JSON.stringify({ id })
               });
               const data = await res.json();
@@ -1132,6 +1160,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         };
 
         xhr.onload = () => {
+          // Remove progress entry
           const logBody = document.getElementById('log-body');
           const progEntry = logBody.querySelector('[data-progress]');
           if (progEntry) progEntry.remove();
@@ -1145,10 +1174,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
         xhr.onerror = () => reject(new Error('Network error'));
         xhr.open('POST', endpoint);
+        xhr.setRequestHeader('Authorization', 'Bearer ' + UPLOAD_SECRET);
         xhr.send(formData);
       });
     }
 
+    // Drag-and-drop
     let dragCounter = 0;
     document.addEventListener('dragenter', (e) => {
       e.preventDefault();
@@ -1175,6 +1206,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       }
     });
 
+    // Theme switcher
     (function(){var h=document.documentElement;function g(){var s=localStorage.getItem('sc2-theme');return(s==='light'||s==='dark'||s==='black')?s:'dark'}function a(t){h.classList.remove('light','black');if(t==='light'){h.classList.add('light');h.style.colorScheme='light'}else{if(t==='black')h.classList.add('black');h.style.colorScheme='dark'}document.querySelectorAll('.theme-opt').forEach(function(o){o.classList.toggle('active',o.dataset.theme===t)})}window.setTheme=function(t){localStorage.setItem('sc2-theme',t);a(t);var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')};document.addEventListener('click',function(e){if(!e.target.closest('.theme-menu')){var d=document.getElementById('theme-dd');if(d)d.classList.remove('open')}});a(g())})();
   </script>
 </body>
