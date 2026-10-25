@@ -12,6 +12,14 @@ Tickets: Hypertask board 8780 (prefix SCRE), https://app.hypertask.ai/project?id
 - Deploy then runs `scripts/live-check.ts`, failing the run unless screencast2.com serves that commit, every file in `pages/public` as committed, and each route as expected.
 - `.github/workflows/gitleaks.yml` scans every push and PR for keys, plus every branch each Monday. Known placeholders go in `.gitleaks.toml`.
 
+## Enforced correction rules
+
+| Rule | Enforced by |
+| --- | --- |
+| Access owns browser admin auth; page handlers never read app credentials. | `tools/check-admin-auth.mjs` / Admin auth contract |
+| FFmpeg uses a self-contained blob worker through construction and load. | `tools/check-editor-workers.mjs` / Editor worker contract |
+| Video cuts re-encode exact kept intervals, with a video-only fallback. | `tools/check-video-cuts.mjs` / Video cutting contract |
+
 ## Layout
 
 - `pages/functions/[id].ts`: public page for a video or screenshot. A browser gets HTML; anything else gets the raw file.

@@ -16,12 +16,23 @@ jobs:
         working-directory: pages
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: pages/package-lock.json
       - run: npm ci
+      - name: Admin auth contract
+        working-directory: .
+        run: node tools/check-admin-auth.mjs
+      - name: Editor worker contract
+        working-directory: .
+        run: node tools/check-editor-workers.mjs
+      - name: Video cutting contract
+        working-directory: .
+        run: node tools/check-video-cuts.mjs
       - name: Check for code comments
         working-directory: .
         run: node tools/strip-comments.mjs --check .
