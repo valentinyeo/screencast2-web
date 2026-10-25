@@ -216,12 +216,66 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .timeline-playhead {
       position: absolute;
       top: 0;
+      width: 12px;
+      height: 100%;
+      margin-left: -5px;
+      background: transparent;
+      pointer-events: auto;
+      cursor: ew-resize;
+      z-index: 10;
+      transition: left 0.05s linear;
+    }
+    .timeline-playhead::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 5px;
       width: 2px;
       height: 100%;
       background: var(--fg);
-      pointer-events: none;
-      z-index: 10;
-      transition: left 0.05s linear;
+    }
+    .timeline-playhead.scrubbing {
+      transition: none;
+    }
+
+    /* Timeline ruler */
+    .timeline-ruler {
+      position: relative;
+      height: 20px;
+      margin-top: 2px;
+    }
+    .timeline-ruler-tick {
+      position: absolute;
+      top: 0;
+      font-size: 10px;
+      font-family: 'Geist Mono', monospace;
+      color: var(--fg-tertiary);
+      transform: translateX(-50%);
+    }
+    .timeline-ruler-tick::before {
+      content: '';
+      position: absolute;
+      top: -4px;
+      left: 50%;
+      width: 1px;
+      height: 4px;
+      background: var(--fg-tertiary);
+    }
+
+    /* Processing log */
+    .processing-log {
+      margin-top: 16px;
+      max-height: 200px;
+      overflow-y: auto;
+      font-family: 'Geist Mono', monospace;
+      font-size: 11px;
+      color: var(--fg-tertiary);
+      text-align: left;
+      padding: 8px 12px;
+      background: var(--bg);
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      width: 400px;
     }
 
     /* Time tooltip */
@@ -443,6 +497,20 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       transition: width 0.3s;
     }
 
+    /* Back to Admin link */
+    .back-to-admin {
+      font-size: 13px;
+      color: var(--fg-secondary);
+      text-decoration: none;
+      padding: 8px 16px;
+      display: inline-block;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border);
+      width: 100%;
+      transition: color 0.2s;
+    }
+    .back-to-admin:hover { color: var(--fg); }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         transition-duration: 0.01ms !important;
@@ -452,6 +520,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   </style>
 </head>
 <body>
+  <!-- Back to Admin -->
+  <a href="/admin" class="back-to-admin">\u2190 Admin</a>
+
   <!-- Toolbar -->
   <div class="toolbar">
     <div class="toolbar-left">
@@ -469,7 +540,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   <!-- Video -->
   <div class="video-area">
-    <video id="video" preload="auto">
+    <video id="video" preload="auto" controls>
       <source src="/video/${id}" type="video/${ext}">
     </video>
     ${parseFloat(fileSizeMB) > 200 ? '<div class="size-warning">Large file (' + fileSizeMB + ' MB) — editing may be slow</div>' : ''}
@@ -496,6 +567,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       <div id="cutZonesContainer"></div>
       <div class="timeline-tooltip" id="timelineTooltip">0:00</div>
     </div>
+    <div class="timeline-ruler" id="timelineRuler"></div>
     <div class="cuts-list" id="cutsList"></div>
   </div>
 
@@ -523,6 +595,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       <div class="progress-bar">
         <div class="progress-fill" id="progressFill"></div>
       </div>
+      <div class="processing-log" id="processingLog"></div>
     </div>
   </div>
 
@@ -554,11 +627,16 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const shortcutsBtn = document.getElementById('shortcutsBtn');
     const thumbnailCanvas = document.getElementById('thumbnailCanvas');
     const waveformCanvas = document.getElementById('waveformCanvas');
+    const timelineRuler = document.getElementById('timelineRuler');
+    const processingLog = document.getElementById('processingLog');
 
     let cuts = []; // Array of { start, end } in seconds
     let cutStartTime = null; // Pending cut start (I/O fallback)
     let duration = 0;
     let selectedCutIdx = -1;
+
+    // Scrub state
+    let isScrubbing = false;
 
     // Drag state
     let isDragging = false;
@@ -592,6 +670,33 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return m + ':' + String(sec).padStart(2, '0');
     }
 
+    // Render time ruler below timeline
+    function renderRuler() {
+      timelineRuler.innerHTML = '';
+      if (!duration) return;
+      let interval;
+      if (duration < 30) interval = 5;
+      else if (duration < 120) interval = 10;
+      else if (duration < 600) interval = 30;
+      else interval = 60;
+      for (let t = 0; t <= duration; t += interval) {
+        const tick = document.createElement('div');
+        tick.className = 'timeline-ruler-tick';
+        tick.style.left = ((t / duration) * 100) + '%';
+        tick.textContent = fmtTime(t);
+        timelineRuler.appendChild(tick);
+      }
+    }
+
+    // Log a step to the processing log panel
+    function logStep(msg) {
+      const line = document.createElement('div');
+      line.textContent = msg;
+      processingLog.appendChild(line);
+      processingLog.scrollTop = processingLog.scrollHeight;
+      console.log('[save]', msg);
+    }
+
     // Update time display
     function updateTime() {
       timeDisplay.textContent = fmtTime(video.currentTime) + ' / ' + fmtTime(duration);
@@ -609,6 +714,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     video.addEventListener('loadedmetadata', () => {
       duration = video.duration;
       updateTime();
+      renderRuler();
       generateThumbnails();
       generateWaveform();
     });
@@ -654,6 +760,31 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     timeline.addEventListener('mouseenter', () => {
       timelineTooltip.style.opacity = '1';
+    });
+
+    // Playhead scrubbing
+    playhead.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      isScrubbing = true;
+      playhead.classList.add('scrubbing');
+      video.pause();
+
+      const onScrubMove = (ev) => {
+        const t = getTimeFromEvent(ev);
+        video.currentTime = t;
+        updatePlayhead();
+      };
+
+      const onScrubUp = () => {
+        document.removeEventListener('mousemove', onScrubMove);
+        document.removeEventListener('mouseup', onScrubUp);
+        isScrubbing = false;
+        playhead.classList.remove('scrubbing');
+      };
+
+      document.addEventListener('mousemove', onScrubMove);
+      document.addEventListener('mouseup', onScrubUp);
     });
 
     // Drag-to-select state machine
@@ -1019,7 +1150,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         const channelData = audioBuffer.getChannelData(0);
         const samplesPerPixel = Math.floor(channelData.length / width);
 
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+        ctx.fillStyle = 'rgba(0, 112, 243, 0.7)';
 
         for (let x = 0; x < width; x++) {
           const offset = x * samplesPerPixel;
@@ -1031,7 +1162,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             if (abs > max) max = abs;
           }
           const barHeight = max * height * 0.85;
-          const y = (height - barHeight) / 2;
+          const y = height - barHeight;
           ctx.fillRect(x, y, 1, barHeight);
         }
 
@@ -1045,15 +1176,80 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     saveBtn.addEventListener('click', async () => {
       if (cuts.length === 0) return;
       saveBtn.disabled = true;
+      processingLog.innerHTML = '';
       processingOverlay.classList.add('show');
       processingStatus.textContent = 'Loading ffmpeg.wasm...';
       progressFill.style.width = '5%';
 
+      logStep('Cuts: ' + JSON.stringify(cuts.map(c => ({start: +c.start.toFixed(2), end: +c.end.toFixed(2)}))));
+
       try {
         // Dynamic import of ffmpeg.wasm
-        const { FFmpeg } = await import('https://esm.sh/@ffmpeg/ffmpeg@0.12.10');
         const { fetchFile, toBlobURL } = await import('https://esm.sh/@ffmpeg/util@0.12.1');
 
+        // Self-contained worker blob (no relative imports that break in blob context)
+        const workerCode = \`
+const CORE_URL = "https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.js";
+const FFMessageType = { LOAD:"LOAD",EXEC:"EXEC",WRITE_FILE:"WRITE_FILE",READ_FILE:"READ_FILE",DELETE_FILE:"DELETE_FILE",RENAME:"RENAME",CREATE_DIR:"CREATE_DIR",LIST_DIR:"LIST_DIR",DELETE_DIR:"DELETE_DIR",ERROR:"ERROR",DOWNLOAD:"DOWNLOAD",PROGRESS:"PROGRESS",LOG:"LOG",MOUNT:"MOUNT",UNMOUNT:"UNMOUNT" };
+let ffmpeg;
+const load = async ({coreURL:_coreURL,wasmURL:_wasmURL,workerURL:_workerURL})=>{
+  const first=!ffmpeg;
+  try{if(!_coreURL)_coreURL=CORE_URL;importScripts(_coreURL);}catch{
+    if(!_coreURL)_coreURL=CORE_URL.replace("/umd/","/esm/");
+    self.createFFmpegCore=(await import(_coreURL)).default;
+    if(!self.createFFmpegCore)throw new Error("failed to import ffmpeg-core.js");
+  }
+  const coreURL=_coreURL;
+  const wasmURL=_wasmURL?_wasmURL:_coreURL.replace(/.js$/g,".wasm");
+  const workerURL=_workerURL?_workerURL:_coreURL.replace(/.js$/g,".worker.js");
+  ffmpeg=await self.createFFmpegCore({mainScriptUrlOrBlob:coreURL+"#"+btoa(JSON.stringify({wasmURL,workerURL}))});
+  ffmpeg.setLogger((data)=>self.postMessage({type:FFMessageType.LOG,data}));
+  ffmpeg.setProgress((data)=>self.postMessage({type:FFMessageType.PROGRESS,data}));
+  return first;
+};
+const exec=({args,timeout=-1})=>{ffmpeg.setTimeout(timeout);ffmpeg.exec(...args);const ret=ffmpeg.ret;ffmpeg.reset();return ret;};
+const writeFile=({path,data})=>{ffmpeg.FS.writeFile(path,data);return true;};
+const readFile=({path,encoding})=>ffmpeg.FS.readFile(path,{encoding});
+const deleteFile=({path})=>{ffmpeg.FS.unlink(path);return true;};
+const rename=({oldPath,newPath})=>{ffmpeg.FS.rename(oldPath,newPath);return true;};
+const createDir=({path})=>{ffmpeg.FS.mkdir(path);return true;};
+const listDir=({path})=>{const names=ffmpeg.FS.readdir(path);const nodes=[];for(const name of names){const stat=ffmpeg.FS.stat(path+"/"+name);const isDir=ffmpeg.FS.isDir(stat.mode);nodes.push({name,isDir});}return nodes;};
+const deleteDir=({path})=>{ffmpeg.FS.rmdir(path);return true;};
+const mount=({fsType,options,mountPoint})=>{const fs=ffmpeg.FS.filesystems[fsType];if(!fs)return false;ffmpeg.FS.mount(fs,options,mountPoint);return true;};
+const unmount=({mountPoint})=>{ffmpeg.FS.unmount(mountPoint);return true;};
+self.onmessage=async({data:{id,type,data:_data}})=>{
+  const trans=[];let data;
+  try{
+    if(type!==FFMessageType.LOAD&&!ffmpeg)throw new Error("ffmpeg is not loaded");
+    switch(type){
+      case FFMessageType.LOAD:data=await load(_data);break;
+      case FFMessageType.EXEC:data=exec(_data);break;
+      case FFMessageType.WRITE_FILE:data=writeFile(_data);break;
+      case FFMessageType.READ_FILE:data=readFile(_data);break;
+      case FFMessageType.DELETE_FILE:data=deleteFile(_data);break;
+      case FFMessageType.RENAME:data=rename(_data);break;
+      case FFMessageType.CREATE_DIR:data=createDir(_data);break;
+      case FFMessageType.LIST_DIR:data=listDir(_data);break;
+      case FFMessageType.DELETE_DIR:data=deleteDir(_data);break;
+      case FFMessageType.MOUNT:data=mount(_data);break;
+      case FFMessageType.UNMOUNT:data=unmount(_data);break;
+      default:throw new Error("unknown message type");
+    }
+  }catch(e){self.postMessage({id,type:FFMessageType.ERROR,data:e.toString()});return;}
+  if(data instanceof Uint8Array)trans.push(data.buffer);
+  self.postMessage({id,type,data},trans);
+};
+\`;
+        const workerBlob = new Blob([workerCode], { type: 'text/javascript' });
+        const workerBlobURL = URL.createObjectURL(workerBlob);
+
+        // Override Worker constructor — FFmpeg creates a cross-origin Worker
+        const _W = Worker;
+        Worker = class extends _W {
+          constructor(u, o) { super(workerBlobURL, o); }
+        };
+
+        const { FFmpeg } = await import('https://esm.sh/@ffmpeg/ffmpeg@0.12.10');
         const ffmpeg = new FFmpeg();
 
         ffmpeg.on('progress', ({ progress }) => {
@@ -1069,6 +1265,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           coreURL: await toBlobURL(baseURL + '/ffmpeg-core.js', 'text/javascript'),
           wasmURL: await toBlobURL(baseURL + '/ffmpeg-core.wasm', 'application/wasm'),
         });
+        Worker = _W;
 
         processingStatus.textContent = 'Downloading video...';
         progressFill.style.width = '15%';
@@ -1076,6 +1273,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         // Download video
         const videoUrl = '/video/' + VIDEO_ID;
         const videoData = await fetchFile(videoUrl);
+        logStep('Input file: ' + videoData.byteLength + ' bytes');
         const inputName = 'input.' + VIDEO_EXT;
         await ffmpeg.writeFile(inputName, videoData);
 
@@ -1095,6 +1293,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           keptSegments.push({ start: lastEnd, end: duration });
         }
 
+        logStep('Kept segments: ' + JSON.stringify(keptSegments.map(s => ({start: +s.start.toFixed(2), end: +s.end.toFixed(2)}))));
+
         if (keptSegments.length === 0) {
           alert('Cannot remove the entire video!');
           processingOverlay.classList.remove('show');
@@ -1107,6 +1307,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         for (let i = 0; i < keptSegments.length; i++) {
           const seg = keptSegments[i];
           const segName = 'seg_' + i + '.' + VIDEO_EXT;
+          logStep('Extracting seg_' + i + ': ' + seg.start.toFixed(2) + 's → ' + seg.end.toFixed(2) + 's');
           processingStatus.textContent = 'Extracting segment ' + (i + 1) + '/' + keptSegments.length + '...';
 
           await ffmpeg.exec([
@@ -1117,6 +1318,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             '-avoid_negative_ts', 'make_zero',
             segName
           ]);
+          try {
+            const segData = await ffmpeg.readFile(segName);
+            logStep('seg_' + i + ': ' + segData.byteLength + ' bytes');
+          } catch(e) { logStep('seg_' + i + ': could not read size'); }
           segmentFiles.push(segName);
         }
 
@@ -1125,7 +1330,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         if (segmentFiles.length === 1) {
           // Only one segment, just rename it
           outputName = segmentFiles[0];
+          logStep('Single segment, no concat needed');
         } else {
+          logStep('Concat: ' + segmentFiles.length + ' segments → output');
           processingStatus.textContent = 'Combining segments...';
           const concatList = segmentFiles.map(f => "file '" + f + "'").join('\\n');
           await ffmpeg.writeFile('concat.txt', concatList);
@@ -1142,6 +1349,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         progressFill.style.width = '85%';
 
         const outputData = await ffmpeg.readFile(outputName);
+        logStep('Output: ' + outputData.byteLength + ' bytes');
         const mimeType = VIDEO_EXT === 'mp4' ? 'video/mp4' : 'video/webm';
         const blob = new Blob([outputData.buffer], { type: mimeType });
 
@@ -1159,6 +1367,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           body: formData
         });
 
+        logStep('Upload response: ' + res.status);
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
           throw new Error(err.error || 'Upload failed (' + res.status + ')');
@@ -1168,7 +1377,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         processingStatus.textContent = 'Done! Redirecting...';
 
         setTimeout(() => {
-          window.location.href = '/' + VIDEO_ID + '?v=' + Date.now();
+          window.location.href = '/' + VIDEO_ID;
         }, 1000);
 
       } catch (err) {
