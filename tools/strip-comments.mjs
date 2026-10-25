@@ -41,7 +41,7 @@ off = [0]
 for line in lines: off.append(off[-1] + len(line))
 def pos(p): return off[p[0]-1] + p[1]
 def apos(line, col): return off[line-1] + len(lines[line-1].encode('utf-8')[:col].decode('utf-8'))
-def u16(n): return len(s[:n].encode('utf-16-le')) // 2
+def u16(n): return len(s[:n].encode('utf-16-le')) >> 1
 root = ast.parse(s)
 docs = []
 for parent in ast.walk(root):
