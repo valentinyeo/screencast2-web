@@ -19,6 +19,7 @@ Tickets: Hypertask board 8780 (prefix SCRE), https://app.hypertask.ai/project?id
 | Access owns browser admin auth; page handlers never read app credentials. | `tools/check-admin-auth.mjs` / Admin auth contract |
 | FFmpeg uses a self-contained blob worker through construction and load. | `tools/check-editor-workers.mjs` / Editor worker contract |
 | Video cuts re-encode exact kept intervals, with a video-only fallback. | `tools/check-video-cuts.mjs` / Video cutting contract |
+| Every workflow job runs on our own runner, never a GitHub-hosted one. | `pages/test/repo-hygiene.test.ts` / own-runner test |
 
 ## Layout
 

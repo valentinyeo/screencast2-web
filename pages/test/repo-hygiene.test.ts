@@ -45,6 +45,15 @@ test('no file gains code comments', () => {
   assert.deepEqual(grew, [], 'no new code comments; put the why in a name, a type, a test or the ticket');
 });
 
+test('every workflow runs on our own runner, because a private repo has no hosted minutes', () => {
+  const dir = join(root, '.github/workflows');
+  const hosted = readdirSync(dir)
+    .filter((name) => /\.ya?ml$/.test(name))
+    .filter((name) => /^\s*runs-on:.*\b(?:ubuntu|windows|macos)-/m.test(readFileSync(join(dir, name), 'utf8')))
+    .map((name) => name);
+  assert.deepEqual(hosted, [], 'use [self-hosted, contabo, screencast]: a private repo has no free hosted minutes');
+});
+
 test('Pages functions cannot use the retired AI host or binding', () => {
   const forbidden = new RegExp(['open' + 'router\\.ai', 'OPEN' + 'ROUTER'].join('|'));
   for (const p of files(join(root, 'pages/functions'))) {
