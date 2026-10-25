@@ -1,40 +1,65 @@
-# Gates: IGSH-629
+# Gates: IGSH-629 compiler-free correction contracts
 
-OWNS: tools/check-admin-auth.mjs, tools/check-editor-workers.mjs, tools/check-video-cuts.mjs, tools/correction-source.mjs, tools/editor-contract.mjs, .github/workflows/checks.yml, CLAUDE.md, GATES.md, PR_BODY.md
+OWNS: tools/correction-source.mjs, tools/editor-contract.mjs, tools/check-admin-auth.mjs, tools/check-editor-workers.mjs, tools/check-video-cuts.mjs, GATES.md
 
-Scope: enforce three repeated web mistake groups with offline PR contracts and real historical rejection controls, preserve existing checks and required runner labels, and document evidence. CODEX mode forbids local builds, tests and test copies; the operator also forbids publishing changes. No executable gate has been run, and source inspection is not runtime proof.
+Scope: replace compiler API queries with source-text scanning, without dependencies or code comments, preserving messages, rules, historical controls, real VM callbacks and existing CI commands.
 
-- [ ] G1: Access/browser authentication regressions are rejected while current code passes
+Executable proof is the GitHub Actions run on the pushed branch ceo/IGSH-629. No local builds, tests, test copies, gate checker or gate linter may run in CODEX mode. This session must not commit, push, open a PR or write to HyperTask. Source inspection is not executable proof; every runtime gate remains pending until the operator publishes and GitHub Actions passes on these changes.
+
+- [ ] G1: admin auth rejects all historical controls and keeps the current functions clean
   CHECK: node tools/check-admin-auth.mjs
-  EXPECT: 8e5a2df^: rejected missing editor login hop
+  EXPECT: Admin auth: current contract and all historical controls passed
   EVIDENCE: pending
 
-- [ ] G2: broken FFmpeg worker bootstrap regressions are rejected while current code passes
+  Historical rejection controls: cb46575^:pages/functions/[id].ts (unsigned-cookie); 97452e3:pages/functions/[id].ts (browser-credential); 8308e53^:pages/functions/api/admin/delete-screenshots.ts (browser-bearer); 7e850cf^:pages/functions/edit/[id].ts (browser-credential); 76eb075^:pages/functions/admin.ts (browser-credential); 8e5a2df^:pages/functions/[id].ts (missing editor login hop). Current pages/functions/**/*.ts must have no rule violations; current pages/functions/[id].ts and pages/functions/edit/[id].ts must redirect logged-out editors with the login-loop guard, and pages/functions/api/admin/_middleware.ts must retain its Access guard.
+
+- [ ] G2: editor worker contract rejects every broken historical bootstrap and keeps the current video editor clean
   CHECK: node tools/check-editor-workers.mjs
-  EXPECT: 39ffbe6^: rejected broken worker bootstrap
+  EXPECT: Editor workers: current contract and all historical controls passed
   EVIDENCE: pending
 
-- [ ] G3: broken stream-copy video cutting regressions are rejected while current code passes
+  Historical rejection controls: 4a6c53d^, b99e48c^, 0ab8b70^, d3b979d^ and 39ffbe6^, each for pages/functions/edit/video/[id].ts. The current version of that file must keep a self-contained blob Worker override across FFmpeg construction and load and restore the browser Worker afterward. The real save callback must execute through node:vm with the existing offline FFmpeg/Worker doubles.
+
+- [ ] G3: video cutting contract rejects every broken historical pipeline and keeps the current video editor clean
   CHECK: node tools/check-video-cuts.mjs
-  EXPECT: 9c44bdf^: rejected broken cutting pipeline
+  EXPECT: Video cuts: current contract and all historical controls passed
   EVIDENCE: pending
 
-- [x] G4: runner labels, existing checks, deploy workflow and short CLAUDE.md are preserved
-  EVIDENCE: manual source review: checks.yml:13 and gitleaks.yml:16 both say [self-hosted, contabo, screencast], inherited from concurrent commit 2e71d5f. checks.yml retains typecheck-and-test, npm ci, the code-comment step, typecheck, npm test and build; the three added commands follow dependency installation with fetch-depth 0 for historical controls. git diff 23ec084 -- .github/workflows/deploy.yml is empty. CLAUDE.md is 4039 bytes against the 5000-byte cap; its three new rows reference existing mjs files and introduce no npm script, board link, bucket or setting name. git diff --check exited zero. No production handler, dependency, existing test or baseline was edited by this session.
-
-- [x] G5: evidence counts, historical snapshots and external-reference limitations are recorded accurately
-  EVIDENCE: manual source review: PR_BODY.md lists the six auth incidents, five worker incidents and four cut incidents, with exact source snapshots used by the guards. Branch/squash duplicate f5abc90 is not counted again as 8e5a2df. Archived desktop code and already-enforced classes are distinguished; four R2 listing incidents are disclosed as a tie with cutting. Complete all-ref oneline history was read (381 commits initially, 384 after concurrent maintenance); matching raw git log -p was retrieved with credential redaction, and the selected source diffs were inspected directly. endless-testing PR 50 body/diff and screencast2-go PR 16 body/diff were read. The ticket URL returned only the sign-in page, not authenticated ticket content. No board write, commit, push or PR was performed by this session.
-
-## Historical source review, not execution evidence
-
-- G1: cb46575^ contains local cookie decoding outside _access.ts; 97452e3 and 7e850cf^ contain page credential reads; 8308e53^ combines the screenshot-delete Authorization header check with an upload-secret read; 76eb075^ embeds that credential in admin HTML. These satisfy the corresponding violation predicates. 8e5a2df^ returns editor HTML to a logged-out request where editorRedirects requires 302. Current middleware and both editor handlers were inspected. Six controls are wired into the command.
-- G2: 4a6c53d^ uses the remote worker directly; b99e48c^ restores Worker before load; 0ab8b70^ downloads a worker bootstrap; d3b979d^ lacks an override across construction/load; 39ffbe6^ downloads the worker with unresolved relative imports. The harness records cross-origin worker construction and downloaded bootstraps, and the guard requires neither. Five controls are wired into the command; worker bundles and media are never fetched.
-- G3: all four pre-fix snapshots use per-segment stream-copy commands and concat rather than the single re-encoding trim graph required by verify. Current MP4/WebM commands were traced against kept intervals 0–2.25, 3.5–6 and 7–10 seconds; audio failure invokes a second video-only graph. Four historical controls and four current format/audio combinations are wired into the command. No media encoding is claimed.
+  Historical rejection controls: 19b6874^, 2921370^, d7e2e98^ and 9c44bdf^, each for pages/functions/edit/video/[id].ts. The current version of that file must preserve exact kept intervals with trim/concat re-encoding for WebM and MP4, both with audio and with the video-only retry. The real save callback must execute through node:vm with the existing offline FFmpeg/Worker doubles.
 
 ## Required handoff
 
-Publish only through the operator's authorized process, then let the existing PR workflow run the three CHECK commands and all retained checks. Successful GitHub Actions logs are needed before any runtime gate may be marked met. The skill's executable gate-linter/checker was also not run: it must not become a back door for prohibited local tests. These abandonments record an authorization blocker, not successful completion or removal of the gates.
+The operator must publish the branch through an authorized process and provide its successful GitHub Actions run before G1–G3 can be marked met. No existing run can prove uncommitted changes. Local source review may be recorded below, but cannot replace those runtime gates.
 
-ABANDON: G1 Local test execution and publishing are forbidden; GitHub Actions runtime proof requires operator handoff.
-ABANDON: G2 Local test execution and publishing are forbidden; GitHub Actions runtime proof requires operator handoff.
-ABANDON: G3 Local test execution and publishing are forbidden; GitHub Actions runtime proof requires operator handoff.
+## Exact source patterns
+
+Admin rules in tools/check-admin-auth.mjs:7–14:
+
+- unsigned-cookie: `file !== 'pages/functions/_access.ts' && text.includes('CF_Authorization')`.
+- Shared credential read: `/(?:\.\s*(?:UPLOAD_SECRET|GEMINI_API_KEY)\b|\[\s*(['"])(?:UPLOAD_SECRET|GEMINI_API_KEY)\1\s*\])/`.
+- browser-credential: `/<!doctype\b|<html\b/i` together with the shared credential-read pattern.
+- browser-bearer: `/\/api\/admin\/(?:save-screenshot|delete-screenshots|rebuild-topics)\.ts$/` together with the shared credential-read pattern and `/\.\s*headers\s*\.\s*get\s*\(\s*(['"])Authorization\1\s*\)/`.
+
+Blob Worker relative-import detection in tools/editor-contract.mjs:28–29:
+
+- Static import/export: `/\b(?:import|export)\s+(?:[^;]*?\bfrom\s*)?(['"])\.[^'"]*\1/`.
+- Dynamic import/importScripts argument scan: `/\b(?:import|importScripts)\s*\(([^)]*)\)/g`, then `/(['"])\.[^'"]*\1/` within each captured argument list.
+
+Save extraction in tools/correction-source.mjs:33–40:
+
+- HTML declaration: `` /\bconst\s+html\s*=\s*`/ ``.
+- Script bodies: `/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi`.
+- Callback: `/^([ \t]*)saveBtn\.addEventListener\(\s*['"]click['"]\s*,\s*([\s\S]*?^\1\})\s*\);/gm`. The closing callback brace must have the listener's indentation; nested callbacks and the escaped Worker template remain inside the capture.
+- Dynamic FFmpeg imports: `/^(\s*const\s+\{[^}\n]*\}\s*=\s*await\s+)import(?=\s*\()/gm`, replaced with `$1importModule`. This leaves imports inside the Worker string untouched.
+
+The captured callback is cooked as its original enclosing template literal through node:vm, preserving escaped backticks and backslashes before the actual callback is executed by saveContract. The handler loader strips named imports/exports, interface blocks, PagesFunction annotations, the string/VideoPageMeta assertions and the typed parameters/return values present in the actual editor handlers; its VM execution and mocked imports remain intact.
+
+## Source review only
+
+- G1: inspected all five named historical source snapshots. The old browser pages have doctype/html plus context.env.UPLOAD_SECRET reads; the old delete action combines that property read with request.headers.get('Authorization'); cb46575^ mentions CF_Authorization outside _access.ts. Current HTML handlers only retain credential names in Env declarations, not property reads; the three guarded action files do not read credentials. Current CF_Authorization use is confined to _access.ts. Editor redirect and middleware assertions, historical revision arrays and console lines are unchanged.
+- G2/G3: inspected the current save callback and all nine historical callback snapshots. Every snapshot has the same script/listener indentation boundaries; callbacks contain escaped backticks/backslashes but no server-side template interpolation. The existing FFmpeg module imports use destructuring const declarations with await import, so the replacement pattern covers both. Worker doubles, FFmpeg doubles, current format/audio combinations, historical control arrays, verification assertions and console output are unchanged apart from the Worker source scanner.
+- Source search found no typescript package reference, compiler API use, parse or nodes reference in the five scoped tools. tools/check-editor-workers.mjs and tools/check-video-cuts.mjs required no edits: they already consume the shared helpers without importing the compiler directly. No dependencies, production handlers, workflow files or code comments were added. git diff --check passed. No local executable contract, build, test or test copy was run.
+
+ABANDON: G1 Runtime proof cannot be obtained in this authorized session: local tests and publishing are forbidden. Operator must publish the branch and collect the GitHub Actions admin-auth result.
+ABANDON: G2 Runtime proof cannot be obtained in this authorized session: local tests and publishing are forbidden. Operator must publish the branch and collect the GitHub Actions editor-workers result.
+ABANDON: G3 Runtime proof cannot be obtained in this authorized session: local tests and publishing are forbidden. Operator must publish the branch and collect the GitHub Actions video-cuts result.

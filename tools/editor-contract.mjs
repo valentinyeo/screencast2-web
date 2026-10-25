@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Script, createContext } from 'node:vm';
-import { editorSave, nodes, parse, ts } from './correction-source.mjs';
+import { editorSave } from './correction-source.mjs';
 
 export async function saveContract(text, { extension = 'webm', noAudio = false } = {}) {
   const commands = [], writes = [], uploads = [], workers = [], workerViolations = [];
@@ -24,10 +24,10 @@ export async function saveContract(text, { extension = 'webm', noAudio = false }
         workerViolations.push('cross-origin worker URL');
         return;
       }
-      const worker = parse(blobs.get(address), 'worker.js');
-      const relative = nodes(worker, n => (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && /^\./.test(n.moduleSpecifier.text)
-        || ts.isCallExpression(n) && (n.expression.kind === ts.SyntaxKind.ImportKeyword || n.expression.getText(worker) === 'importScripts') && n.arguments.some(arg => /^\./.test(arg.text ?? '')));
-      if (relative.length) workerViolations.push('relative import in blob worker');
+      const worker = blobs.get(address);
+      const relative = /\b(?:import|export)\s+(?:[^;]*?\bfrom\s*)?(['"])\.[^'"]*\1/.test(worker)
+        || [...worker.matchAll(/\b(?:import|importScripts)\s*\(([^)]*)\)/g)].some(call => /(['"])\.[^'"]*\1/.test(call[1]));
+      if (relative) workerViolations.push('relative import in blob worker');
     }
   }
   const context = createContext({

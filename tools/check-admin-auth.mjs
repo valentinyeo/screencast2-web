@@ -1,21 +1,17 @@
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
-import { loadHandler, nodes, parse, root, source, ts } from './correction-source.mjs';
+import { loadHandler, root, source } from './correction-source.mjs';
 
 function violations(file, text) {
-  const tree = parse(text, file);
   const issues = [];
-  const calls = nodes(tree, ts.isCallExpression);
   if (file !== 'pages/functions/_access.ts' && text.includes('CF_Authorization')) {
     issues.push('unsigned-cookie: _access.ts alone owns the authorization cookie; import isAdmin or requireAccess');
   }
-  const secrets = new Set(['UPLOAD_SECRET', 'GEMINI_API_KEY']);
-  const secretReads = n => ts.isPropertyAccessExpression(n) && secrets.has(n.name.text)
-    || ts.isElementAccessExpression(n) && secrets.has(n.argumentExpression?.text);
-  const rendersHtml = nodes(tree, n => ts.isTemplateExpression(n) && /<!doctype|<html/i.test(n.head.text)).length > 0;
-  if (rendersHtml && nodes(tree, secretReads).length) issues.push('browser-credential: page handlers must leave credentials to server-side Access-gated proxies');
+  const secretReads = /(?:\.\s*(?:UPLOAD_SECRET|GEMINI_API_KEY)\b|\[\s*(['"])(?:UPLOAD_SECRET|GEMINI_API_KEY)\1\s*\])/.test(text);
+  const rendersHtml = /<!doctype\b|<html\b/i.test(text);
+  if (rendersHtml && secretReads) issues.push('browser-credential: page handlers must leave credentials to server-side Access-gated proxies');
   if (/\/api\/admin\/(?:save-screenshot|delete-screenshots|rebuild-topics)\.ts$/.test(file)
-    && nodes(tree, secretReads).length && calls.some(n => /\.headers\.get$/.test(n.expression.getText(tree)) && n.arguments[0]?.text === 'Authorization')) {
+    && secretReads && /\.\s*headers\s*\.\s*get\s*\(\s*(['"])Authorization\1\s*\)/.test(text)) {
     issues.push('browser-bearer: browser admin actions use Access, not the upload bearer');
   }
   return issues;
