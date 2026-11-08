@@ -10,7 +10,7 @@ permissions:
 jobs:
   typecheck-and-test:
     name: typecheck-and-test
-    runs-on: [self-hosted, contabo, screencast]
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: pages
