@@ -45,13 +45,13 @@ test('no file gains code comments', () => {
   assert.deepEqual(grew, [], 'no new code comments; put the why in a name, a type, a test or the ticket');
 });
 
-test('every workflow runs on our own runner, because a private repo has no hosted minutes', () => {
+test('no workflow names a self-hosted runner, because checks run only on GitHub-hosted runners', () => {
   const dir = join(root, '.github/workflows');
-  const hosted = readdirSync(dir)
+  const selfHosted = readdirSync(dir)
     .filter((name) => /\.ya?ml$/.test(name))
-    .filter((name) => /^\s*runs-on:.*\b(?:ubuntu|windows|macos)-/m.test(readFileSync(join(dir, name), 'utf8')))
+    .filter((name) => /^\s*runs-on:.*self-hosted/m.test(readFileSync(join(dir, name), 'utf8')))
     .map((name) => name);
-  assert.deepEqual(hosted, [], 'use [self-hosted, contabo, screencast]: a private repo has no free hosted minutes');
+  assert.deepEqual(selfHosted, [], 'use ubuntu-latest: CI on the VPS is forbidden');
 });
 
 test('Pages functions cannot use the retired AI host or binding', () => {
