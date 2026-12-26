@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Exhaustive BFS formal invariant checker for screencast2.com storage, auth, and routing."""
-
 from collections import deque
 import sys
 
@@ -13,11 +11,6 @@ def check_invariants(
     fault_bypass_auth: bool = False,
     fault_leak_edit: bool = False,
 ) -> tuple[bool, str, int]:
-    # State:
-    # objects: frozenset of (key, version_tag)
-    # active_version: None or "edit_1" or "edit_2"
-    # topic_indexed: bool
-    # next_edit: int (1..2)
     initial = (frozenset(), None, False, 1)
     queue = deque([initial])
     visited = {initial}
@@ -27,23 +20,19 @@ def check_invariants(
         objects, active_version, topic_indexed, next_edit = queue.popleft()
         obj_map = dict(objects)
 
-        # Invariant 1: Original video immutability
         if "v1.mp4" in obj_map and obj_map["v1.mp4"] != "orig_bytes":
             return False, "INV1 violated: original v1.mp4 overwritten", transitions
 
-        # Invariant 4: Delete completeness (if v1.mp4 absent, no edit versions, metadata, or topic entries remain)
         if "v1.mp4" not in obj_map:
             strays = [k for k in obj_map if k.startswith("v1")]
             if strays or topic_indexed:
                 return False, f"INV4 violated: orphaned keys={strays} topic_indexed={topic_indexed}", transitions
 
-        # Auth boundary check on every state
         for auth_state in ("none", "expired", "wrong_aud", "wrong_iss", "valid_admin"):
             allowed = (auth_state == "valid_admin") or (fault_bypass_auth and auth_state == "expired")
             if allowed and auth_state != "valid_admin":
                 return False, f"INV3 violated: {auth_state} authorized admin mutation", transitions
 
-            # PNG content negotiation check
             for sec_dest in ("document", "image", None):
                 for is_bot in (False, True):
                     for has_raw in (False, True):
@@ -65,7 +54,6 @@ def check_invariants(
 
         next_states = []
 
-        # Action A: Upload new video v1 (or colliding upload if v1 already exists)
         if "v1.mp4" not in obj_map:
             new_map = dict(obj_map)
             new_map["v1.mp4"] = "orig_bytes"
@@ -77,10 +65,8 @@ def check_invariants(
                 new_map["v1.mp4"] = "colliding_bytes"
                 next_states.append((frozenset(new_map.items()), active_version, topic_indexed, next_edit))
             else:
-                # Fresh share id allocated; v1 remains untouched
                 next_states.append((objects, active_version, topic_indexed, next_edit))
 
-        # Action B: Save edited video version (admin only)
         if "v1.mp4" in obj_map and next_edit <= 2:
             new_map = dict(obj_map)
             ver = f"edit_{next_edit}"
@@ -91,13 +77,11 @@ def check_invariants(
             new_map["v1.json"] = f"meta_{ver}"
             next_states.append((frozenset(new_map.items()), ver, topic_indexed, next_edit + 1))
 
-        # Action C: Revert video to original or another version (admin only)
         if "v1.mp4" in obj_map and active_version is not None:
             new_map = dict(obj_map)
             new_map["v1.json"] = "meta_reverted"
             next_states.append((frozenset(new_map.items()), None, topic_indexed, next_edit))
 
-        # Action D: Delete video (admin only)
         if "v1.mp4" in obj_map:
             new_map = dict(obj_map)
             new_map.pop("v1.mp4", None)

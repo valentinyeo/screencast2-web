@@ -5,6 +5,8 @@ import { onRequestGet as viewPage } from '../functions/[id].ts';
 import { onRequestGet as editPage } from '../functions/edit/[id].ts';
 import { onRequestGet as adminEditPage } from '../functions/admin/edit/[id].ts';
 import { onRequestGet as adminPing } from '../functions/api/admin/ping.ts';
+import { onRequestPost as adminDeleteVideos } from '../functions/api/admin/delete.ts';
+import { onRequestPost as adminDeleteScreenshots } from '../functions/api/admin/delete-screenshots.ts';
 import { FakeBucket, makeContext, makeEnv } from './fake-r2.ts';
 
 const SENTINEL = 'sentinel-upload-secret-123';
@@ -101,6 +103,60 @@ test('the screenshot editor probes live Access auth, handles cached images, and 
   assert.ok(r.body.includes('/api/admin/ping'));
   assert.ok(r.body.includes('sc2-auth-ok'));
   assert.ok(r.body.includes('if (img.complete && img.naturalWidth) initEditor()'));
+});
+
+test('bulk video delete removes originals, edit versions, metadata, and topic entries', async () => {
+  const bucket = new FakeBucket();
+  bucket.objects.set('vid1.mp4', 'v1-orig');
+  bucket.objects.set('vid1_edit_123.mp4', 'v1-edit');
+  bucket.objects.set('vid1.json', JSON.stringify({ versions: [{ key: 'original' }, { key: 'edit_123' }] }));
+  bucket.objects.set('vid2.webm', 'v2-orig');
+  bucket.objects.set('vid2.json', JSON.stringify({ date: '2026-12-26' }));
+  bucket.objects.set('keep.mp4', 'keep-orig');
+  bucket.objects.set('_topics-index.json', JSON.stringify({
+    version: 1,
+    updatedAt: '2026-12-26',
+    topics: { demo: { slug: 'demo', label: 'Demo', count: 2, items: [{ id: 'vid1' }, { id: 'keep' }] } }
+  }));
+
+  const req = new Request('https://screencast2.com/api/admin/delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items: [{ id: 'vid1', ext: 'mp4' }, { id: 'vid2', ext: 'webm' }] }),
+  });
+  const res = await adminDeleteVideos(makeContext(req, makeEnv(bucket)));
+  assert.equal(res.status, 200);
+  const json = await res.json() as { success: boolean; deleted: number };
+  assert.equal(json.success, true);
+  assert.equal(json.deleted, 2);
+  assert.equal(bucket.objects.has('vid1.mp4'), false);
+  assert.equal(bucket.objects.has('vid1_edit_123.mp4'), false);
+  assert.equal(bucket.objects.has('vid1.json'), false);
+  assert.equal(bucket.objects.has('vid2.webm'), false);
+  assert.equal(bucket.objects.has('vid2.json'), false);
+  assert.equal(bucket.objects.has('keep.mp4'), true);
+});
+
+test('bulk screenshot delete removes both png and json metadata files from storage', async () => {
+  const bucket = new FakeBucket();
+  bucket.objects.set('s1.png', 'p1');
+  bucket.objects.set('s1.json', '{"filename":"one"}');
+  bucket.objects.set('s2.png', 'p2');
+  bucket.objects.set('s2.json', '{"filename":"two"}');
+  bucket.objects.set('s3.png', 'p3');
+
+  const req = new Request('https://screencast2.com/api/admin/delete-screenshots', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids: ['s1.png', 's2.png'] }),
+  });
+  const res = await adminDeleteScreenshots(makeContext(req, makeEnv(bucket)));
+  assert.equal(res.status, 200);
+  assert.equal(bucket.objects.has('s1.png'), false);
+  assert.equal(bucket.objects.has('s1.json'), false);
+  assert.equal(bucket.objects.has('s2.png'), false);
+  assert.equal(bucket.objects.has('s2.json'), false);
+  assert.equal(bucket.objects.has('s3.png'), true);
 });
 
 test('the old editor route redirects logged-out browsers through Access', async () => {

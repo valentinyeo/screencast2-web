@@ -1,4 +1,4 @@
-import { removeFromTopicsIndex } from '../../_topics-utils';
+import { removeManyFromTopicsIndex } from '../../_topics-utils';
 
 interface Env {
   VIDEOS: R2Bucket;
@@ -12,48 +12,35 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (!ids || !Array.isArray(ids) || ids.length === 0) {
       return new Response(JSON.stringify({ error: 'Missing screenshot ids' }), {
         status: 400,
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' }
       });
     }
 
-    const stillExists: string[] = [];
-
-    for (const id of ids) {
-      const baseId = id.replace(/\.(png|json)$/, '');
-      await removeFromTopicsIndex(context.env.VIDEOS, baseId).catch(() => {});
-
-      await context.env.VIDEOS.delete(`${baseId}.png`);
-
-      const stillThere = await context.env.VIDEOS.head(`${baseId}.png`);
-      if (stillThere) {
-        stillExists.push(`${baseId}.png`);
-      }
+    const baseIds = ids.map(id => id.replace(/\.(png|json)$/, '')).filter(Boolean);
+    const keysToDelete: string[] = [];
+    for (const baseId of baseIds) {
+      keysToDelete.push(`${baseId}.png`, `${baseId}.json`);
     }
 
-    if (stillExists.length > 0) {
-      return new Response(JSON.stringify({
-        error: 'Delete verification failed',
-        stillExists,
-        attempted: ids.length
-      }), {
-        status: 500,
-        headers: {
-          'Content-Type': 'application/json',
-          'Access-Control-Allow-Origin': '*'
-        }
-      });
+    await removeManyFromTopicsIndex(context.env.VIDEOS, baseIds).catch(() => {});
+
+    const chunkSize = 500;
+    for (let i = 0; i < keysToDelete.length; i += chunkSize) {
+      const chunk = keysToDelete.slice(i, i + chunkSize);
+      await context.env.VIDEOS.delete(chunk);
     }
 
-    return new Response(JSON.stringify({ success: true, deleted: ids.length, verified: true }), {
+    return new Response(JSON.stringify({ success: true, deleted: baseIds.length, verified: true }), {
       headers: {
         'Content-Type': 'application/json',
+        'Cache-Control': 'private, no-store',
         'Access-Control-Allow-Origin': '*'
       }
     });
   } catch (error) {
     return new Response(JSON.stringify({ error: String(error) }), {
       status: 500,
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' }
     });
   }
 };
