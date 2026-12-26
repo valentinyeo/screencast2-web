@@ -525,9 +525,50 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       } catch (e) { deleteBtn.textContent = 'Error'; alert('Error: ' + e.message); }
     });
 
-    document.getElementById('saveBtn').addEventListener('click', save);
+    document.getElementById('saveBtn').addEventListener('click', () => save('redirect', false));
 
-    async function save(afterSave = 'redirect') {
+    if (!window.location.search.includes('login=1')) {
+      fetch('/api/admin/ping', { redirect: 'manual' })
+        .then((res) => {
+          if (res.type === 'opaqueredirect' || res.status === 401) {
+            window.location.replace('/admin/edit/' + SCREENSHOT_ID);
+          }
+        })
+        .catch(() => {});
+    }
+
+    function refreshAccessInPopup() {
+      return new Promise((resolve, reject) => {
+        const popup = window.open('/admin/edit/' + SCREENSHOT_ID + '?popup=1', 'sc2-auth', 'width=520,height=680');
+        if (!popup) {
+          reject(new Error('Popup blocked. Open screencast2.com/admin in a new tab to sign in, then click Save again.'));
+          return;
+        }
+        let settled = false;
+        const cleanup = () => {
+          window.removeEventListener('message', onMessage);
+          clearInterval(timer);
+        };
+        const onMessage = (event) => {
+          if (event.origin !== window.location.origin) return;
+          if (event.data && event.data.type === 'sc2-auth-ok') {
+            settled = true;
+            cleanup();
+            resolve(true);
+          }
+        };
+        window.addEventListener('message', onMessage);
+        const timer = setInterval(() => {
+          if (popup.closed && !settled) {
+            settled = true;
+            cleanup();
+            resolve(true);
+          }
+        }, 400);
+      });
+    }
+
+    async function save(afterSave = 'redirect', retried = false) {
       const saveBtn = document.getElementById('saveBtn');
       saveBtn.disabled = true;
       savingOverlay.classList.remove('hidden');
@@ -551,7 +592,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           body: formData,
           redirect: 'manual'
         });
-        if (res.type === 'opaqueredirect') throw new Error('log in at screencast2.com/admin first, then save again');
+        if (res.type === 'opaqueredirect' || res.status === 401) {
+          if (!retried) {
+            savingOverlay.classList.add('hidden');
+            await refreshAccessInPopup();
+            return save(afterSave, true);
+          }
+          throw new Error('Sign in at screencast2.com/admin in another tab, then click Save again.');
+        }
 
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
