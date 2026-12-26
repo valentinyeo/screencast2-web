@@ -644,9 +644,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     function esc(s) {
-      const d = document.createElement('div');
-      d.textContent = s;
-      return d.innerHTML;
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     function stripHtml(s) {
@@ -791,6 +794,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           const card = e.target.closest('.card');
           if (card) card.remove();
           videosShown = document.querySelectorAll('#videos-grid .card').length;
+          lastCheckedVideoIndex = -1;
           refreshStorageStats(target ? target.size : 0);
           updateVideoSelection();
         } else alert('Failed to delete');
@@ -813,6 +817,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           const card = e.target.closest('.card');
           if (card) card.remove();
           screenshotsShown = document.querySelectorAll('#screenshots-grid .card').length;
+          lastCheckedScreenshotIndex = -1;
           refreshStorageStats(target ? target.size : 0);
           updateSelection();
         } else alert('Failed to delete');
@@ -844,8 +849,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     function handleVideoCheck(cb, e) {
       e.stopPropagation();
-      const idx = Number(cb.dataset.idx);
-      if (e.shiftKey && lastCheckedVideoIndex >= 0 && !Number.isNaN(idx)) {
+      const idx = allVideos.findIndex(v => v.id === cb.value);
+      if (e.shiftKey && lastCheckedVideoIndex >= 0 && idx >= 0) {
         const lo = Math.min(lastCheckedVideoIndex, idx);
         const hi = Math.max(lastCheckedVideoIndex, idx);
         for (let i = lo; i <= hi; i++) {
@@ -940,6 +945,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       }
       if (deletedSet.size > 0) {
         allVideos = allVideos.filter(v => !deletedSet.has(v.id));
+        lastCheckedVideoIndex = -1;
         videosShown = document.querySelectorAll('#videos-grid .card').length;
         document.getElementById('videos-load-more').style.display = videosShown < allVideos.length ? 'flex' : 'none';
         if (allVideos.length === 0) document.getElementById('videos-grid').innerHTML = '<div class="empty">No videos uploaded yet</div>';
@@ -952,8 +958,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     function handleScreenshotCheck(cb, e) {
       e.stopPropagation();
-      const idx = Number(cb.dataset.idx);
-      if (e.shiftKey && lastCheckedScreenshotIndex >= 0 && !Number.isNaN(idx)) {
+      const idx = allScreenshots.findIndex(s => s.id === cb.value);
+      if (e.shiftKey && lastCheckedScreenshotIndex >= 0 && idx >= 0) {
         const lo = Math.min(lastCheckedScreenshotIndex, idx);
         const hi = Math.max(lastCheckedScreenshotIndex, idx);
         for (let i = lo; i <= hi; i++) {
@@ -1047,6 +1053,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       }
       if (deletedSet.size > 0) {
         allScreenshots = allScreenshots.filter(s => !deletedSet.has(s.id));
+        lastCheckedScreenshotIndex = -1;
         screenshotsShown = document.querySelectorAll('#screenshots-grid .card').length;
         document.getElementById('screenshots-load-more').style.display = screenshotsShown < allScreenshots.length ? 'flex' : 'none';
         if (allScreenshots.length === 0) document.getElementById('screenshots-grid').innerHTML = '<div class="empty">No screenshots uploaded yet</div>';
