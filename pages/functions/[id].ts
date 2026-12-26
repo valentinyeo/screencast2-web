@@ -22,13 +22,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       if (!screenshot) {
         return new Response('Screenshot not found', { status: 404 });
       }
-      const pngHeaders: Record<string, string> = {
+      const pngHeaders = new Headers({
         'Content-Type': 'image/png',
         'Cache-Control': 'public, max-age=0, must-revalidate',
         'Vary': 'Sec-Fetch-Dest, Accept'
-      };
+      });
       if (screenshot.httpEtag) {
-        pngHeaders['ETag'] = screenshot.httpEtag;
+        pngHeaders.set('ETag', screenshot.httpEtag);
       }
       return new Response(screenshot.body, { headers: pngHeaders });
     }
