@@ -22,12 +22,15 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       if (!screenshot) {
         return new Response('Screenshot not found', { status: 404 });
       }
-      return new Response(screenshot.body, {
-        headers: {
-          'Content-Type': 'image/png',
-          'Cache-Control': 'public, max-age=604800, s-maxage=2592000, stale-while-revalidate=86400'
-        }
+      const pngHeaders = new Headers({
+        'Content-Type': 'image/png',
+        'Cache-Control': 'public, max-age=0, must-revalidate',
+        'Vary': 'Sec-Fetch-Dest, Accept'
       });
+      if (screenshot.httpEtag) {
+        pngHeaders.set('ETag', screenshot.httpEtag);
+      }
+      return new Response(screenshot.body, { headers: pngHeaders });
     }
 
     if (isBrowserNav && !url.searchParams.has('edit')) {
@@ -516,12 +519,28 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
       }
     }
 
-    img.addEventListener('load', () => {
+    let editorInitialized = false;
+    function initEditor() {
+      if (editorInitialized || !img.naturalWidth) return;
+      editorInitialized = true;
       sizeCanvas();
       pushUndo();
       toolbar.classList.add('open');
       canvas.classList.add('active');
-    });
+    }
+
+    img.addEventListener('load', initEditor);
+    if (img.complete && img.naturalWidth) initEditor();
+
+    if (!window.location.search.includes('login=1')) {
+      fetch('/api/admin/ping', { redirect: 'manual' })
+        .then((res) => {
+          if (res.type === 'opaqueredirect' || res.status === 401) {
+            window.location.replace('/admin/edit/' + SCREENSHOT_ID);
+          }
+        })
+        .catch(() => {});
+    }
 
     function getCoords(e) {
       const rect = canvas.getBoundingClientRect();
@@ -812,7 +831,38 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
     document.getElementById('saveBtn').addEventListener('click', () => save());
     document.getElementById('floatingSave').addEventListener('click', () => save());
 
-    async function save(copyImage) {
+    function refreshAccessInPopup() {
+      return new Promise((resolve, reject) => {
+        const popup = window.open('/admin/edit/' + SCREENSHOT_ID + '?popup=1', 'sc2-auth', 'width=520,height=680');
+        if (!popup) {
+          reject(new Error('Popup blocked. Open screencast2.com/admin in a new tab to sign in, then click Save again.'));
+          return;
+        }
+        let settled = false;
+        const cleanup = () => {
+          window.removeEventListener('message', onMessage);
+          clearInterval(timer);
+        };
+        const onMessage = (event) => {
+          if (event.origin !== window.location.origin) return;
+          if (event.data && event.data.type === 'sc2-auth-ok') {
+            settled = true;
+            cleanup();
+            resolve(true);
+          }
+        };
+        window.addEventListener('message', onMessage);
+        const timer = setInterval(() => {
+          if (popup.closed && !settled) {
+            settled = true;
+            cleanup();
+            resolve(true);
+          }
+        }, 400);
+      });
+    }
+
+    async function save(copyImage, retried) {
       const saveBtn = document.getElementById('saveBtn');
       const floatBtn = document.getElementById('floatingSave');
       saveBtn.disabled = true;
@@ -837,7 +887,14 @@ ${admin ? `<div class="admin-bar"><a href="/admin#screenshots">\u2190 Admin</a><
         fd.append('screenshot', blob, SCREENSHOT_ID);
         fd.append('id', SCREENSHOT_ID);
         const res = await fetch('/api/admin/save-screenshot', { method: 'POST', body: fd, redirect: 'manual' });
-        if (res.type === 'opaqueredirect') throw new Error('log in at screencast2.com/admin first, then save again');
+        if (res.type === 'opaqueredirect' || res.status === 401) {
+          if (!retried) {
+            savingOverlay.classList.remove('show');
+            await refreshAccessInPopup();
+            return save(copyImage, true);
+          }
+          throw new Error('Sign in at screencast2.com/admin in another tab, then click Save again.');
+        }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Save failed (' + res.status + ')');
 

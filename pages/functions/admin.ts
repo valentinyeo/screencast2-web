@@ -267,7 +267,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     .card-ext {
       position: absolute;
       top: 6px;
-      left: 6px;
+      left: 34px;
       background: rgba(0,0,0,0.8);
       padding: 2px 6px;
       border-radius: 4px;
@@ -507,16 +507,17 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         <a href="/api-keys" class="header-nav" title="API Keys" style="padding:8px 12px">&#128273;</a>
         <a href="/settings" class="header-nav" title="Settings" style="padding:8px 12px">&#9881;</a>
         <div class="theme-menu"><button class="theme-btn" onclick="document.getElementById('theme-dd').classList.toggle('open');event.stopPropagation()" title="Theme">&#9681;</button><div class="theme-dd" id="theme-dd"><button class="theme-opt" data-theme="light" onclick="setTheme('light')"><span class="theme-dot" style="background:#fff"></span>Day</button><button class="theme-opt" data-theme="dark" onclick="setTheme('dark')"><span class="theme-dot" style="background:#2a2a2a"></span>Dark</button><button class="theme-opt" data-theme="black" onclick="setTheme('black')"><span class="theme-dot" style="background:#000"></span>Black</button></div></div>
+        <a href="/cdn-cgi/access/logout" class="header-nav" title="Log out">Log out</a>
       </div>
     </div>
 
     <div class="stats">
       <div class="stat">
-        <div class="stat-value">${videos.length}</div>
+        <div class="stat-value" id="stat-videos">${videos.length}</div>
         <div class="stat-label">Videos</div>
       </div>
       <div class="stat">
-        <div class="stat-value">${screenshots.length}</div>
+        <div class="stat-value" id="stat-screenshots">${screenshots.length}</div>
         <div class="stat-label">Screenshots</div>
       </div>
       <div class="stat">
@@ -524,7 +525,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         <div class="stat-label">Topics</div>
       </div>
       <div class="stat">
-        <div class="stat-value">${formatSize(totalSize)}</div>
+        <div class="stat-value" id="stat-storage">${formatSize(totalSize)}</div>
         <div class="stat-label">Storage Used</div>
       </div>
       <div class="stat">
@@ -532,24 +533,34 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         <div class="stat-label">R2 Free Tier</div>
       </div>
       <div class="stat">
-        <div class="stat-value">${usedPct}%</div>
+        <div class="stat-value" id="stat-used-pct">${usedPct}%</div>
         <div class="stat-label">Used</div>
-        <div class="stat-bar"><div class="stat-bar-fill" style="width: ${usedPct}%"></div></div>
+        <div class="stat-bar"><div class="stat-bar-fill" id="stat-used-bar" style="width: ${usedPct}%"></div></div>
       </div>
     </div>
 
     <div class="tab-bar">
       <div class="tabs">
-        <button class="tab active" onclick="switchTab('videos', this)">Screencasts (${videos.length})</button>
-        <button class="tab" onclick="switchTab('screenshots', this)">Screenshots (${screenshots.length})</button>
-        <button class="tab" onclick="switchTab('topics', this)">Topics (${topicsList.length})</button>
+        <button class="tab active" id="tab-videos" onclick="switchTab('videos', this)">Screencasts (${videos.length})</button>
+        <button class="tab" id="tab-screenshots" onclick="switchTab('screenshots', this)">Screenshots (${screenshots.length})</button>
+        <button class="tab" id="tab-topics" onclick="switchTab('topics', this)">Topics (${topicsList.length})</button>
       </div>
     </div>
 
     <div id="videos-section" class="section active">
+      <div class="batch-bar">
+        <span id="video-selection-count">0 selected</span>
+        <div class="batch-actions">
+          <button class="btn" onclick="selectVideosInView()">Select in View</button>
+          <button class="btn" id="select-all-videos-btn" onclick="selectAllVideos()">Select All (${videos.length})</button>
+          <button class="btn" onclick="deselectAllVideos()">Deselect</button>
+          <button class="btn delete" id="delete-selected-videos-btn" onclick="deleteSelectedVideos()" disabled>Delete Selected</button>
+        </div>
+      </div>
       <div class="grid" id="videos-grid"></div>
-      <div class="load-more" id="videos-load-more" style="display:none">
-        <button class="btn" onclick="loadMoreVideos()">Load More</button>
+      <div class="load-more" id="videos-load-more" style="display:none;gap:8px">
+        <button class="btn" onclick="loadMoreVideos(12)">Load 12 More</button>
+        <button class="btn" onclick="loadMoreVideos(100)">Load 100 More</button>
       </div>
     </div>
 
@@ -558,14 +569,16 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         <span id="selection-count">0 selected</span>
         <div class="batch-actions">
           <button class="btn" id="process-screenshots-btn" onclick="processUnprocessedScreenshots()">Process Unprocessed</button>
-          <button class="btn" onclick="selectAllScreenshots()">Select All</button>
-          <button class="btn" onclick="deselectAllScreenshots()">Deselect All</button>
+          <button class="btn" onclick="selectScreenshotsInView()">Select in View</button>
+          <button class="btn" id="select-all-screenshots-btn" onclick="selectAllScreenshots()">Select All (${screenshots.length})</button>
+          <button class="btn" onclick="deselectAllScreenshots()">Deselect</button>
           <button class="btn delete" id="delete-selected-btn" onclick="deleteSelectedScreenshots()" disabled>Delete Selected</button>
         </div>
       </div>
       <div class="grid" id="screenshots-grid"></div>
-      <div class="load-more" id="screenshots-load-more" style="display:none">
-        <button class="btn" onclick="loadMoreScreenshots()">Load More</button>
+      <div class="load-more" id="screenshots-load-more" style="display:none;gap:8px">
+        <button class="btn" onclick="loadMoreScreenshots(12)">Load 12 More</button>
+        <button class="btn" onclick="loadMoreScreenshots(100)">Load 100 More</button>
       </div>
     </div>
 
@@ -596,13 +609,18 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   <script>
     const PAGE_SIZE = 12;
 
-    const allVideos = ${JSON.stringify(enrichedVideos)};
-    const allScreenshots = ${JSON.stringify(enrichedScreenshots)};
+    let allVideos = ${JSON.stringify(enrichedVideos)};
+    let allScreenshots = ${JSON.stringify(enrichedScreenshots)};
     const allTopics = ${JSON.stringify(topicsList)};
     const classifiedIds = ${JSON.stringify([...classifiedIds])};
+    let totalStorageBytes = ${totalSize};
 
     let videosShown = 0;
     let screenshotsShown = 0;
+    const selectedVideoIds = new Set();
+    const selectedScreenshotIds = new Set();
+    let lastCheckedVideoIndex = -1;
+    let lastCheckedScreenshotIndex = -1;
 
     function formatSize(bytes) {
       if (bytes < 1024) return bytes + ' B';
@@ -626,9 +644,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
 
     function esc(s) {
-      const d = document.createElement('div');
-      d.textContent = s;
-      return d.innerHTML;
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     function stripHtml(s) {
@@ -637,8 +658,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return d.textContent || '';
     }
 
-    function renderVideoCard(v) {
-      return '<div class="card" onclick="window.location.href=\\'/'+esc(v.id)+'\\'">' +
+    function renderVideoCard(v, idx) {
+      const checked = selectedVideoIds.has(v.id) ? ' checked' : '';
+      return '<div class="card" data-video-id="'+esc(v.id)+'" onclick="window.location.href=\\'/'+esc(v.id)+'\\'">' +
+        '<input type="checkbox" class="card-select video-checkbox" data-idx="'+idx+'" value="'+esc(v.id)+'"'+checked+' onclick="handleVideoCheck(this, event)">' +
         '<div class="card-thumb">' +
           '<video src="/video/'+esc(v.id)+'" muted preload="metadata"></video>' +
           '<span class="card-ext">'+esc(v.ext)+'</span>' +
@@ -659,9 +682,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       '</div>';
     }
 
-    function renderScreenshotCard(s) {
+    function renderScreenshotCard(s, idx) {
+      const checked = selectedScreenshotIds.has(s.id) ? ' checked' : '';
       return '<div class="card" data-screenshot-id="'+esc(s.id)+'" onclick="window.location.href=\\'/'+esc(s.id)+'\\'">' +
-        '<input type="checkbox" class="card-select screenshot-checkbox" value="'+esc(s.id)+'" onclick="event.stopPropagation()" onchange="updateSelection()">' +
+        '<input type="checkbox" class="card-select screenshot-checkbox" data-idx="'+idx+'" value="'+esc(s.id)+'"'+checked+' onclick="handleScreenshotCheck(this, event)">' +
         '<div class="card-thumb">' +
           '<img src="/'+esc(s.id)+'?v='+encodeURIComponent(s.date)+'" alt="'+(s.title ? esc(s.title) : esc(s.id))+'" loading="lazy">' +
           '<span class="card-duration">'+formatSize(s.size)+'</span>' +
@@ -679,11 +703,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       '</div>';
     }
 
-    function loadMoreVideos() {
+    function loadMoreVideos(count) {
+      const step = count || PAGE_SIZE;
       const grid = document.getElementById('videos-grid');
-      const batch = allVideos.slice(videosShown, videosShown + PAGE_SIZE);
-      batch.forEach(v => {
-        grid.insertAdjacentHTML('beforeend', renderVideoCard(v));
+      const start = videosShown;
+      const batch = allVideos.slice(start, start + step);
+      batch.forEach((v, offset) => {
+        grid.insertAdjacentHTML('beforeend', renderVideoCard(v, start + offset));
       });
       videosShown += batch.length;
       grid.querySelectorAll('video:not([data-hover-bound])').forEach(video => {
@@ -692,17 +718,19 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         video.parentElement.addEventListener('mouseenter', () => { video.playbackRate = 1.3; video.play().catch(() => {}); });
         video.parentElement.addEventListener('mouseleave', () => { video.pause(); video.currentTime = 0; });
       });
-      document.getElementById('videos-load-more').style.display = videosShown < allVideos.length ? '' : 'none';
+      document.getElementById('videos-load-more').style.display = videosShown < allVideos.length ? 'flex' : 'none';
     }
 
-    function loadMoreScreenshots() {
+    function loadMoreScreenshots(count) {
+      const step = count || PAGE_SIZE;
       const grid = document.getElementById('screenshots-grid');
-      const batch = allScreenshots.slice(screenshotsShown, screenshotsShown + PAGE_SIZE);
-      batch.forEach(s => {
-        grid.insertAdjacentHTML('beforeend', renderScreenshotCard(s));
+      const start = screenshotsShown;
+      const batch = allScreenshots.slice(start, start + step);
+      batch.forEach((s, offset) => {
+        grid.insertAdjacentHTML('beforeend', renderScreenshotCard(s, start + offset));
       });
       screenshotsShown += batch.length;
-      document.getElementById('screenshots-load-more').style.display = screenshotsShown < allScreenshots.length ? '' : 'none';
+      document.getElementById('screenshots-load-more').style.display = screenshotsShown < allScreenshots.length ? 'flex' : 'none';
     }
 
     function renderTopics() {
@@ -760,8 +788,15 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           body: JSON.stringify({ id, ext })
         });
         if (res.ok) {
+          const target = allVideos.find(v => v.id === id);
+          allVideos = allVideos.filter(v => v.id !== id);
+          selectedVideoIds.delete(id);
           const card = e.target.closest('.card');
           if (card) card.remove();
+          videosShown = document.querySelectorAll('#videos-grid .card').length;
+          lastCheckedVideoIndex = -1;
+          refreshStorageStats(target ? target.size : 0);
+          updateVideoSelection();
         } else alert('Failed to delete');
       } catch (err) { alert('Error: ' + err.message); }
     }
@@ -776,58 +811,257 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           body: JSON.stringify({ ids: [id] })
         });
         if (res.ok) {
+          const target = allScreenshots.find(s => s.id === id);
+          allScreenshots = allScreenshots.filter(s => s.id !== id);
+          selectedScreenshotIds.delete(id);
           const card = e.target.closest('.card');
           if (card) card.remove();
+          screenshotsShown = document.querySelectorAll('#screenshots-grid .card').length;
+          lastCheckedScreenshotIndex = -1;
+          refreshStorageStats(target ? target.size : 0);
           updateSelection();
         } else alert('Failed to delete');
       } catch (err) { alert('Error: ' + err.message); }
     }
 
-    function getSelectedScreenshots() {
-      return Array.from(document.querySelectorAll('.screenshot-checkbox:checked')).map(cb => cb.value);
+    function refreshStorageStats(freedBytes) {
+      totalStorageBytes = Math.max(0, totalStorageBytes - (freedBytes || 0));
+      const pct = ((totalStorageBytes / (10 * 1024 * 1024 * 1024)) * 100).toFixed(1);
+      const sv = document.getElementById('stat-videos');
+      const ss = document.getElementById('stat-screenshots');
+      const st = document.getElementById('stat-storage');
+      const sp = document.getElementById('stat-used-pct');
+      const sb = document.getElementById('stat-used-bar');
+      const tv = document.getElementById('tab-videos');
+      const ts = document.getElementById('tab-screenshots');
+      const sav = document.getElementById('select-all-videos-btn');
+      const sas = document.getElementById('select-all-screenshots-btn');
+      if (sv) sv.textContent = String(allVideos.length);
+      if (ss) ss.textContent = String(allScreenshots.length);
+      if (st) st.textContent = formatSize(totalStorageBytes);
+      if (sp) sp.textContent = pct + '%';
+      if (sb) sb.style.width = pct + '%';
+      if (tv) tv.textContent = 'Screencasts (' + allVideos.length + ')';
+      if (ts) ts.textContent = 'Screenshots (' + allScreenshots.length + ')';
+      if (sav) sav.textContent = 'Select All (' + allVideos.length + ')';
+      if (sas) sas.textContent = 'Select All (' + allScreenshots.length + ')';
     }
 
-    function updateSelection() {
-      const selected = getSelectedScreenshots();
-      document.getElementById('selection-count').textContent = selected.length + ' selected';
-      const btn = document.getElementById('delete-selected-btn');
+    function handleVideoCheck(cb, e) {
+      e.stopPropagation();
+      const idx = allVideos.findIndex(v => v.id === cb.value);
+      if (e.shiftKey && lastCheckedVideoIndex >= 0 && idx >= 0) {
+        const lo = Math.min(lastCheckedVideoIndex, idx);
+        const hi = Math.max(lastCheckedVideoIndex, idx);
+        for (let i = lo; i <= hi; i++) {
+          const item = allVideos[i];
+          if (!item) continue;
+          if (cb.checked) selectedVideoIds.add(item.id);
+          else selectedVideoIds.delete(item.id);
+        }
+        document.querySelectorAll('.video-checkbox').forEach(el => {
+          el.checked = selectedVideoIds.has(el.value);
+        });
+      } else {
+        if (cb.checked) selectedVideoIds.add(cb.value);
+        else selectedVideoIds.delete(cb.value);
+      }
+      lastCheckedVideoIndex = idx;
+      updateVideoSelection();
+    }
+
+    function updateVideoSelection() {
+      let bytes = 0;
+      for (const v of allVideos) {
+        if (selectedVideoIds.has(v.id)) bytes += v.size;
+      }
+      const count = selectedVideoIds.size;
+      const el = document.getElementById('video-selection-count');
+      if (el) el.textContent = count > 0 ? count + ' selected (' + formatSize(bytes) + ')' : '0 selected';
+      const btn = document.getElementById('delete-selected-videos-btn');
       if (btn) {
-        btn.disabled = selected.length === 0;
-        btn.textContent = selected.length > 0 ? 'Delete Selected (' + selected.length + ')' : 'Delete Selected';
+        btn.disabled = count === 0;
+        btn.textContent = count > 0 ? 'Delete Selected (' + count + ')' : 'Delete Selected';
       }
     }
 
+    function selectVideosInView() {
+      document.querySelectorAll('.video-checkbox').forEach(cb => {
+        cb.checked = true;
+        selectedVideoIds.add(cb.value);
+      });
+      updateVideoSelection();
+    }
+
+    function selectAllVideos() {
+      allVideos.forEach(v => selectedVideoIds.add(v.id));
+      document.querySelectorAll('.video-checkbox').forEach(cb => { cb.checked = true; });
+      updateVideoSelection();
+    }
+
+    function deselectAllVideos() {
+      selectedVideoIds.clear();
+      document.querySelectorAll('.video-checkbox').forEach(cb => { cb.checked = false; });
+      updateVideoSelection();
+    }
+
+    async function deleteSelectedVideos() {
+      const items = allVideos.filter(v => selectedVideoIds.has(v.id));
+      if (items.length === 0) return;
+      const bytesToFree = items.reduce((sum, v) => sum + v.size, 0);
+      if (!confirm('Permanently delete ' + items.length + ' video(s) and free ' + formatSize(bytesToFree) + '? This cannot be undone.')) return;
+      const btn = document.getElementById('delete-selected-videos-btn');
+      btn.disabled = true;
+      btn.textContent = 'Deleting...';
+      openLogDrawer('Deleting ' + items.length + ' video(s)');
+      const batchSize = 20;
+      const deletedSet = new Set();
+      let freedBytes = 0;
+      for (let i = 0; i < items.length; i += batchSize) {
+        const chunk = items.slice(i, i + batchSize);
+        addLog('Deleting batch ' + (Math.floor(i / batchSize) + 1) + ' (' + chunk.length + ' videos)...', 'info');
+        try {
+          const res = await fetch('/api/admin/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ items: chunk.map(v => ({ id: v.id, ext: v.ext })) })
+          });
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            addLog('Batch failed: ' + (errData.error || res.status), 'error');
+            continue;
+          }
+          chunk.forEach(v => {
+            deletedSet.add(v.id);
+            selectedVideoIds.delete(v.id);
+            freedBytes += v.size;
+            const card = document.querySelector('[data-video-id="' + v.id + '"]');
+            if (card) card.remove();
+          });
+          addLog('Deleted ' + deletedSet.size + ' / ' + items.length + ' (' + formatSize(freedBytes) + ' freed)', 'success');
+        } catch (err) {
+          addLog('Batch error: ' + err.message, 'error');
+        }
+      }
+      if (deletedSet.size > 0) {
+        allVideos = allVideos.filter(v => !deletedSet.has(v.id));
+        lastCheckedVideoIndex = -1;
+        videosShown = document.querySelectorAll('#videos-grid .card').length;
+        document.getElementById('videos-load-more').style.display = videosShown < allVideos.length ? 'flex' : 'none';
+        if (allVideos.length === 0) document.getElementById('videos-grid').innerHTML = '<div class="empty">No videos uploaded yet</div>';
+        else if (videosShown === 0) loadMoreVideos(12);
+        refreshStorageStats(freedBytes);
+      }
+      finishLog();
+      updateVideoSelection();
+    }
+
+    function handleScreenshotCheck(cb, e) {
+      e.stopPropagation();
+      const idx = allScreenshots.findIndex(s => s.id === cb.value);
+      if (e.shiftKey && lastCheckedScreenshotIndex >= 0 && idx >= 0) {
+        const lo = Math.min(lastCheckedScreenshotIndex, idx);
+        const hi = Math.max(lastCheckedScreenshotIndex, idx);
+        for (let i = lo; i <= hi; i++) {
+          const item = allScreenshots[i];
+          if (!item) continue;
+          if (cb.checked) selectedScreenshotIds.add(item.id);
+          else selectedScreenshotIds.delete(item.id);
+        }
+        document.querySelectorAll('.screenshot-checkbox').forEach(el => {
+          el.checked = selectedScreenshotIds.has(el.value);
+        });
+      } else {
+        if (cb.checked) selectedScreenshotIds.add(cb.value);
+        else selectedScreenshotIds.delete(cb.value);
+      }
+      lastCheckedScreenshotIndex = idx;
+      updateSelection();
+    }
+
+    function updateSelection() {
+      let bytes = 0;
+      for (const s of allScreenshots) {
+        if (selectedScreenshotIds.has(s.id)) bytes += s.size;
+      }
+      const count = selectedScreenshotIds.size;
+      document.getElementById('selection-count').textContent = count > 0 ? count + ' selected (' + formatSize(bytes) + ')' : '0 selected';
+      const btn = document.getElementById('delete-selected-btn');
+      if (btn) {
+        btn.disabled = count === 0;
+        btn.textContent = count > 0 ? 'Delete Selected (' + count + ')' : 'Delete Selected';
+      }
+    }
+
+    function selectScreenshotsInView() {
+      document.querySelectorAll('.screenshot-checkbox').forEach(cb => {
+        cb.checked = true;
+        selectedScreenshotIds.add(cb.value);
+      });
+      updateSelection();
+    }
+
     function selectAllScreenshots() {
-      document.querySelectorAll('.screenshot-checkbox').forEach(cb => cb.checked = true);
+      allScreenshots.forEach(s => selectedScreenshotIds.add(s.id));
+      document.querySelectorAll('.screenshot-checkbox').forEach(cb => { cb.checked = true; });
       updateSelection();
     }
 
     function deselectAllScreenshots() {
-      document.querySelectorAll('.screenshot-checkbox').forEach(cb => cb.checked = false);
+      selectedScreenshotIds.clear();
+      document.querySelectorAll('.screenshot-checkbox').forEach(cb => { cb.checked = false; });
       updateSelection();
     }
 
     async function deleteSelectedScreenshots() {
-      const selected = getSelectedScreenshots();
-      if (selected.length === 0) return;
-      if (!confirm('Delete ' + selected.length + ' screenshot(s)? This cannot be undone.')) return;
+      const items = allScreenshots.filter(s => selectedScreenshotIds.has(s.id));
+      if (items.length === 0) return;
+      const bytesToFree = items.reduce((sum, s) => sum + s.size, 0);
+      if (!confirm('Permanently delete ' + items.length + ' screenshot(s) and free ' + formatSize(bytesToFree) + '? This cannot be undone.')) return;
       const btn = document.getElementById('delete-selected-btn');
       btn.disabled = true;
       btn.textContent = 'Deleting...';
-      try {
-        const res = await fetch('/api/admin/delete-screenshots', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ids: selected })
-        });
-        if (res.ok) {
-          selected.forEach(id => {
-            const card = document.querySelector('[data-screenshot-id="' + id + '"]');
+      openLogDrawer('Deleting ' + items.length + ' screenshot(s)');
+      const batchSize = 100;
+      const deletedSet = new Set();
+      let freedBytes = 0;
+      for (let i = 0; i < items.length; i += batchSize) {
+        const chunk = items.slice(i, i + batchSize);
+        addLog('Deleting batch ' + (Math.floor(i / batchSize) + 1) + ' (' + chunk.length + ' screenshots)...', 'info');
+        try {
+          const res = await fetch('/api/admin/delete-screenshots', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids: chunk.map(s => s.id) })
+          });
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            addLog('Batch failed: ' + (errData.error || res.status), 'error');
+            continue;
+          }
+          chunk.forEach(s => {
+            deletedSet.add(s.id);
+            selectedScreenshotIds.delete(s.id);
+            freedBytes += s.size;
+            const card = document.querySelector('[data-screenshot-id="' + s.id + '"]');
             if (card) card.remove();
           });
-          updateSelection();
-        } else { alert('Failed to delete'); btn.disabled = false; updateSelection(); }
-      } catch (e) { alert('Error: ' + e.message); btn.disabled = false; updateSelection(); }
+          addLog('Deleted ' + deletedSet.size + ' / ' + items.length + ' (' + formatSize(freedBytes) + ' freed)', 'success');
+        } catch (err) {
+          addLog('Batch error: ' + err.message, 'error');
+        }
+      }
+      if (deletedSet.size > 0) {
+        allScreenshots = allScreenshots.filter(s => !deletedSet.has(s.id));
+        lastCheckedScreenshotIndex = -1;
+        screenshotsShown = document.querySelectorAll('#screenshots-grid .card').length;
+        document.getElementById('screenshots-load-more').style.display = screenshotsShown < allScreenshots.length ? 'flex' : 'none';
+        if (allScreenshots.length === 0) document.getElementById('screenshots-grid').innerHTML = '<div class="empty">No screenshots uploaded yet</div>';
+        else if (screenshotsShown === 0) loadMoreScreenshots(12);
+        refreshStorageStats(freedBytes);
+      }
+      finishLog();
+      updateSelection();
     }
 
     function openLogDrawer(title) {

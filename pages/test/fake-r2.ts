@@ -14,6 +14,8 @@ export class FakeBucket {
     const body = this.objects.get(name);
     if (body === undefined) return null;
     return {
+      body,
+      httpEtag: `"etag-${name}"`,
       json: async () => JSON.parse(body),
       text: async () => body,
       arrayBuffer: async () => new TextEncoder().encode(body).buffer,
@@ -21,13 +23,20 @@ export class FakeBucket {
   }
 
   async head(name: string) {
-    return this.objects.has(name) ? { key: name } : null;
+    return this.objects.has(name) ? { key: name, size: this.objects.get(name)?.length ?? 0 } : null;
   }
 
   async put(name: string, value: string | ReadableStream | Blob) {
     const body = typeof value === 'string' ? value : await new Response(value).text();
     this.objects.set(name, body);
     return { key: name };
+  }
+
+  async delete(keys: string | string[]) {
+    const list = Array.isArray(keys) ? keys : [keys];
+    for (const key of list) {
+      this.objects.delete(key);
+    }
   }
 }
 

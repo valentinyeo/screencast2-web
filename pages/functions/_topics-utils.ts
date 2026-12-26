@@ -52,13 +52,19 @@ export async function writeTopicsIndex(bucket: R2Bucket, index: TopicsIndex): Pr
 }
 
 export async function removeFromTopicsIndex(bucket: R2Bucket, id: string): Promise<void> {
+  return removeManyFromTopicsIndex(bucket, [id]);
+}
+
+export async function removeManyFromTopicsIndex(bucket: R2Bucket, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const idSet = new Set(ids);
   const index = await readTopicsIndex(bucket);
   let changed = false;
 
   for (const slug of Object.keys(index.topics)) {
     const topic = index.topics[slug];
     const before = topic.items.length;
-    topic.items = topic.items.filter(item => item.id !== id);
+    topic.items = topic.items.filter(item => !idSet.has(item.id));
     topic.count = topic.items.length;
 
     if (topic.items.length !== before) changed = true;

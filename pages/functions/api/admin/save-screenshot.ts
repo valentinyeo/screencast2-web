@@ -34,8 +34,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       httpMetadata: { contentType: 'image/png' }
     });
 
+    const origin = new URL(context.request.url).origin;
+    const edgeCache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
+    if (edgeCache) {
+      await Promise.allSettled([
+        edgeCache.delete(new Request(`${origin}/${id}`)),
+        edgeCache.delete(new Request(`${origin}/${id}?raw`))
+      ]);
+    }
+
     return new Response(JSON.stringify({ success: true }), {
-      headers: { 'Content-Type': 'application/json' }
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'private, no-store'
+      }
     });
 
   } catch (error) {
